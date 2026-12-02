@@ -7,8 +7,8 @@ function parse(text, unitPrice) {
     const m = line.match(/(\d+)\D+?(\d+(?:\.\d+)?)/);
     if (!m) continue;
     const qty = Number(m[1]), total = Number(m[2]);
-    if (qty < 2 || qty > 50) throw new Error(`العرض «${line.trim()}»: عدد القطع لازم يكون من 2 لـ 50`);
-    if (unitPrice && total >= qty * unitPrice) throw new Error(`العرض «${line.trim()}»: السعر لازم يبقى أقل من ${qty} × ${unitPrice} = ${qty * unitPrice}`);
+    // الأسعار في إيد صاحب المتجر — بنحفظ اللي اتكتب زي ما هو، والتنبيهات بتطلع من warnings()
+    if (qty < 1 || qty > 100) continue;
     out.push({ qty, total });
   }
   const seen = new Set();
@@ -20,4 +20,14 @@ const per = (o) => Math.round((o.total / o.qty) * 100) / 100;
 const describe = (offers, unit) => [unit ? `قطعة بـ ${unit} ج` : null, ...offers.map((o) => `${o.qty === 2 ? 'قطعتين' : o.qty + ' قطع'} بـ ${o.total} ج`)].filter(Boolean).join(' · ');
 const toText = (offers) => offers.map((o) => `${o.qty} = ${o.total}`).join('\n');
 
-module.exports = { parse, list, per, describe, toText, norm };
+// تنبيهات (مش منع): العروض اللي مش أرخص من سعر القطعة مش هتتعمل خصم في السلة
+function warnings(offers, unitPrice) {
+  const w = [];
+  for (const o of offers) {
+    if (o.qty === 1) w.push(`«1 = ${o.total}» بيظهر في بلوك العروض بس — سعر القطعة الفعلي هو خانة «السعر» (${unitPrice || '-'})`);
+    else if (unitPrice && o.total >= o.qty * unitPrice) w.push(`«${o.qty} = ${o.total}» مش أرخص من ${o.qty} × ${unitPrice} = ${o.qty * unitPrice}، فهيظهر في بلوك العروض بس ومش هيتعمل خصم في السلة`);
+  }
+  return w;
+}
+
+module.exports = { warnings, parse, list, per, describe, toText, norm };

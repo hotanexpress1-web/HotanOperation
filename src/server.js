@@ -121,8 +121,11 @@ function checkGoal(o) {
   if ('shop_url' in o) o.shop_url = String(o.shop_url || '').trim();
   if ('advantage_audience' in o && !['', '0', '1', null].includes(o.advantage_audience)) throw new Error('قيمة Advantage+ غلط');
   if ('qty_offers' in o) {
-    const unit = Number(require('./offers').norm(o.price ?? '').replace(/[^\d.]/g, '')) || null;
-    o.qty_offers = JSON.stringify(require('./offers').parse(o.qty_offers, unit));
+    const of = require('./offers');
+    const unit = Number(of.norm(o.price ?? '').replace(/[^\d.]/g, '')) || null;
+    const list = of.parse(o.qty_offers, unit);
+    o.qty_offers = JSON.stringify(list);
+    o._warn = of.warnings(list, unit);
   }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
   if (o.ask_weight === '') o.ask_weight = null;
@@ -135,9 +138,10 @@ app.post('/api/products', wrap((req) => {
   const o = pick(req.body);
   if (!o.name) throw new Error('اكتب اسم المنتج');
   checkGoal(o);
+  const warn = o._warn || []; delete o._warn;
   const keys = Object.keys(o);
   const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
-  return { id: r.lastInsertRowid };
+  return { id: r.lastInsertRowid, ...(warn.length ? { message: 'اتحفظ ✅ — تنبيه: ' + warn.join(' · ') } : {}) };
 }));
 
 app.put('/api/products/:id', wrap(async (req) => {
@@ -146,6 +150,8 @@ app.put('/api/products/:id', wrap(async (req) => {
   // لو الاهتمامات اتغيرت، نعيد البحث عنها في فيسبوك في النشر الجاي
   const cur = db.prepare('SELECT interest_keywords FROM products WHERE id=?').get(req.params.id);
   if (cur && 'interest_keywords' in o && String(o.interest_keywords || '') !== String(cur.interest_keywords || '')) db.prepare('UPDATE products SET interests=NULL WHERE id=?').run(req.params.id);
+  const warn = o._warn || []; delete o._warn;
+  const warnMsg = warn.length ? ' — تنبيه: ' + warn.join(' · ') : '';
   const before = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
@@ -153,13 +159,13 @@ app.put('/api/products/:id', wrap(async (req) => {
   if (before?.shopify_product_id) {
     try {
       const done = await shopifyProduct.syncToShopify(Number(req.params.id), before);
-      if (done?.length) return { ok: true, message: `اتحفظ ✅ واتحدّث على Shopify: ${done.join('، ')}` };
+      if (done?.length) return { ok: true, message: `اتحفظ ✅ واتحدّث على Shopify: ${done.join('، ')}${warnMsg}` };
     } catch (e) {
       log('error', 'تحديث Shopify: ' + e.message);
-      return { ok: true, message: `اتحفظ هنا، بس تحديث Shopify فشل: ${e.message}` };
+      return { ok: true, message: `اتحفظ هنا، بس تحديث Shopify فشل: ${e.message}${warnMsg}` };
     }
   }
-  return { ok: true };
+  return { ok: true, ...(warnMsg ? { message: 'اتحفظ ✅' + warnMsg } : {}) };
 }));
 
 app.delete('/api/products/:id', wrap((req) => {

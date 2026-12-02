@@ -273,7 +273,7 @@ async function setQtyDiscounts(productId, title, unitPrice, offers, oldIds = [])
     await gql('mutation($id: ID!) { discountAutomaticDelete(id: $id) { userErrors { field message } } }', { id }).catch(() => {});
   }
   const ids = [];
-  for (const o of offers) {
+  for (const o of offers.filter((x) => x.qty >= 2)) {
     const off = Math.round((unitPrice - o.total / o.qty) * 100) / 100;
     if (off <= 0) continue;
     const d = await gql(`mutation($d: DiscountAutomaticBasicInput!) {

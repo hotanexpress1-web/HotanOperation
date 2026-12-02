@@ -17,7 +17,7 @@ function toast(msg, bad = false) {
   t.textContent = msg;
   t.className = 'show' + (bad ? ' bad' : '');
   clearTimeout(t._h);
-  t._h = setTimeout(() => (t.className = ''), 3500);
+  t._h = setTimeout(() => (t.className = ''), Math.max(3500, msg.length * 70));
 }
 
 async function api(path, opts = {}) {

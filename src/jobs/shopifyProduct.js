@@ -21,7 +21,9 @@ function offersHtml(p) {
   const list = offers.list(p.qty_offers);
   if (!list.length) return '';
   const unit = toNum(p.price);
-  const rows = [unit ? `<li>قطعة واحدة: <strong>${unit} ج</strong></li>` : '', ...list.map((o) => `<li>${o.qty === 2 ? 'قطعتين' : o.qty + ' قطع'}: <strong>${o.total} ج</strong> (القطعة بـ ${offers.per(o)} ج)</li>`)].join('');
+  const name = (q) => (q === 1 ? 'قطعة واحدة' : q === 2 ? 'قطعتين' : q + ' قطع');
+  const rows = [unit && !list.some((o) => o.qty === 1) ? `<li>قطعة واحدة: <strong>${unit} ج</strong></li>` : '',
+    ...list.map((o) => `<li>${name(o.qty)}: <strong>${o.total} ج</strong>${o.qty > 1 ? ` (القطعة بـ ${offers.per(o)} ج)` : ''}</li>`)].join('');
   return `<div class="hotan-offers" style="border:2px dashed #e0a800;border-radius:10px;padding:10px 14px;margin:0 0 14px"><p style="margin:0 0 6px"><strong>🔥 عروض الكمية — الخصم بيتحسب لوحده في السلة</strong></p><ul style="margin:0">${rows}</ul></div>`;
 }
 
