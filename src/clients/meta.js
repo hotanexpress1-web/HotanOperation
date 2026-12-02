@@ -312,9 +312,16 @@ async function adStatuses(adIds) {
   const out = {};
   for (let i = 0; i < adIds.length; i += 50) {
     const ids = adIds.slice(i, i + 50);
-    const d = await graph('GET', '', { ids: ids.join(','), fields: 'effective_status,ad_review_feedback' });
+    // ?ids= اتلغى في v26 — بنجيبهم من إعلانات الحساب بفلتر على الـ ids
+    const { act } = cfg();
+    const d = await graph('GET', `${act}/ads`, {
+      fields: 'id,effective_status,ad_review_feedback',
+      filtering: JSON.stringify([{ field: 'id', operator: 'IN', value: ids }]),
+      limit: 100,
+    });
+    const byId = Object.fromEntries((d.data || []).map((a) => [String(a.id), a]));
     for (const id of ids) {
-      const a = d[id];
+      const a = byId[String(id)];
       if (!a) continue;
       const fb = a.ad_review_feedback?.global || a.ad_review_feedback || null;
       out[id] = { status: a.effective_status || null, review: fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null };
