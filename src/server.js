@@ -218,6 +218,21 @@ app.post('/api/run/generate', background('توليد يومي', () => runDaily({
 app.post('/api/run/report', background('تقرير', () => dailyReport()));
 app.post('/api/run/decide', background('قرار', () => decide()));
 app.post('/api/run/sync', wrap(async () => ({ rows: await syncInsights(7) })));
+// ملف الإكسيل: تحميل من اللوحة أو إرسال للتشانل
+app.get('/api/export.xlsx', async (req, res) => {
+  try {
+    const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
+    const r = await require('./jobs/excel').buildReport({ days, ordersFrom: cairoDate(-days), ordersTo: cairoDate(0) });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="hotan-ads_${r.oFrom}_${r.oTo}.xlsx"`);
+    res.send(r.buffer);
+  } catch (e) { log('error', 'إكسيل: ' + e.message); res.status(400).json({ error: e.message }); }
+});
+app.post('/api/run/excel', background('ملف إكسيل', async (req) => {
+  const days = Math.min(90, Math.max(1, Number(req.body?.days) || 7));
+  await syncInsights(days).catch((e) => log('warn', e.message));
+  return require('./jobs/excel').sendReport({ days, ordersFrom: cairoDate(-days), ordersTo: cairoDate(0) });
+}));
 app.get('/api/orders', wrap(() => db.prepare('SELECT o.*, p.name product_name FROM shopify_orders o LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id ORDER BY o.created_at DESC LIMIT 100').all()));
 app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
 
@@ -322,6 +337,13 @@ async function handleTelegram(u) {
   if (String(m.chat.id) !== allowed) return;
   if (cmd === '/report') { await telegram.send('⏳ بجهز التقرير...'); await dailyReport(); }
   else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
+  else if (cmd === '/excel' || cmd === '/orders') {
+    // /excel 30 = آخر ٣٠ يوم · /orders = أوردرات النهارده
+    const days = cmd === '/orders' ? 0 : Math.min(90, Math.max(1, Number(m.text.split(/\s+/)[1]) || 7));
+    await telegram.send('⏳ بجهز ملف الإكسيل...');
+    await syncInsights(Math.max(days, 1)).catch((e) => log('warn', e.message));
+    await require('./jobs/excel').sendReport({ days: Math.max(days, 7), ordersFrom: cairoDate(-days), ordersTo: cairoDate(0) });
+  }
   else if (cmd === '/status') {
     const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n;
     const prods = db.prepare('SELECT name, mode FROM products').all().map((p) => `• ${p.name}: ${{ active: '🟢 نشط', analyze_only: '🟡 تحليل بس', off: '🔴 مقفول' }[p.mode]}`);

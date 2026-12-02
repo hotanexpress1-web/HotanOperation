@@ -129,6 +129,14 @@ function CREATE_EXTRA() {
   add('products', 'shopify_status', 'TEXT');                        // pending (مستني موافقة) | active | rejected
   add('products', 'advantage_audience', 'TEXT');                   // null = زي الإعدادات العامة، '1' أو '0' للمنتج ده
   add('products', 'targeting_changed_at', 'TEXT');                 // آخر مرة الاستهداف اتغير (عشان منغيرش كتير)
+  // قمع فيسبوك الكامل لكل إعلان يوم بيوم
+  for (const col of ['link_clicks', 'lpv', 'atc', 'checkout', 'px_purchases', 'video_3s', 'video_thruplay', 'engagements'])
+    add('insights', col, 'INTEGER DEFAULT 0');
+  add('insights', 'px_value', 'REAL DEFAULT 0');
+  // تفاصيل الأوردر من Shopify (JSON: المنتجات، المقاسات، العميل، العنوان، الحالة، الدفع...)
+  add('shopify_orders', 'details', 'TEXT');
+  add('shopify_orders', 'province', 'TEXT');
+  add('shopify_orders', 'notified', 'INTEGER DEFAULT 0');
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 

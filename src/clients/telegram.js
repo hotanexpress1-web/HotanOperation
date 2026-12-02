@@ -39,4 +39,18 @@ async function sendPhoto(photoUrl, caption, extra = {}) {
   return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000), ...extra });
 }
 
-module.exports = { call, send, sendPhoto };
+// إرسال ملف (Excel مثلاً) للتشانل
+async function sendDocument(buffer, filename, caption) {
+  const token = settings.get('telegram_token');
+  if (!token) throw new Error('توكن تليجرام مش متسجل');
+  const fd = new FormData();
+  fd.append('chat_id', String(settings.get('telegram_chat_id')));
+  if (caption) fd.append('caption', caption.slice(0, 1000));
+  fd.append('document', new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
+  const res = await fetch(`${API}/bot${token}/sendDocument`, { method: 'POST', body: fd });
+  const data = await res.json();
+  if (!data.ok) throw new Error('Telegram: ' + data.description);
+  return data.result;
+}
+
+module.exports = { call, send, sendPhoto, sendDocument };

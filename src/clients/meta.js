@@ -221,36 +221,76 @@ const setStatus = (id, status) => graph('POST', id, { status });
 const setDailyBudget = (adsetId, egp) => graph('POST', adsetId, { daily_budget: toMinor(egp) });
 const setTargeting = (adsetId, targeting) => graph('POST', adsetId, { targeting });
 
-// إحصائيات كل إعلان يوم بيوم
+// إحصائيات كل إعلان يوم بيوم — القمع كامل
+const sumActions = (list, types) => (list || []).filter((a) => types.includes(a.action_type)).reduce((n, a) => n + Number(a.value || 0), 0);
+const A = {
+  messages: ['onsite_conversion.messaging_conversation_started_7d'],
+  link_clicks: ['link_click'],
+  lpv: ['landing_page_view', 'omni_landing_page_view'],
+  atc: ['offsite_conversion.fb_pixel_add_to_cart', 'omni_add_to_cart'],
+  checkout: ['offsite_conversion.fb_pixel_initiate_checkout', 'omni_initiated_checkout'],
+  purchase: ['offsite_conversion.fb_pixel_purchase', 'omni_purchase'],
+  video_3s: ['video_view'],
+  engagements: ['post_engagement'],
+};
+// "omni_*" و "offsite_*" بيعدّوا نفس الحدث — ناخد الأكبر منهم مش المجموع
+const pick = (list, types) => Math.max(0, ...types.map((t) => sumActions(list, [t])));
+
+async function paged(path, params) {
+  let res = await graph('GET', path, params);
+  const rows = [...(res.data || [])];
+  while (res.paging?.next) {
+    res = await (await fetch(res.paging.next)).json();
+    if (res.error) throw new Error('Meta: ' + res.error.message);
+    rows.push(...(res.data || []));
+  }
+  return rows;
+}
+
 async function adInsights(since, until) {
   const { act } = cfg();
-  let res = await graph('GET', `${act}/insights`, {
+  const rows = await paged(`${act}/insights`, {
     level: 'ad',
-    fields: 'ad_id,spend,impressions,reach,clicks,ctr,cpm,frequency,actions',
+    fields: 'ad_id,spend,impressions,reach,clicks,ctr,cpm,frequency,actions,action_values,video_thruplay_watched_actions',
     time_range: { since, until },
     time_increment: 1,
     limit: 500,
   });
-  const rows = [...(res.data || [])];
-  while (res.paging?.next) {
-    res = await (await fetch(res.paging.next)).json();
-    rows.push(...(res.data || []));
-  }
-  return rows.map((r) => {
-    const msg = (r.actions || []).find((a) => a.action_type === 'onsite_conversion.messaging_conversation_started_7d');
-    return {
-      ad_id: r.ad_id,
-      date: r.date_start,
-      spend: Number(r.spend || 0),
-      impressions: Number(r.impressions || 0),
-      reach: Number(r.reach || 0),
-      clicks: Number(r.clicks || 0),
-      ctr: Number(r.ctr || 0),
-      cpm: Number(r.cpm || 0),
-      frequency: Number(r.frequency || 0),
-      messages: msg ? Number(msg.value) : 0,
-    };
+  return rows.map((r) => ({
+    ad_id: r.ad_id,
+    date: r.date_start,
+    spend: Number(r.spend || 0),
+    impressions: Number(r.impressions || 0),
+    reach: Number(r.reach || 0),
+    clicks: Number(r.clicks || 0),
+    ctr: Number(r.ctr || 0),
+    cpm: Number(r.cpm || 0),
+    frequency: Number(r.frequency || 0),
+    messages: pick(r.actions, A.messages),
+    link_clicks: pick(r.actions, A.link_clicks),
+    lpv: pick(r.actions, A.lpv),
+    atc: pick(r.actions, A.atc),
+    checkout: pick(r.actions, A.checkout),
+    px_purchases: pick(r.actions, A.purchase),
+    px_value: pick(r.action_values, A.purchase),
+    video_3s: pick(r.actions, A.video_3s),
+    video_thruplay: sumActions(r.video_thruplay_watched_actions, ['video_view']),
+    engagements: pick(r.actions, A.engagements),
+  }));
+}
+
+// تقسيم الأداء (سن ونوع / منصة ومكان) لآخر كام يوم — لكل إعلان
+async function adBreakdown(since, until, breakdowns) {
+  const { act } = cfg();
+  const rows = await paged(`${act}/insights`, {
+    level: 'ad', fields: 'ad_id,spend,impressions,clicks,actions,action_values',
+    time_range: { since, until }, breakdowns, limit: 500,
   });
+  return rows.map((r) => ({
+    ad_id: r.ad_id, age: r.age, gender: r.gender, platform: r.publisher_platform, position: r.platform_position,
+    spend: Number(r.spend || 0), impressions: Number(r.impressions || 0), clicks: Number(r.clicks || 0),
+    messages: pick(r.actions, A.messages), px_purchases: pick(r.actions, A.purchase), px_value: pick(r.action_values, A.purchase),
+  }));
 }
 
 // حالة الحساب الإعلاني: 1 شغال، 2 متقفل، 3 عليه فلوس متدفعتش (UNSETTLED)، 9 فترة سماح
@@ -266,6 +306,6 @@ async function adsetBudget(adsetId) {
 
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
-  publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget, accountStatus,
+  publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting,
 };

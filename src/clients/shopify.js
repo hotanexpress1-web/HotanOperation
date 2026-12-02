@@ -52,19 +52,28 @@ async function shopInfo() {
   return d.shop;
 }
 
-const ORDERS = `query($q: String!, $after: String) {
-  orders(first: 100, after: $after, query: $q, sortKey: CREATED_AT) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      id name createdAt cancelledAt
+// بيانات العميل (الاسم/التليفون/العنوان) محتاجة موافقة «Protected customer data» في Dev Dashboard.
+// لو مش متاحة، بنسحب الأوردرات من غيرها ومنوقفش.
+const ORDER_BASE = `id name createdAt cancelledAt cancelReason displayFinancialStatus displayFulfillmentStatus paymentGatewayNames discountCodes
       currentTotalPriceSet { shopMoney { amount currencyCode } }
+      currentSubtotalPriceSet { shopMoney { amount } }
+      totalShippingPriceSet { shopMoney { amount } }
+      totalDiscountsSet { shopMoney { amount } }
+      lineItems(first: 30) { nodes { title variantTitle quantity sku originalUnitPriceSet { shopMoney { amount } } } }
       customerJourneySummary {
-        firstVisit { landingPage utmParameters { source medium campaign content } }
-        lastVisit { landingPage utmParameters { source medium campaign content } }
-      }
-    }
+        firstVisit { landingPage source utmParameters { source medium campaign content } }
+        lastVisit { landingPage source utmParameters { source medium campaign content } }
+      }`;
+const ORDER_PII = `note phone email
+      customer { displayName numberOfOrders }
+      shippingAddress { name phone address1 address2 city province }`;
+const ordersQuery = (pii) => `query($q: String!, $after: String) {
+  orders(first: 50, after: $after, query: $q, sortKey: CREATED_AT) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ${ORDER_BASE} ${pii ? ORDER_PII : ''} }
   }
 }`;
+let piiBlockedUntil = 0;
 
 // UTM من الزيارة الأخيرة، ولو مش موجودة من الأولى، ولو مش موجودة من لينك الصفحة
 function utmOf(o) {
@@ -84,26 +93,53 @@ function utmOf(o) {
   return u;
 }
 
-// كل الطلبات من تاريخ معين (ISO)
+const amt = (m) => Number(m?.shopMoney?.amount || 0);
+
+// كل الطلبات من تاريخ معين (ISO) — بالتفاصيل الكاملة
 async function ordersSince(sinceIso) {
   const out = [];
   let after = null;
-  for (let page = 0; page < 50; page++) {
-    const d = await gql(ORDERS, { q: `created_at:>='${sinceIso}'`, after });
+  let pii = Date.now() > piiBlockedUntil;
+  for (let page = 0; page < 100; page++) {
+    let d;
+    try {
+      d = await gql(ordersQuery(pii), { q: `created_at:>='${sinceIso}'`, after });
+    } catch (e) {
+      if (pii && /access|protected|not approved|denied|customer/i.test(e.message)) {
+        pii = false; piiBlockedUntil = Date.now() + 6 * 3600000;
+        require('../db').log('warn', 'Shopify: بيانات العملاء (الاسم/التليفون/العنوان) مش متاحة — فعّل Protected customer data في Dev Dashboard');
+        page--; continue;
+      }
+      throw e;
+    }
     for (const o of d.orders.nodes) {
       const u = utmOf(o);
       const m = String(u.content || '').match(/^C(\d+)$/i);
+      const addr = o.shippingAddress || {};
       out.push({
         order_id: o.id,
         name: o.name,
         created_at: o.createdAt,
         cancelled: o.cancelledAt ? 1 : 0,
-        amount: Number(o.currentTotalPriceSet?.shopMoney?.amount || 0),
+        amount: amt(o.currentTotalPriceSet),
         currency: o.currentTotalPriceSet?.shopMoney?.currencyCode || '',
         utm_source: u.source || null,
         utm_campaign: u.campaign || null,
         utm_content: u.content || null,
         creative_id: m ? Number(m[1]) : null,
+        province: addr.province || null,
+        details: {
+          financial: o.displayFinancialStatus, fulfillment: o.displayFulfillmentStatus, cancel_reason: o.cancelReason || null,
+          payment: (o.paymentGatewayNames || []).join(', '), discount_codes: o.discountCodes || [],
+          subtotal: amt(o.currentSubtotalPriceSet), shipping: amt(o.totalShippingPriceSet), discounts: amt(o.totalDiscountsSet),
+          items: (o.lineItems?.nodes || []).map((i) => ({ title: i.title, variant: i.variantTitle, qty: i.quantity, sku: i.sku, price: amt(i.originalUnitPriceSet) })),
+          customer: o.customer?.displayName || addr.name || null,
+          customer_orders: o.customer?.numberOfOrders != null ? Number(o.customer.numberOfOrders) : null,
+          phone: addr.phone || o.phone || null, email: o.email || null,
+          address: [addr.address1, addr.address2].filter(Boolean).join('، ') || null, city: addr.city || null, province: addr.province || null,
+          note: o.note || null,
+          visit_source: o.customerJourneySummary?.lastVisit?.source || o.customerJourneySummary?.firstVisit?.source || null,
+        },
       });
     }
     if (!d.orders.pageInfo.hasNextPage) break;
