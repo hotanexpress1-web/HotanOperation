@@ -1,0 +1,154 @@
+// المهمة اليومية: لكل منتج "نشط" — Claude يكتب الأفكار، Gemini يعمل الصور، وبعدين ننشر
+const fs = require('fs');
+const path = require('path');
+const { db, log, DATA_DIR } = require('../db');
+const settings = require('../settings');
+const claude = require('../clients/claude');
+const gemini = require('../clients/gemini');
+const telegram = require('../clients/telegram');
+const { publishCreative } = require('./publish');
+const { cairoDate, withLock, creativeStats } = require('./util');
+
+function committedBudget() {
+  return db.prepare("SELECT COALESCE(SUM(daily_budget),0) s FROM creatives WHERE status IN ('live','publishing')").get().s;
+}
+
+function loadRefImages(productId) {
+  const rows = db.prepare('SELECT file FROM product_images WHERE product_id = ? ORDER BY id LIMIT 4').all(productId);
+  return rows.map((r) => {
+    const ext = path.extname(r.file).toLowerCase();
+    return {
+      file: r.file,
+      mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg',
+      data: fs.readFileSync(path.join(DATA_DIR, 'media', 'products', r.file)),
+    };
+  });
+}
+
+// ملخص أداء الكريتفات القديمة عشان Claude يتعلم منها
+function pastPerformance(productId) {
+  const rows = db.prepare("SELECT id, angle, headline, kind, status FROM creatives WHERE product_id = ? AND status IN ('live','paused') ORDER BY id DESC LIMIT 40").all(productId);
+  return rows.map((r) => ({ ...r, ...creativeStats(r.id, cairoDate(-30)).lifetime })).filter((r) => r.spend > 0);
+}
+
+async function planConcepts(product, count, withVideo) {
+  const brand = settings.get('brand_name');
+  const notes = settings.get('brand_notes');
+  const history = pastPerformance(product.id);
+  const imageCount = withVideo ? count - 1 : count;
+
+  const system = `انت مدير إعلانات فيسبوك ومصمم كريتف محترف لبراند ملابس مصري${brand ? ` اسمه «${brand}»` : ''}.
+الإعلانات هدفها رسايل على البيدج والبيع بالدفع عند الاستلام. الجمهور مصري.
+اكتب بالعامية المصرية، قريب من الناس، من غير مبالغة أو وعود كدابة، ومن غير ما تذكر أي حاجة مش موجودة في بيانات المنتج.
+${notes ? 'ملاحظات صاحب البراند: ' + notes : ''}`;
+
+  const user = `المنتج: ${product.name}
+السعر: ${product.price || 'غير محدد'}${product.old_price ? ` (بدل ${product.old_price})` : ''}
+الوصف: ${product.description || '-'}
+العرض: ${product.offer || '-'}
+المقاسات: ${product.sizes || '-'}   الألوان: ${product.colors || '-'}
+
+أداء الكريتفات اللي فاتت (تكلفة الرسالة الأقل = أحسن):
+${history.length ? JSON.stringify(history) : 'لسه مفيش بيانات'}
+
+المطلوب: ${imageCount} فكرة صورة إعلان مختلفين تمامًا عن بعض${withVideo ? ' + فكرة واحدة لفيديو slideshow (هيتعمل من نفس الصور)' : ''}.
+- كرّر وطوّر الزوايا اللي نجحت، وجرّب زوايا جديدة بدل اللي فشلت.
+- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...
+- headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
+- price_badge: السعر زي ما هيتكتب على الصورة (مثلاً "٤٥٠ جنيه").
+- image_prompt: وصف المشهد بالإنجليزي للمصمم (المكان، الموديل، الإضاءة، الزاوية) — من غير أي نص.
+- post_text: نص البوست بالعامية (٣-٦ سطور، إيموجي بسيطة، السعر، المقاسات لو موجودة، ودعوة إنهم يبعتوا رسالة).
+
+رجّع JSON بس بالشكل ده:
+{"images":[{"angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
+
+  const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 6000 });
+  const plan = claude.extractJson(text);
+  plan.images = (plan.images || []).slice(0, imageCount);
+  return plan;
+}
+
+function buildImagePrompt(product, concept) {
+  return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
+The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
+Scene: ${concept.image_prompt}
+Add bold, clean Arabic text, exactly as written, correctly connected right-to-left Arabic letters, no spelling changes:
+1) Headline: "${concept.headline}"
+2) A clear price badge: "${concept.price_badge}"
+No other text, no watermarks, no fake logos. Photorealistic professional commercial photography, sharp, well lit, mobile-feed friendly composition with the product as the hero.`;
+}
+
+async function generateForProduct(product, { force = false } = {}) {
+  const today = cairoDate();
+  if (!force) {
+    const done = db.prepare('SELECT COUNT(*) n FROM creatives WHERE product_id=? AND batch_date=?').get(product.id, today).n;
+    if (done > 0) return { skipped: 'اتعمل كريتف النهارده بالفعل' };
+  }
+  const refs = loadRefImages(product.id);
+  if (!refs.length) throw new Error(`«${product.name}» مفيهوش صور أساسية`);
+
+  // سقف الأمان على إجمالي الصرف اليومي
+  const cap = Number(settings.get('daily_spend_cap')) || Infinity;
+  const room = cap - committedBudget();
+  let count = Math.min(product.creatives_per_day, Math.floor(room / product.budget_per_creative));
+  if (count <= 0) {
+    const msg = `⚠️ «${product.name}»: مفيش كريتف جديد النهارده عشان إجمالي ميزانيات الإعلانات الشغالة وصل للسقف (${cap} ج/يوم). وقّف إعلانات خسرانة أو ارفع السقف من الإعدادات.`;
+    await telegram.send(msg).catch(() => {});
+    return { skipped: 'السقف' };
+  }
+  const withVideo = !!product.video_enabled && count >= 3;
+
+  const plan = await planConcepts(product, count, withVideo);
+  const created = [];
+  const imageFiles = [];
+  for (const concept of plan.images) {
+    try {
+      const img = await gemini.generateImage({ prompt: buildImagePrompt(product, concept), refImages: refs });
+      const ext = img.mime.includes('jpeg') ? 'jpg' : 'png';
+      const file = `p${product.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      fs.writeFileSync(path.join(DATA_DIR, 'media', 'creatives', file), img.buffer);
+      imageFiles.push(file);
+      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget)
+        VALUES (?, ?, 'image', ?, ?, ?, ?, ?, ?)`).run(product.id, today, concept.angle, concept.headline, concept.post_text, concept.image_prompt, JSON.stringify([file]), product.budget_per_creative);
+      created.push(r.lastInsertRowid);
+    } catch (e) {
+      log('error', `«${product.name}» صورة فشلت: ${e.message}`);
+    }
+  }
+
+  if (withVideo && plan.video && imageFiles.length >= 2) {
+    const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, files, daily_budget)
+      VALUES (?, ?, 'video', ?, ?, ?, ?, ?)`).run(product.id, today, plan.video.angle, plan.video.headline, plan.video.post_text, JSON.stringify(imageFiles), product.budget_per_creative);
+    created.push(r.lastInsertRowid);
+  }
+
+  let ok = 0;
+  for (const id of created) if (await publishCreative(id)) ok++;
+  return { created: created.length, published: ok };
+}
+
+async function runDaily({ productId, force = false } = {}) {
+  return withLock('generate', async () => {
+    if (settings.get('automation_enabled') !== '1' && !productId) return { skipped: 'الأتمتة متوقفة' };
+    const products = productId
+      ? db.prepare('SELECT * FROM products WHERE id=?').all(productId)
+      : db.prepare("SELECT * FROM products WHERE mode='active'").all();
+    const lines = [];
+    for (const p of products) {
+      try {
+        const r = await generateForProduct(p, { force });
+        lines.push(r.skipped ? `• ${p.name}: ${r.skipped}` : `• ${p.name}: ${r.published}/${r.created} كريتف اتنشر`);
+      } catch (e) {
+        log('error', `توليد «${p.name}»: ${e.message}`);
+        lines.push(`• ${p.name}: ❌ ${e.message}`);
+      }
+    }
+    if (lines.length) {
+      const total = committedBudget();
+      await telegram.send(`🎨 كريتفات النهارده (${cairoDate()})\n${lines.join('\n')}\n\n💰 إجمالي ميزانيات الإعلانات الشغالة: ${Math.round(total)} ج/يوم`).catch((e) => log('error', e.message));
+    }
+    return { lines };
+  });
+}
+
+module.exports = { runDaily, generateForProduct, committedBudget };

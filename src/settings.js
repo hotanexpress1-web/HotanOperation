@@ -1,0 +1,58 @@
+const { db } = require('./db');
+
+// القيم الافتراضية — كلها تتغير من صفحة الإعدادات
+const DEFAULTS = {
+  anthropic_key: '',
+  claude_model: 'claude-sonnet-5-5',
+  gemini_key: '',
+  gemini_model: 'gemini-3.1-flash-image',
+  meta_token: '',
+  meta_ad_account: '',        // رقم الحساب الإعلاني بدون act_
+  meta_page_id: '',
+  meta_graph_version: 'v26.0',
+  destination: 'MESSENGER',   // MESSENGER | WHATSAPP
+  whatsapp_number: '',
+  publish_to_feed: '1',       // ينشر البوست على تايم لاين البيدج كمان
+  telegram_token: '',
+  telegram_chat_id: '',
+  daily_spend_cap: '20000',   // سقف أمان: إجمالي ميزانيات الإعلانات الشغالة في اليوم (جنيه)
+  generate_time: '09:00',
+  report_time: '10:00',
+  decision_every_hours: '48',
+  max_budget_increase_pct: '50',
+  brand_name: '',
+  brand_notes: '',            // ملاحظات للهجة البوستات (مثلاً: الدفع عند الاستلام، شحن لكل المحافظات)
+  automation_enabled: '1',    // مفتاح رئيسي لإيقاف كل الأتمتة
+};
+
+const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token'];
+
+function get(key) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row && row.value !== null && row.value !== '' ? row.value : DEFAULTS[key] ?? '';
+}
+
+function all() {
+  const out = {};
+  for (const k of Object.keys(DEFAULTS)) out[k] = get(k);
+  return out;
+}
+
+// نسخة آمنة للعرض في اللوحة: المفاتيح السرية تظهر متغطية
+function publicView() {
+  const s = all();
+  for (const k of SECRET_KEYS) s[k] = s[k] ? '••••••' + String(s[k]).slice(-4) : '';
+  return s;
+}
+
+function setMany(obj) {
+  const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const [k, v] of Object.entries(obj)) {
+    if (!(k in DEFAULTS)) continue;
+    // لو المفتاح السري جاي متغطي أو فاضي، نسيب القديم
+    if (SECRET_KEYS.includes(k) && (!v || String(v).startsWith('••••'))) continue;
+    stmt.run(k, String(v).trim());
+  }
+}
+
+module.exports = { get, all, publicView, setMany, DEFAULTS, SECRET_KEYS };

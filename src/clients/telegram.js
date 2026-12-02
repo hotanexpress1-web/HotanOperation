@@ -1,0 +1,42 @@
+const settings = require('../settings');
+
+const API = process.env.TELEGRAM_BASE_URL || 'https://api.telegram.org';
+
+async function call(method, body) {
+  const token = settings.get('telegram_token');
+  if (!token) throw new Error('توكن تليجرام مش متسجل');
+  const res = await fetch(`${API}/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error('Telegram: ' + data.description);
+  return data.result;
+}
+
+// يقسم الرسايل الطويلة (حد تليجرام 4096 حرف)
+async function send(text, extra = {}) {
+  const chat_id = settings.get('telegram_chat_id');
+  const chunks = [];
+  let rest = String(text);
+  while (rest.length > 3900) {
+    let cut = rest.lastIndexOf('\n', 3900);
+    if (cut < 1000) cut = 3900;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  chunks.push(rest);
+  let last;
+  for (let i = 0; i < chunks.length; i++) {
+    const isLast = i === chunks.length - 1;
+    last = await call('sendMessage', { chat_id, text: chunks[i], disable_web_page_preview: true, ...(isLast ? extra : {}) });
+  }
+  return last;
+}
+
+async function sendPhoto(photoUrl, caption) {
+  return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000) });
+}
+
+module.exports = { call, send, sendPhoto };

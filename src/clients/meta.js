@@ -1,0 +1,192 @@
+// Meta Marketing API — كل التعامل مع فيسبوك هنا
+const settings = require('../settings');
+
+const BASE = process.env.META_BASE_URL || 'https://graph.facebook.com';
+
+function cfg() {
+  const token = settings.get('meta_token');
+  const account = settings.get('meta_ad_account').replace(/^act_/, '');
+  const page = settings.get('meta_page_id');
+  if (!token || !account || !page) throw new Error('بيانات فيسبوك ناقصة (التوكن / الحساب الإعلاني / البيدج)');
+  return { token, act: `act_${account}`, page, v: settings.get('meta_graph_version') };
+}
+
+async function graph(method, path, params = {}, tokenOverride) {
+  const { token, v } = cfg();
+  const url = new URL(`${BASE}/${v}/${path}`);
+  const body = new URLSearchParams();
+  const all = { ...params, access_token: tokenOverride || token };
+  for (const [k, val] of Object.entries(all)) {
+    if (val === undefined || val === null) continue;
+    const s = typeof val === 'object' ? JSON.stringify(val) : String(val);
+    if (method === 'GET') url.searchParams.set(k, s);
+    else body.set(k, s);
+  }
+  const res = await fetch(url, method === 'GET' ? {} : { method, body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const e = data.error || {};
+    throw new Error(`Meta: ${e.error_user_msg || e.message || res.status}${e.error_user_title ? ' — ' + e.error_user_title : ''}`);
+  }
+  return data;
+}
+
+// الميزانية بالقروش (Meta بتستخدم أصغر وحدة للعملة)
+const toMinor = (egp) => Math.round(Number(egp) * 100);
+const fromMinor = (minor) => Number(minor) / 100;
+
+async function uploadImage(buffer) {
+  const { act } = cfg();
+  const data = await graph('POST', `${act}/adimages`, { bytes: buffer.toString('base64') });
+  const first = Object.values(data.images)[0];
+  return first.hash;
+}
+
+// فيديو slideshow من صور (Meta بتعمله على سيرفراتها)
+async function createSlideshow(imageUrls) {
+  const { act } = cfg();
+  const data = await graph('POST', `${act}/advideos`, {
+    slideshow_spec: { images_urls: imageUrls, duration_ms: 1800, transition_ms: 250 },
+  });
+  const id = data.id;
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 6000));
+    const st = await graph('GET', id, { fields: 'status' });
+    const s = st.status?.video_status;
+    if (s === 'ready') return id;
+    if (s === 'error') throw new Error('Meta: فشل تجهيز الفيديو');
+  }
+  throw new Error('Meta: الفيديو اتأخر في التجهيز');
+}
+
+async function ensureCampaign(product) {
+  if (product.meta_campaign_id) return product.meta_campaign_id;
+  const { act } = cfg();
+  const data = await graph('POST', `${act}/campaigns`, {
+    name: `[Claude] ${product.name}`,
+    objective: 'OUTCOME_ENGAGEMENT',
+    status: 'ACTIVE',
+    special_ad_categories: [],
+    is_adset_budget_sharing_enabled: false,
+  });
+  return data.id;
+}
+
+function targetingFor(product) {
+  const t = {
+    geo_locations: { countries: ['EG'] },
+    age_min: product.age_min || 18,
+    age_max: product.age_max || 45,
+    targeting_automation: { advantage_audience: 1 },
+  };
+  if (product.genders === 'male') t.genders = [1];
+  if (product.genders === 'female') t.genders = [2];
+  return t;
+}
+
+function ctaFor() {
+  const dest = settings.get('destination');
+  if (dest === 'WHATSAPP') return { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } };
+  return { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } };
+}
+
+async function createAdSet({ campaignId, product, name, dailyBudget }) {
+  const { act, page } = cfg();
+  const dest = settings.get('destination');
+  const promoted = { page_id: page };
+  if (dest === 'WHATSAPP' && settings.get('whatsapp_number')) promoted.whatsapp_phone_number = settings.get('whatsapp_number');
+  const data = await graph('POST', `${act}/adsets`, {
+    name,
+    campaign_id: campaignId,
+    daily_budget: toMinor(dailyBudget),
+    billing_event: 'IMPRESSIONS',
+    optimization_goal: 'CONVERSATIONS',
+    bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+    destination_type: dest === 'WHATSAPP' ? 'WHATSAPP' : 'MESSENGER',
+    promoted_object: promoted,
+    targeting: targetingFor(product),
+    status: 'ACTIVE',
+  });
+  return data.id;
+}
+
+async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl }) {
+  const { act, page } = cfg();
+  const cta = ctaFor();
+  const spec = { page_id: page };
+  if (videoId) {
+    spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, call_to_action: cta };
+  } else {
+    spec.link_data = {
+      image_hash: imageHash,
+      message,
+      name: headline,
+      link: settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`,
+      call_to_action: cta,
+    };
+  }
+  const data = await graph('POST', `${act}/adcreatives`, { name, object_story_spec: spec });
+  return data.id;
+}
+
+async function createAd({ adsetId, creativeId, name }) {
+  const { act } = cfg();
+  const data = await graph('POST', `${act}/ads`, { name, adset_id: adsetId, creative: { creative_id: creativeId }, status: 'ACTIVE' });
+  return data.id;
+}
+
+// ينشر بوست الإعلان على تايم لاين البيدج (محاولة — لو فشلت الإعلان بيفضل شغال عادي)
+async function publishCreativePost(creativeId) {
+  const { page } = cfg();
+  const c = await graph('GET', creativeId, { fields: 'effective_object_story_id' });
+  const postId = c.effective_object_story_id;
+  if (!postId) return null;
+  const p = await graph('GET', page, { fields: 'access_token' });
+  await graph('POST', postId, { is_published: true }, p.access_token);
+  return postId;
+}
+
+const setStatus = (id, status) => graph('POST', id, { status });
+const setDailyBudget = (adsetId, egp) => graph('POST', adsetId, { daily_budget: toMinor(egp) });
+
+// إحصائيات كل إعلان يوم بيوم
+async function adInsights(since, until) {
+  const { act } = cfg();
+  let res = await graph('GET', `${act}/insights`, {
+    level: 'ad',
+    fields: 'ad_id,spend,impressions,reach,clicks,ctr,cpm,frequency,actions',
+    time_range: { since, until },
+    time_increment: 1,
+    limit: 500,
+  });
+  const rows = [...(res.data || [])];
+  while (res.paging?.next) {
+    res = await (await fetch(res.paging.next)).json();
+    rows.push(...(res.data || []));
+  }
+  return rows.map((r) => {
+    const msg = (r.actions || []).find((a) => a.action_type === 'onsite_conversion.messaging_conversation_started_7d');
+    return {
+      ad_id: r.ad_id,
+      date: r.date_start,
+      spend: Number(r.spend || 0),
+      impressions: Number(r.impressions || 0),
+      reach: Number(r.reach || 0),
+      clicks: Number(r.clicks || 0),
+      ctr: Number(r.ctr || 0),
+      cpm: Number(r.cpm || 0),
+      frequency: Number(r.frequency || 0),
+      messages: msg ? Number(msg.value) : 0,
+    };
+  });
+}
+
+async function adsetBudget(adsetId) {
+  const d = await graph('GET', adsetId, { fields: 'daily_budget' });
+  return fromMinor(d.daily_budget);
+}
+
+module.exports = {
+  graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
+  publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget,
+};

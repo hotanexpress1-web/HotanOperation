@@ -1,0 +1,105 @@
+// قاعدة البيانات (SQLite) — ملف واحد في data/ads.db
+const Database = require('better-sqlite3');
+const path = require('path');
+const fs = require('fs');
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+fs.mkdirSync(path.join(DATA_DIR, 'media', 'products'), { recursive: true });
+fs.mkdirSync(path.join(DATA_DIR, 'media', 'creatives'), { recursive: true });
+
+const db = new Database(path.join(DATA_DIR, 'ads.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  price TEXT,
+  old_price TEXT,
+  description TEXT,
+  offer TEXT,
+  sizes TEXT,
+  colors TEXT,
+  mode TEXT NOT NULL DEFAULT 'off',          -- active | analyze_only | off
+  creatives_per_day INTEGER NOT NULL DEFAULT 5,
+  budget_per_creative REAL NOT NULL DEFAULT 300, -- جنيه/يوم لكل كريتف
+  video_enabled INTEGER NOT NULL DEFAULT 1,  -- واحد من الخمسة يبقى فيديو slideshow
+  age_min INTEGER DEFAULT 18,
+  age_max INTEGER DEFAULT 45,
+  genders TEXT DEFAULT 'all',                -- all | male | female
+  meta_campaign_id TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS product_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS creatives (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  batch_date TEXT,
+  kind TEXT NOT NULL DEFAULT 'image',        -- image | video
+  angle TEXT,
+  headline TEXT,
+  post_text TEXT,
+  image_prompt TEXT,
+  files TEXT,                                -- JSON array of media file names
+  status TEXT NOT NULL DEFAULT 'draft',      -- draft | publishing | live | paused | failed
+  error TEXT,
+  daily_budget REAL,
+  meta_adset_id TEXT,
+  meta_ad_id TEXT,
+  meta_creative_id TEXT,
+  meta_post_id TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS insights (
+  creative_id INTEGER NOT NULL REFERENCES creatives(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  spend REAL DEFAULT 0,
+  impressions INTEGER DEFAULT 0,
+  reach INTEGER DEFAULT 0,
+  clicks INTEGER DEFAULT 0,
+  messages INTEGER DEFAULT 0,
+  ctr REAL DEFAULT 0,
+  cpm REAL DEFAULT 0,
+  frequency REAL DEFAULT 0,
+  PRIMARY KEY (creative_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,                        -- daily | decision
+  body TEXT,
+  actions TEXT,                              -- JSON (decision only)
+  status TEXT DEFAULT 'sent',                -- sent | pending | approved | rejected | executed
+  result TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  level TEXT,
+  msg TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+`);
+
+function log(level, msg) {
+  const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
+  console[level === 'error' ? 'error' : 'log'](`[${level}] ${text}`);
+  db.prepare('INSERT INTO logs (level, msg) VALUES (?, ?)').run(level, text.slice(0, 4000));
+}
+
+module.exports = { db, log, DATA_DIR };

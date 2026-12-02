@@ -1,0 +1,280 @@
+require('./env');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const multer = require('multer');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const { db, log, DATA_DIR } = require('./db');
+const settings = require('./settings');
+const telegram = require('./clients/telegram');
+const meta = require('./clients/meta');
+const claude = require('./clients/claude');
+const { runDaily, committedBudget } = require('./jobs/generate');
+const { publishCreative } = require('./jobs/publish');
+const { dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus, syncInsights } = require('./jobs/analyze');
+const { cairoDate, creativeStats } = require('./jobs/util');
+
+const PORT = Number(process.env.PORT || 3000);
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const WEBHOOK_SECRET = crypto.createHmac('sha256', SECRET).update('telegram').digest('hex').slice(0, 40);
+if (!ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD مش متحدد في .env'); process.exit(1); }
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '2mb' }));
+app.use(cookieParser());
+app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// ───── تسجيل الدخول ─────
+const sessionToken = () => crypto.createHmac('sha256', SECRET).update('admin:' + ADMIN_PASSWORD).digest('hex');
+const fails = new Map();
+app.post('/api/login', (req, res) => {
+  const ip = req.ip;
+  const f = fails.get(ip) || { n: 0, t: 0 };
+  if (f.n >= 5 && Date.now() - f.t < 15 * 60000) return res.status(429).json({ error: 'محاولات كتير، استنى ربع ساعة' });
+  const a = Buffer.from(String(req.body.password || ''));
+  const b = Buffer.from(ADMIN_PASSWORD);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    fails.set(ip, { n: f.n + 1, t: Date.now() });
+    return res.status(401).json({ error: 'كلمة السر غلط' });
+  }
+  fails.delete(ip);
+  res.cookie('s', sessionToken(), { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 30 * 86400000 });
+  res.json({ ok: true });
+});
+app.post('/api/logout', (req, res) => { res.clearCookie('s'); res.json({ ok: true }); });
+
+const auth = (req, res, next) => (req.cookies.s === sessionToken() ? next() : res.status(401).json({ error: 'سجّل دخول' }));
+app.use('/api', (req, res, next) => (req.path === '/login' ? next() : auth(req, res, next)));
+
+const wrap = (fn) => async (req, res) => {
+  try { res.json(await fn(req, res)); } catch (e) { log('error', e.message); res.status(400).json({ error: e.message }); }
+};
+// للمهام الطويلة: نرد فورًا والشغل يكمل في الخلفية
+const background = (name, fn) => (req, res) => {
+  fn(req).then((r) => log('info', `${name}: ${JSON.stringify(r)}`)).catch((e) => log('error', `${name}: ${e.message}`));
+  res.json({ ok: true, message: 'بدأ الشغل — النتيجة هتوصلك على تليجرام وفي السجل' });
+};
+
+// ───── نظرة عامة ─────
+app.get('/api/overview', wrap(() => {
+  const y = cairoDate(-1);
+  const t = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(impressions),0) imp FROM insights WHERE date=?').get(y);
+  const w = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages FROM insights WHERE date>=?').get(cairoDate(-7));
+  return {
+    yesterday: { ...t, spend: Math.round(t.spend), cpmsg: t.messages ? Math.round(t.spend / t.messages) : null },
+    week: { spend: Math.round(w.spend), messages: w.messages, cpmsg: w.messages ? Math.round(w.spend / w.messages) : null },
+    live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n,
+    committed: Math.round(committedBudget()),
+    cap: Number(settings.get('daily_spend_cap')),
+    automation: settings.get('automation_enabled') === '1',
+    pending: db.prepare("SELECT COUNT(*) n FROM reports WHERE status='pending'").get().n,
+  };
+}));
+
+// ───── المنتجات ─────
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders'];
+
+app.get('/api/products', wrap(() => {
+  const since = cairoDate(-7);
+  return db.prepare('SELECT * FROM products ORDER BY id DESC').all().map((p) => {
+    const s = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND i.date>=?`).get(p.id, since);
+    return {
+      ...p,
+      images: db.prepare('SELECT id, file FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
+      live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
+      week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
+    };
+  });
+}));
+
+function pick(body) {
+  const o = {};
+  for (const f of PRODUCT_FIELDS) if (f in body) o[f] = body[f];
+  return o;
+}
+
+app.post('/api/products', wrap((req) => {
+  const o = pick(req.body);
+  if (!o.name) throw new Error('اكتب اسم المنتج');
+  const keys = Object.keys(o);
+  const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
+  return { id: r.lastInsertRowid };
+}));
+
+app.put('/api/products/:id', wrap((req) => {
+  const o = pick(req.body);
+  const keys = Object.keys(o);
+  if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
+  return { ok: true };
+}));
+
+app.delete('/api/products/:id', wrap((req) => {
+  const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(req.params.id).n;
+  if (live) throw new Error('وقّف إعلانات المنتج الأول قبل ما تمسحه');
+  db.prepare('DELETE FROM products WHERE id=?').run(req.params.id);
+  return { ok: true };
+}));
+
+app.post('/api/products/:id/mode', wrap((req) => {
+  const mode = req.body.mode;
+  if (!['active', 'analyze_only', 'off'].includes(mode)) throw new Error('وضع غير معروف');
+  db.prepare('UPDATE products SET mode=? WHERE id=?').run(mode, req.params.id);
+  log('info', `المنتج #${req.params.id} بقى ${mode}`);
+  return { ok: true };
+}));
+
+app.post('/api/products/:id/pause-all', wrap(async (req) => {
+  const list = db.prepare("SELECT * FROM creatives WHERE product_id=? AND status='live'").all(req.params.id);
+  const errors = [];
+  for (const c of list) await setCreativeStatus(c, false).catch((e) => errors.push(`C${c.id}: ${e.message}`));
+  return { paused: list.length - errors.length, errors };
+}));
+
+app.post('/api/products/:id/generate', background('توليد يدوي', (req) => runDaily({ productId: Number(req.params.id), force: true })));
+
+// رفع الصور الأساسية
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: path.join(DATA_DIR, 'media', 'products'),
+    filename: (req, file, cb) => cb(null, `p${req.params.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${(path.extname(file.originalname) || '.jpg').toLowerCase()}`),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(file.mimetype)),
+});
+app.post('/api/products/:id/images', upload.array('images', 8), wrap((req) => {
+  for (const f of req.files || []) db.prepare('INSERT INTO product_images (product_id, file) VALUES (?, ?)').run(req.params.id, f.filename);
+  return { uploaded: (req.files || []).length };
+}));
+app.delete('/api/images/:id', wrap((req) => {
+  const img = db.prepare('SELECT * FROM product_images WHERE id=?').get(req.params.id);
+  if (img) {
+    fs.rmSync(path.join(DATA_DIR, 'media', 'products', img.file), { force: true });
+    db.prepare('DELETE FROM product_images WHERE id=?').run(img.id);
+  }
+  return { ok: true };
+}));
+
+// ───── الكريتفات ─────
+app.get('/api/creatives', wrap((req) => {
+  const where = req.query.product_id ? 'WHERE c.product_id = ?' : '';
+  const args = req.query.product_id ? [req.query.product_id] : [];
+  return db.prepare(`SELECT c.*, p.name product_name FROM creatives c JOIN products p ON p.id=c.product_id ${where} ORDER BY c.id DESC LIMIT 300`).all(...args)
+    .map((c) => ({ ...c, files: JSON.parse(c.files || '[]'), stats: creativeStats(c.id, cairoDate(-2)) }));
+}));
+app.post('/api/creatives/:id/pause', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), false); return { ok: true }; }));
+app.post('/api/creatives/:id/activate', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), true); return { ok: true }; }));
+app.post('/api/creatives/:id/budget', wrap(async (req) => {
+  const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id);
+  const b = Number(req.body.budget);
+  if (!(b >= 50)) throw new Error('الميزانية لازم تكون 50 جنيه أو أكتر');
+  await meta.setDailyBudget(c.meta_adset_id, b);
+  db.prepare('UPDATE creatives SET daily_budget=? WHERE id=?').run(b, c.id);
+  return { ok: true };
+}));
+app.post('/api/creatives/:id/retry', background('إعادة نشر', (req) => publishCreative(Number(req.params.id))));
+
+// ───── التقارير والقرارات ─────
+app.get('/api/reports', wrap(() => db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 60').all()));
+app.post('/api/reports/:id/approve', wrap(async (req) => ({ result: await executeDecision(Number(req.params.id)) })));
+app.post('/api/reports/:id/reject', wrap((req) => { rejectDecision(Number(req.params.id)); return { ok: true }; }));
+app.post('/api/run/generate', background('توليد يومي', () => runDaily({ force: false })));
+app.post('/api/run/report', background('تقرير', () => dailyReport()));
+app.post('/api/run/decide', background('قرار', () => decide()));
+app.post('/api/run/sync', wrap(async () => ({ rows: await syncInsights(7) })));
+app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
+
+// ───── الإعدادات ─────
+app.get('/api/settings', wrap(() => ({ ...settings.publicView(), public_url: process.env.PUBLIC_URL || '' })));
+app.post('/api/settings', wrap(async (req) => {
+  settings.setMany(req.body);
+  if (req.body.telegram_token && !String(req.body.telegram_token).startsWith('••') && process.env.PUBLIC_URL) {
+    await registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message));
+  }
+  return { ok: true };
+}));
+app.post('/api/settings/test', wrap(async () => {
+  const out = {};
+  const run = async (k, fn) => { try { out[k] = { ok: true, info: await fn() }; } catch (e) { out[k] = { ok: false, info: e.message }; } };
+  await run('meta', async () => {
+    const { act, page } = meta.cfg();
+    const a = await meta.graph('GET', act, { fields: 'name,currency,account_status' });
+    const p = await meta.graph('GET', page, { fields: 'name' });
+    return `الحساب: ${a.name} (${a.currency}) — البيدج: ${p.name}`;
+  });
+  await run('claude', async () => (await claude.ask({ messages: [{ role: 'user', content: 'رد بكلمة واحدة: تمام' }], maxTokens: 20 })).trim());
+  await run('gemini', async () => {
+    const key = settings.get('gemini_key');
+    if (!key) throw new Error('مفتاح Gemini مش متسجل');
+    const r = await fetch(`${process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com'}/v1beta/models/${settings.get('gemini_model')}`, { headers: { 'x-goog-api-key': key } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error?.message || r.status);
+    return d.displayName || d.name;
+  });
+  await run('telegram', async () => {
+    const me = await telegram.call('getMe', {});
+    await telegram.send('✅ لوحة الإعلانات اتوصلت بالجروب ده');
+    return '@' + me.username;
+  });
+  return out;
+}));
+
+async function registerWebhook() {
+  await telegram.call('setWebhook', {
+    url: `${process.env.PUBLIC_URL.replace(/\/$/, '')}/telegram/webhook`,
+    secret_token: WEBHOOK_SECRET,
+    allowed_updates: ['message', 'callback_query'],
+  });
+  log('info', 'Telegram webhook اتسجل');
+}
+
+// ───── تليجرام: أزرار الموافقة + أوامر ─────
+app.post('/telegram/webhook', (req, res) => {
+  if (req.get('X-Telegram-Bot-Api-Secret-Token') !== WEBHOOK_SECRET) return res.sendStatus(403);
+  res.sendStatus(200);
+  handleTelegram(req.body).catch((e) => log('error', 'Telegram: ' + e.message));
+});
+
+async function handleTelegram(u) {
+  const allowed = String(settings.get('telegram_chat_id'));
+  if (u.callback_query) {
+    const q = u.callback_query;
+    if (String(q.message?.chat?.id) !== allowed) return;
+    const [kind, id, ans] = String(q.data).split(':');
+    if (kind !== 'dec') return;
+    await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
+    await telegram.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    const who = q.from?.first_name || '';
+    if (ans === 'yes') {
+      const result = await executeDecision(Number(id));
+      await telegram.send(`👌 ${who} وافق على القرار #${id}\n${result}`);
+    } else {
+      rejectDecision(Number(id));
+      await telegram.send(`🚫 ${who} رفض القرار #${id} — مفيش حاجة اتغيرت`);
+    }
+    return;
+  }
+  const m = u.message;
+  if (!m || String(m.chat.id) !== allowed || !m.text) return;
+  const cmd = m.text.split(/[\s@]/)[0];
+  if (cmd === '/report') { await telegram.send('⏳ بجهز التقرير...'); await dailyReport(); }
+  else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
+  else if (cmd === '/status') {
+    const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n;
+    const prods = db.prepare('SELECT name, mode FROM products').all().map((p) => `• ${p.name}: ${{ active: '🟢 نشط', analyze_only: '🟡 تحليل بس', off: '🔴 مقفول' }[p.mode]}`);
+    await telegram.send(`📌 الحالة\nإعلانات شغالة: ${live}\nإجمالي الميزانية اليومية: ${Math.round(committedBudget())} ج\n\n${prods.join('\n')}`);
+  } else if (cmd === '/id') {
+    await telegram.send(`chat id: ${m.chat.id}`);
+  }
+}
+
+app.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(__dirname, '..', 'public', 'index.html')) : res.sendStatus(404)));
+
+app.listen(PORT, '127.0.0.1', () => {
+  log('info', `اللوحة شغالة على ${PORT}`);
+  if (process.env.NO_SCHEDULER !== '1') require('./scheduler').start();
+  if (settings.get('telegram_token') && process.env.PUBLIC_URL) registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message));
+});

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مدير الإعلانات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <form id="loginForm" class="login-card">
+    <div class="logo">◆</div>
+    <h1>مدير الإعلانات</h1>
+    <input type="password" name="password" placeholder="كلمة السر" autocomplete="current-password" required>
+    <button class="btn primary">دخول</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="brand"><span class="logo">◆</span> مدير الإعلانات</div>
+    <nav>
+      <button data-tab="home" class="active">الرئيسية</button>
+      <button data-tab="creatives">الكريتفات</button>
+      <button data-tab="reports">التقارير <span id="pendingBadge" class="badge hidden"></span></button>
+      <button data-tab="settings">الإعدادات</button>
+      <button data-tab="logs">السجل</button>
+    </nav>
+    <label class="master">
+      <span>الأتمتة</span>
+      <input type="checkbox" id="masterSwitch"><span class="slider"></span>
+    </label>
+  </header>
+
+  <main>
+    <!-- الرئيسية -->
+    <section data-page="home">
+      <div class="stats" id="stats"></div>
+      <div class="row-head">
+        <h2>المنتجات</h2>
+        <div class="actions">
+          <button class="btn ghost" id="syncBtn">⟳ تحديث الأرقام</button>
+          <button class="btn primary" id="addProductBtn">+ منتج جديد</button>
+        </div>
+      </div>
+      <div id="products" class="products"></div>
+    </section>
+
+    <!-- الكريتفات -->
+    <section data-page="creatives" class="hidden">
+      <div class="row-head">
+        <h2>الكريتفات</h2>
+        <div class="actions">
+          <select id="creativeFilter"><option value="">كل المنتجات</option></select>
+          <select id="statusFilter">
+            <option value="">كل الحالات</option><option value="live">شغال</option><option value="paused">متوقف</option><option value="failed">فشل</option>
+          </select>
+        </div>
+      </div>
+      <div id="creatives" class="creative-grid"></div>
+    </section>
+
+    <!-- التقارير -->
+    <section data-page="reports" class="hidden">
+      <div class="row-head">
+        <h2>التقارير والقرارات</h2>
+        <div class="actions">
+          <button class="btn ghost" data-run="report">📈 تقرير دلوقتي</button>
+          <button class="btn ghost" data-run="decide">🧠 قرار دلوقتي</button>
+          <button class="btn ghost" data-run="generate">🎨 كريتفات النهارده</button>
+        </div>
+      </div>
+      <div id="reports"></div>
+    </section>
+
+    <!-- الإعدادات -->
+    <section data-page="settings" class="hidden">
+      <form id="settingsForm" class="settings">
+        <fieldset>
+          <legend>فيسبوك (Meta)</legend>
+          <label>Access Token (System User)<input name="meta_token" autocomplete="off"></label>
+          <label>رقم الحساب الإعلاني<input name="meta_ad_account" placeholder="123456789"></label>
+          <label>رقم البيدج (Page ID)<input name="meta_page_id"></label>
+          <label>الرسايل تروح على
+            <select name="destination"><option value="MESSENGER">ماسنجر</option><option value="WHATSAPP">واتساب</option></select>
+          </label>
+          <label>رقم الواتساب (لو اخترت واتساب)<input name="whatsapp_number" placeholder="2010xxxxxxxx"></label>
+          <label>نشر البوست على تايم لاين البيدج كمان
+            <select name="publish_to_feed"><option value="1">أيوه</option><option value="0">لأ (إعلان بس)</option></select>
+          </label>
+          <label>إصدار Graph API<input name="meta_graph_version"></label>
+        </fieldset>
+        <fieldset>
+          <legend>الذكاء الاصطناعي</legend>
+          <label>مفتاح Anthropic (Claude)<input name="anthropic_key" autocomplete="off"></label>
+          <label>موديل Claude<input name="claude_model"></label>
+          <label>مفتاح Google Gemini (الصور)<input name="gemini_key" autocomplete="off"></label>
+          <label>موديل الصور<input name="gemini_model"></label>
+        </fieldset>
+        <fieldset>
+          <legend>تليجرام</legend>
+          <label>توكن البوت<input name="telegram_token" autocomplete="off"></label>
+          <label>Chat ID للجروب<input name="telegram_chat_id" placeholder="-100..."></label>
+          <p class="hint">ضيف البوت للجروب واكتب فيه <b>/id</b> بعد ما تحفظ التوكن، هيرد عليك بالرقم.</p>
+        </fieldset>
+        <fieldset>
+          <legend>المواعيد والأمان</legend>
+          <label>ميعاد عمل الكريتفات كل يوم<input name="generate_time" type="time"></label>
+          <label>ميعاد التقرير اليومي<input name="report_time" type="time"></label>
+          <label>القرار كل (ساعة)<input name="decision_every_hours" type="number" min="24"></label>
+          <label>سقف إجمالي الميزانيات اليومية (جنيه)<input name="daily_spend_cap" type="number" min="0"></label>
+          <label>أقصى زيادة ميزانية في القرار (%)<input name="max_budget_increase_pct" type="number" min="0" max="200"></label>
+        </fieldset>
+        <fieldset>
+          <legend>البراند</legend>
+          <label>اسم البراند<input name="brand_name"></label>
+          <label>ملاحظات للبوستات<textarea name="brand_notes" rows="3" placeholder="الدفع عند الاستلام، شحن لكل المحافظات، استبدال خلال ١٤ يوم..."></textarea></label>
+        </fieldset>
+        <div class="actions sticky">
+          <button class="btn primary">حفظ</button>
+          <button type="button" class="btn ghost" id="testBtn">اختبار الاتصال</button>
+          <button type="button" class="btn ghost" id="logoutBtn">خروج</button>
+        </div>
+        <div id="testResult"></div>
+      </form>
+    </section>
+
+    <!-- السجل -->
+    <section data-page="logs" class="hidden">
+      <div class="row-head"><h2>السجل</h2></div>
+      <div id="logs" class="logs"></div>
+    </section>
+  </main>
+</div>
+
+<!-- نافذة المنتج -->
+<dialog id="productDialog">
+  <form id="productForm" method="dialog">
+    <h3 id="productDialogTitle">منتج جديد</h3>
+    <input type="hidden" name="id">
+    <label>اسم المنتج<input name="name" required></label>
+    <div class="two">
+      <label>السعر<input name="price" placeholder="450 جنيه"></label>
+      <label>السعر قبل الخصم<input name="old_price"></label>
+    </div>
+    <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
+    <label>العرض الحالي<input name="offer" placeholder="الشحن مجاني لحد الخميس"></label>
+    <div class="two">
+      <label>المقاسات<input name="sizes" placeholder="M - L - XL - 2XL"></label>
+      <label>الألوان<input name="colors"></label>
+    </div>
+    <div class="three">
+      <label>كريتف في اليوم<input name="creatives_per_day" type="number" min="1" max="10" value="5"></label>
+      <label>ميزانية الكريتف (ج/يوم)<input name="budget_per_creative" type="number" min="50" value="300"></label>
+      <label>واحد منهم فيديو
+        <select name="video_enabled"><option value="1">أيوه</option><option value="0">لأ</option></select>
+      </label>
+    </div>
+    <div class="three">
+      <label>السن من<input name="age_min" type="number" min="18" max="65" value="18"></label>
+      <label>لحد<input name="age_max" type="number" min="18" max="65" value="45"></label>
+      <label>النوع
+        <select name="genders"><option value="all">الكل</option><option value="male">رجالة</option><option value="female">ستات</option></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button class="btn primary" value="save">حفظ</button>
+      <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

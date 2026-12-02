@@ -1,0 +1,151 @@
+// التقرير اليومي (كل 24 ساعة) + قرار الإيقاف/التشغيل (كل 48 ساعة) + التنفيذ بعد الموافقة
+const { db, log } = require('../db');
+const settings = require('../settings');
+const meta = require('../clients/meta');
+const claude = require('../clients/claude');
+const telegram = require('../clients/telegram');
+const { cairoDate, withLock, creativeStats, setState } = require('./util');
+
+// يسحب الأرقام من فيسبوك ويخزنها
+async function syncInsights(days = 3) {
+  const rows = await meta.adInsights(cairoDate(-days), cairoDate(0));
+  const byAd = new Map(db.prepare('SELECT id, meta_ad_id FROM creatives WHERE meta_ad_id IS NOT NULL').all().map((r) => [r.meta_ad_id, r.id]));
+  const up = db.prepare(`INSERT INTO insights (creative_id, date, spend, impressions, reach, clicks, messages, ctr, cpm, frequency)
+    VALUES (@creative_id, @date, @spend, @impressions, @reach, @clicks, @messages, @ctr, @cpm, @frequency)
+    ON CONFLICT(creative_id, date) DO UPDATE SET spend=excluded.spend, impressions=excluded.impressions, reach=excluded.reach,
+      clicks=excluded.clicks, messages=excluded.messages, ctr=excluded.ctr, cpm=excluded.cpm, frequency=excluded.frequency`);
+  let n = 0;
+  for (const r of rows) {
+    const cid = byAd.get(r.ad_id);
+    if (!cid) continue; // إعلانات مش معمولة من السيستم — بنتجاهلها
+    up.run({ ...r, creative_id: cid });
+    n++;
+  }
+  return n;
+}
+
+// البيانات اللي بتتبعت لـ Claude
+function snapshot(recentDays) {
+  const since = cairoDate(-recentDays);
+  const products = db.prepare("SELECT * FROM products WHERE mode != 'off'").all();
+  return products.map((p) => ({
+    product: { id: p.id, name: p.name, price: p.price, mode: p.mode, budget_per_creative: p.budget_per_creative },
+    creatives: db.prepare("SELECT id, batch_date, kind, angle, headline, status, daily_budget FROM creatives WHERE product_id=? AND status IN ('live','paused') ORDER BY id DESC LIMIT 60").all(p.id)
+      .map((c) => ({ ...c, days_running: Math.round((Date.parse(cairoDate()) - Date.parse(c.batch_date)) / 86400000), ...creativeStats(c.id, since) })),
+  })).filter((x) => x.creatives.length);
+}
+
+const SYSTEM = `انت ميديا باير محترف مسؤول عن إعلانات فيسبوك لبراند ملابس مصري، هدف الإعلانات رسايل على البيدج (الطلب بيتقفل في الشات والدفع عند الاستلام).
+المقياس الأهم: تكلفة الرسالة (cost_per_message) — الأقل أحسن. بعده CTR و CPM والـ frequency.
+قواعد الحكم:
+- متحكمش نهائي على كريتف صرف أقل من ضعف متوسط تكلفة الرسالة عند المنتج أو عمره أقل من يومين — ده "لسه بيتعلم".
+- الكريتف اللي صرف كتير ومجابش رسايل، أو تكلفة رسالته أعلى بكتير من متوسط المنتج = خسران.
+- frequency فوق 3 مع ارتفاع التكلفة = الجمهور زهق من الكريتف.
+- الأرقام بالجنيه المصري. اكتب بالعامية المصرية، مختصر وواضح، من غير جداول ماركداون (تليجرام).`;
+
+async function dailyReport() {
+  return withLock('report', async () => {
+    await syncInsights(3);
+    const data = snapshot(1);
+    if (!data.length) return { skipped: 'مفيش إعلانات' };
+    const text = await claude.ask({
+      system: SYSTEM,
+      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = امبارح، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nاكتب تقرير اليوم لصاحب البراند بالترتيب ده:\n📊 ملخص امبارح (الصرف، الرسايل، متوسط تكلفة الرسالة لكل منتج)\n✅ استمر فيه (الكسبانين ولماذا)\n⛔ ممكن يتوقف (الخسرانين ولماذا)\n⏳ لسه بيتعلم\n💡 الصح نعمل إيه النهارده (٣ نقط عملية بالكتير)\nاكتب رقم الكريتف بالشكل C123.` }],
+    });
+    const body = `📈 تقرير الإعلانات — ${cairoDate()}\n\n${text}`;
+    db.prepare("INSERT INTO reports (kind, body) VALUES ('daily', ?)").run(body);
+    await telegram.send(body);
+    return { ok: true };
+  });
+}
+
+async function decide() {
+  return withLock('decide', async () => {
+    await syncInsights(3);
+    const data = snapshot(2);
+    if (!data.length) return { skipped: 'مفيش إعلانات' };
+    const maxPct = Number(settings.get('max_budget_increase_pct')) || 50;
+    const text = await claude.ask({
+      system: SYSTEM,
+      maxTokens: 5000,
+      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = آخر ٤٨ ساعة، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nقرر إيه اللي يتوقف وإيه اللي يتشغل. المسموح:\n- pause: إيقاف كريتف شغال (status=live)\n- activate: إعادة تشغيل كريتف متوقف (status=paused) لو كان كسبان قبل كده\n- set_budget: تغيير الميزانية اليومية لكريتف كسبان (الزيادة بحد أقصى ${maxPct}% من ميزانيته الحالية، ومتقلّش عن 100 جنيه)\nمتلمسش اللي لسه بيتعلم.\n\nرجّع JSON بس:\n{"summary":"ملخص قصير بالعامية للقرار","actions":[{"action":"pause|activate|set_budget","creative_id":123,"new_budget":450,"reason":"السبب في سطر"}]}` }],
+    });
+    const plan = claude.extractJson(text);
+    const actions = validate(plan.actions || [], maxPct);
+    setState('last_decision', Date.now());
+
+    if (!actions.length) {
+      const body = `🧠 قرار الـ ٤٨ ساعة — ${cairoDate()}\n\n${plan.summary || ''}\n\nمفيش تغييرات مطلوبة دلوقتي ✅`;
+      db.prepare("INSERT INTO reports (kind, body, actions, status) VALUES ('decision', ?, '[]', 'executed')").run(body);
+      await telegram.send(body);
+      return { actions: 0 };
+    }
+
+    const icon = { pause: '⛔ أوقف', activate: '▶️ شغّل', set_budget: '💰 ميزانية' };
+    const lines = actions.map((a, i) => `${i + 1}. ${icon[a.action]} C${a.creative_id} (${a.product})${a.action === 'set_budget' ? `: ${a.old_budget} ← ${a.new_budget} ج/يوم` : ''}\n   ${a.reason}`);
+    const body = `🧠 قرار الـ ٤٨ ساعة — ${cairoDate()}\n\n${plan.summary || ''}\n\n${lines.join('\n')}`;
+    const r = db.prepare("INSERT INTO reports (kind, body, actions, status) VALUES ('decision', ?, ?, 'pending')").run(body, JSON.stringify(actions));
+    await telegram.send(body, {
+      reply_markup: { inline_keyboard: [[
+        { text: '✅ نفّذ', callback_data: `dec:${r.lastInsertRowid}:yes` },
+        { text: '❌ لأ', callback_data: `dec:${r.lastInsertRowid}:no` },
+      ]] },
+    });
+    return { actions: actions.length, reportId: r.lastInsertRowid };
+  });
+}
+
+// نتأكد إن كل قرار منطقي قبل ما يوصلك
+function validate(actions, maxPct) {
+  const out = [];
+  for (const a of actions) {
+    const c = db.prepare('SELECT c.*, p.name pname, p.mode FROM creatives c JOIN products p ON p.id=c.product_id WHERE c.id=?').get(Number(a.creative_id));
+    if (!c || c.mode === 'off' || !c.meta_adset_id) continue;
+    if (a.action === 'pause' && c.status === 'live') out.push({ action: 'pause', creative_id: c.id, product: c.pname, reason: a.reason });
+    else if (a.action === 'activate' && c.status === 'paused') out.push({ action: 'activate', creative_id: c.id, product: c.pname, reason: a.reason });
+    else if (a.action === 'set_budget' && c.status === 'live') {
+      const old = c.daily_budget;
+      const nb = Math.round(Math.max(100, Math.min(Number(a.new_budget), old * (1 + maxPct / 100))));
+      if (nb && nb !== old) out.push({ action: 'set_budget', creative_id: c.id, product: c.pname, old_budget: old, new_budget: nb, reason: a.reason });
+    }
+  }
+  return out;
+}
+
+async function setCreativeStatus(c, live) {
+  const st = live ? 'ACTIVE' : 'PAUSED';
+  await meta.setStatus(c.meta_adset_id, st);
+  if (c.meta_ad_id) await meta.setStatus(c.meta_ad_id, st);
+  db.prepare('UPDATE creatives SET status=? WHERE id=?').run(live ? 'live' : 'paused', c.id);
+}
+
+async function executeDecision(reportId) {
+  const rep = db.prepare("SELECT * FROM reports WHERE id=? AND kind='decision'").get(reportId);
+  if (!rep || rep.status !== 'pending') return 'القرار ده اتنفذ أو اتلغى قبل كده';
+  db.prepare("UPDATE reports SET status='approved' WHERE id=?").run(reportId);
+  const results = [];
+  for (const a of JSON.parse(rep.actions)) {
+    const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(a.creative_id);
+    try {
+      if (a.action === 'pause') await setCreativeStatus(c, false);
+      if (a.action === 'activate') await setCreativeStatus(c, true);
+      if (a.action === 'set_budget') {
+        await meta.setDailyBudget(c.meta_adset_id, a.new_budget);
+        db.prepare('UPDATE creatives SET daily_budget=? WHERE id=?').run(a.new_budget, c.id);
+      }
+      results.push(`✅ C${c.id} ${a.action}`);
+    } catch (e) {
+      results.push(`❌ C${c.id} ${a.action}: ${e.message}`);
+    }
+  }
+  const result = results.join('\n');
+  db.prepare("UPDATE reports SET status='executed', result=? WHERE id=?").run(result, reportId);
+  log('info', `تنفيذ القرار #${reportId}\n${result}`);
+  return result;
+}
+
+function rejectDecision(reportId) {
+  db.prepare("UPDATE reports SET status='rejected' WHERE id=? AND status='pending'").run(reportId);
+}
+
+module.exports = { syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };

@@ -1,0 +1,296 @@
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('ar-EG'));
+
+const MODES = {
+  active: { label: '🟢 نشط', hint: 'Claude بيعمل كريتف جديد كل يوم وبيحلل' },
+  analyze_only: { label: '🟡 تحليل بس', hint: 'الإعلانات الحالية شغالة وبتتحلل — من غير كريتف جديد' },
+  off: { label: '🔴 مقفول', hint: 'مفيش كريتف جديد ولا تحليل' },
+};
+const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر' };
+
+let products = [];
+
+function toast(msg, bad = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show' + (bad ? ' bad' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => (t.className = ''), 3500);
+}
+
+async function api(path, opts = {}) {
+  const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {} };
+  if (opts.body instanceof FormData) init.body = opts.body;
+  else if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['content-type'] = 'application/json'; }
+  const res = await fetch('/api' + path, init);
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/login') { showLogin(); throw new Error('سجّل دخول'); }
+  if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+  return data;
+}
+
+async function act(btn, fn, okMsg) {
+  if (btn) btn.disabled = true;
+  try { const r = await fn(); if (okMsg || r?.message) toast(r?.message || okMsg); return r; }
+  catch (e) { toast(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+// ───── login ─────
+function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); }
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/login', { body: { password: e.target.password.value } });
+    $('#login').classList.add('hidden');
+    boot();
+  } catch (err) { $('#loginErr').textContent = err.message; }
+});
+
+// ───── tabs ─────
+$$('nav button').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+function openTab(tab) {
+  $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
+  ({ home: loadHome, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
+  history.replaceState(null, '', '#' + tab);
+}
+
+// ───── home ─────
+async function loadHome() {
+  const [o, p] = await Promise.all([api('/overview'), api('/products')]);
+  products = p;
+  $('#masterSwitch').checked = o.automation;
+  $('#pendingBadge').textContent = o.pending;
+  $('#pendingBadge').classList.toggle('hidden', !o.pending);
+  const capWarn = o.committed >= o.cap * 0.9;
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="k">صرف امبارح</div><div class="v">${num(o.yesterday.spend)} ج</div><div class="s">${num(o.yesterday.messages)} رسالة</div></div>
+    <div class="stat"><div class="k">تكلفة الرسالة امبارح</div><div class="v">${o.yesterday.cpmsg ? num(o.yesterday.cpmsg) + ' ج' : '—'}</div><div class="s">آخر ٧ أيام: ${o.week.cpmsg ? num(o.week.cpmsg) + ' ج' : '—'}</div></div>
+    <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
+    <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
+    <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.committed)} ج</div><div class="s">السقف: ${num(o.cap)} ج</div></div>`;
+  renderProducts();
+}
+
+function renderProducts() {
+  const box = $('#products');
+  if (!products.length) { box.innerHTML = '<div class="empty">ضيف أول منتج وارفع صوره الأساسية</div>'; return; }
+  box.innerHTML = products.map((p) => `
+    <div class="product m-${p.mode}" data-id="${p.id}">
+      <div class="p-head">
+        <div><h3>${esc(p.name)}</h3><div class="price">${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
+        <button class="btn small ghost" data-edit>تعديل</button>
+      </div>
+      <div class="thumbs">
+        ${p.images.map((i) => `<div class="thumb"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delimg="${i.id}" title="مسح">✕</button></div>`).join('')}
+        <label class="thumb add" title="رفع صور">+<input type="file" accept="image/*" multiple hidden data-upload></label>
+      </div>
+      <div class="modes">
+        ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
+      </div>
+      <div class="mode-hint">${MODES[p.mode].hint}</div>
+      <div class="p-stats">
+        <div><b>${num(p.live)}</b><span>شغال</span></div>
+        <div><b>${num(p.week_spend)}</b><span>صرف ٧ أيام</span></div>
+        <div><b>${num(p.week_messages)}</b><span>رسايل</span></div>
+        <div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>
+      </div>
+      <div class="p-actions">
+        <button class="btn small" data-gen>🎨 اعمل كريتف دلوقتي</button>
+        <button class="btn small" data-view>الكريتفات</button>
+        <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
+      </div>
+    </div>`).join('');
+}
+
+$('#products').addEventListener('click', async (e) => {
+  const card = e.target.closest('.product');
+  if (!card) return;
+  const id = card.dataset.id;
+  const p = products.find((x) => String(x.id) === id);
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.mode) {
+    await act(null, () => api(`/products/${id}/mode`, { body: { mode: b.dataset.mode } }), MODES[b.dataset.mode].label);
+    loadHome();
+  } else if (b.dataset.delimg) {
+    if (!confirm('تمسح الصورة دي؟')) return;
+    await act(b, () => api(`/images/${b.dataset.delimg}`, { method: 'DELETE' }));
+    loadHome();
+  } else if ('edit' in b.dataset) openProduct(p);
+  else if ('gen' in b.dataset) {
+    if (!p.images.length) return toast('ارفع صور المنتج الأول', true);
+    if (!confirm(`هيتعمل ${p.creatives_per_day} كريتف جديد لـ «${p.name}» ويتنشروا بميزانية ${p.budget_per_creative} ج/يوم لكل واحد. تكمل؟`)) return;
+    act(b, () => api(`/products/${id}/generate`, { body: {} }));
+  } else if ('view' in b.dataset) {
+    $('#creativeFilter').value = id;
+    openTab('creatives');
+  } else if ('pauseall' in b.dataset) {
+    if (!confirm(`توقف كل إعلانات «${p.name}» الشغالة على فيسبوك؟`)) return;
+    const r = await act(b, () => api(`/products/${id}/pause-all`, { body: {} }));
+    if (r) toast(`اتوقف ${r.paused} إعلان${r.errors.length ? ' — فيه أخطاء في السجل' : ''}`);
+    loadHome();
+  }
+});
+
+$('#products').addEventListener('change', async (e) => {
+  if (!e.target.matches('[data-upload]')) return;
+  const id = e.target.closest('.product').dataset.id;
+  const fd = new FormData();
+  for (const f of e.target.files) fd.append('images', f);
+  toast('بيرفع الصور...');
+  await act(null, () => api(`/products/${id}/images`, { body: fd }), 'الصور اترفعت ✅');
+  loadHome();
+});
+
+// ───── product dialog ─────
+const dlg = $('#productDialog');
+function openProduct(p) {
+  const f = $('#productForm');
+  f.reset();
+  $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
+  f.id.value = p?.id || '';
+  if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
+  dlg.showModal();
+}
+$('#addProductBtn').addEventListener('click', () => openProduct(null));
+$('#productForm').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'save') return;
+  e.preventDefault();
+  const f = e.target;
+  const body = Object.fromEntries(new FormData(f));
+  const id = body.id; delete body.id;
+  for (const k of ['creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max']) body[k] = Number(body[k]);
+  const r = await act(null, () => api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body }), 'اتحفظ ✅');
+  if (r) { dlg.close(); loadHome(); }
+});
+
+$('#masterSwitch').addEventListener('change', (e) => act(null, () => api('/settings', { body: { automation_enabled: e.target.checked ? '1' : '0' } }), e.target.checked ? 'الأتمتة اشتغلت' : 'الأتمتة اتوقفت — مفيش أي حاجة هتتعمل لوحدها'));
+$('#syncBtn').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/run/sync', { body: {} })); if (r) { toast(`اتحدث ${r.rows} سطر`); loadHome(); } });
+
+// ───── creatives ─────
+async function loadCreatives() {
+  const sel = $('#creativeFilter');
+  const cur = sel.value;
+  if (!products.length) products = await api('/products');
+  sel.innerHTML = '<option value="">كل المنتجات</option>' + products.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  sel.value = cur;
+  let list = await api('/creatives' + (cur ? `?product_id=${cur}` : ''));
+  const st = $('#statusFilter').value;
+  if (st) list = list.filter((c) => c.status === st);
+  const box = $('#creatives');
+  if (!list.length) { box.innerHTML = '<div class="empty">مفيش كريتفات لسه</div>'; return; }
+  box.innerHTML = list.map((c) => {
+    const s = c.stats.lifetime, r = c.stats.recent;
+    return `<div class="creative" data-id="${c.id}">
+      <div class="media">
+        ${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}
+        <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span>
+        <span class="kind">${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id}</span>
+      </div>
+      <div class="body">
+        <div class="title">${esc(c.headline || '')}</div>
+        <div class="meta">${esc(c.product_name)} · ${esc(c.batch_date)} · ${esc(c.angle || '')} · ${num(c.daily_budget)} ج/يوم</div>
+        <div class="nums">
+          <div><b>${num(s.spend)}</b>صرف</div>
+          <div><b>${num(s.messages)}</b>رسايل</div>
+          <div><b>${s.cost_per_message ? num(s.cost_per_message) : '—'}</b>ج/رسالة</div>
+          <div><b>${num(s.ctr)}%</b>CTR</div>
+          <div><b>${num(s.cpm)}</b>CPM</div>
+          <div><b>${r.cost_per_message ? num(r.cost_per_message) : '—'}</b>آخر ٤٨س</div>
+        </div>
+        ${c.error ? `<div class="errtxt">${esc(c.error)}</div>` : ''}
+        <details><summary>نص البوست</summary>${esc(c.post_text)}</details>
+        <div class="p-actions">
+          ${c.status === 'live' ? '<button class="btn small" data-a="pause">⏸ إيقاف</button><button class="btn small" data-a="budget">💰 ميزانية</button>' : ''}
+          ${c.status === 'paused' ? '<button class="btn small" data-a="activate">▶️ تشغيل</button>' : ''}
+          ${c.status === 'failed' || c.status === 'draft' ? '<button class="btn small" data-a="retry">↻ انشر تاني</button>' : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+$('#creativeFilter').addEventListener('change', loadCreatives);
+$('#statusFilter').addEventListener('change', loadCreatives);
+$('#creatives').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const id = b.closest('.creative').dataset.id;
+  const a = b.dataset.a;
+  if (a === 'budget') {
+    const v = prompt('الميزانية اليومية الجديدة (جنيه):');
+    if (!v) return;
+    await act(b, () => api(`/creatives/${id}/budget`, { body: { budget: Number(v) } }), 'الميزانية اتغيرت ✅');
+  } else {
+    await act(b, () => api(`/creatives/${id}/${a}`, { body: {} }), 'تمام ✅');
+  }
+  loadCreatives();
+});
+
+// ───── reports ─────
+async function loadReports() {
+  const list = await api('/reports');
+  const box = $('#reports');
+  if (!list.length) { box.innerHTML = '<div class="empty">لسه مفيش تقارير — أول تقرير هيوصل في ميعاده أو دوس «تقرير دلوقتي»</div>'; return; }
+  const label = { pending: 'مستني موافقتك', executed: 'اتنفذ', rejected: 'اترفض', approved: 'بيتنفذ', sent: 'اتبعت' };
+  box.innerHTML = list.map((r) => `
+    <div class="report ${r.status}" data-id="${r.id}">
+      <div class="r-head">
+        <span>${r.kind === 'decision' ? '🧠 قرار' : '📈 تقرير يومي'} #${r.id} · ${esc(r.created_at)}</span>
+        <span class="pill ${r.status}">${label[r.status] || r.status}</span>
+      </div>
+      <pre>${esc(r.body)}</pre>
+      ${r.result ? `<pre>${esc(r.result)}</pre>` : ''}
+      ${r.status === 'pending' ? '<div class="actions"><button class="btn primary" data-dec="approve">✅ نفّذ</button><button class="btn ghost" data-dec="reject">❌ لأ</button></div>' : ''}
+    </div>`).join('');
+}
+$('#reports').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-dec]');
+  if (!b) return;
+  const id = b.closest('.report').dataset.id;
+  await act(b, () => api(`/reports/${id}/${b.dataset.dec}`, { body: {} }), b.dataset.dec === 'approve' ? 'اتنفذ ✅' : 'اتلغى');
+  loadReports();
+});
+$$('[data-run]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.run === 'generate' && !confirm('هيتعمل كريتفات النهارده لكل المنتجات النشطة ويتنشروا. تكمل؟')) return;
+  act(b, () => api('/run/' + b.dataset.run, { body: {} }));
+}));
+
+// ───── settings ─────
+async function loadSettings() {
+  const s = await api('/settings');
+  const f = $('#settingsForm');
+  for (const el of f.elements) if (el.name && s[el.name] !== undefined) el.value = s[el.name];
+}
+$('#settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  await act(e.submitter, () => api('/settings', { body }), 'الإعدادات اتحفظت ✅');
+  loadSettings();
+});
+$('#testBtn').addEventListener('click', async (e) => {
+  const r = await act(e.target, () => api('/settings/test', { body: {} }));
+  if (!r) return;
+  const names = { meta: 'فيسبوك', claude: 'Claude', gemini: 'Gemini', telegram: 'تليجرام' };
+  $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
+});
+$('#logoutBtn').addEventListener('click', async () => { await api('/logout', { body: {} }); showLogin(); });
+
+// ───── logs ─────
+async function loadLogs() {
+  const list = await api('/logs');
+  $('#logs').innerHTML = list.map((l) => `<div class="log ${l.level}"><time>${esc(l.created_at)}</time><span>${esc(l.msg)}</span></div>`).join('') || '<div class="empty">فاضي</div>';
+}
+
+// ───── boot ─────
+async function boot() {
+  try {
+    await api('/overview');
+    $('#app').classList.remove('hidden');
+    openTab(location.hash.slice(1) || 'home');
+  } catch { showLogin(); }
+}
+boot();
