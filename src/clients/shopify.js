@@ -229,4 +229,41 @@ async function deleteProduct(productId) {
   userErrors('productDelete', d.productDelete.userErrors);
 }
 
-module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct };
+// تاجات المنتج (ask-weight / no-weight بتتحكم في خانة الوزن في الثيم)
+async function setTags(productId, add = [], remove = []) {
+  if (remove.length) {
+    const r = await gql('mutation($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { field message } } }', { id: productId, tags: remove });
+    userErrors('tagsRemove', r.tagsRemove.userErrors);
+  }
+  if (add.length) {
+    const a = await gql('mutation($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { field message } } }', { id: productId, tags: add });
+    userErrors('tagsAdd', a.tagsAdd.userErrors);
+  }
+}
+
+// تحديث المقاسات والألوان والسعر لمنتج موجود (بيستبدل الأنواع كلها)
+async function setVariants(productId, { sizes, colors, price, compareAtPrice }) {
+  const productOptions = [];
+  if (sizes.length) productOptions.push({ name: 'المقاس', values: sizes.map((name) => ({ name })) });
+  if (colors.length) productOptions.push({ name: 'اللون', values: colors.map((name) => ({ name })) });
+  const base = { price: price ? String(price) : undefined, compareAtPrice: compareAtPrice ? String(compareAtPrice) : null, inventoryItem: { tracked: false } };
+  const variants = [];
+  if (productOptions.length) {
+    for (const sz of sizes.length ? sizes : [null]) for (const co of colors.length ? colors : [null]) {
+      const optionValues = [];
+      if (sz) optionValues.push({ optionName: 'المقاس', name: sz });
+      if (co) optionValues.push({ optionName: 'اللون', name: co });
+      variants.push({ ...base, optionValues });
+    }
+  } else {
+    productOptions.push({ name: 'Title', values: [{ name: 'Default Title' }] });
+    variants.push({ ...base, optionValues: [{ optionName: 'Title', name: 'Default Title' }] });
+  }
+  const d = await gql(`mutation($input: ProductSetInput!, $identifier: ProductSetIdentifiers) {
+    productSet(synchronous: true, input: $input, identifier: $identifier) { product { id } userErrors { field message } }
+  }`, { input: { productOptions, variants: variants.slice(0, 100) }, identifier: { id: productId } });
+  userErrors('productSet', d.productSet.userErrors);
+  return variants.length;
+}
+
+module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants };

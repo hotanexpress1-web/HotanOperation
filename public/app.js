@@ -94,6 +94,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
+      <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
       <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
       <div class="p-stats">
         <div><b>${num(p.live)}</b><span>شغال</span></div>

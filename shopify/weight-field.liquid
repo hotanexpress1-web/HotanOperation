@@ -1,6 +1,10 @@
 {%- comment -%}
-  خانة «الوزن» في صفحة المنتج — بتظهر في الملابس بس:
-  أي منتج فيه اختيار مقاس (المقاس / مقاس / Size) أو نوعه (Product type) «ملابس».
+  خانة «الوزن» في صفحة المنتج — اللوحة هي اللي بتتحكم فيها:
+  - تاج ask-weight على المنتج = الخانة بتظهر وإجبارية
+  - تاج no-weight = الخانة مش بتظهر
+  - من غير تاج = بتظهر لو المنتج فيه اختيار مقاس (المقاس / مقاس / Size) أو نوعه «ملابس»
+  (المنتجات اللي السيستم بيعملها بتاخد التاج لوحدها من اختيار «اسأل العميل عن وزنه» في اللوحة.
+   المنتجات اللي في المتجر من قبل: ضيف التاج بإيدك من صفحة المنتج في Shopify لو عايز.)
   بتتحط مرة واحدة: Online Store ← Themes ← Customize ← Products ← Default product ← Add block ← Custom liquid
   ← الصق الكود ← اسحب البلوك فوق «أضف للسلة» ← Save.
 {%- endcomment -%}
@@ -15,6 +19,12 @@
       assign show_weight = true
     endif
   endfor
+  if product.tags contains 'ask-weight'
+    assign show_weight = true
+  endif
+  if product.tags contains 'no-weight'
+    assign show_weight = false
+  endif
 -%}
 {%- if show_weight -%}
 <div class="hotan-weight" style="margin: 1rem 0;">

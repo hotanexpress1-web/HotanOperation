@@ -11,6 +11,8 @@ const toNum = (s) => {
   const t = String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.]/g, '');
   return t ? Number(t) : null;
 };
+// تاج خانة الوزن: ask-weight (اسأل) / no-weight (متسألش) / ولا حاجة (تلقائي حسب المقاسات)
+const weightTag = (p) => (String(p.ask_weight) === '1' ? 'ask-weight' : String(p.ask_weight) === '0' ? 'no-weight' : null);
 const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 async function writeDescription(p) {
@@ -49,7 +51,7 @@ async function createForProduct(productId) {
     descriptionHtml: await writeDescription(p),
     vendor: settings.get('brand_name'),
     productType: 'ملابس',
-    tags: ['hotan-ads'],
+    tags: ['hotan-ads', weightTag(p)].filter(Boolean),
     imageUrls: imgs.map((i) => publicUrl('products/' + i.file)),
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
   });
@@ -59,7 +61,7 @@ async function createForProduct(productId) {
   const numericId = created.id.split('/').pop();
   const admin = `https://admin.shopify.com/store/${shopify.cfg().store.replace('.myshopify.com', '')}/products/${numericId}`;
   await telegram.sendPhoto(publicUrl('products/' + imgs[0].file),
-    `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || '-'}\n🎨 ${colors.join(' · ') || '-'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
+    `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
     { reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
   ).catch((e) => log('error', 'تليجرام: ' + e.message));
   return { pending: true, admin };
@@ -82,4 +84,23 @@ async function reject(productId) {
   return `🗑 المسودة بتاعة «${p.name}» اتمسحت من Shopify.`;
 }
 
-module.exports = { createForProduct, approve, reject, toNum, split };
+// لما تعدّل منتج عنده صفحة على Shopify: الوزن والمقاسات والألوان والسعر بيتحدّثوا هناك
+async function syncToShopify(productId, before) {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p || !p.shopify_product_id) return null;
+  const done = [];
+  if (String(before.ask_weight ?? '') !== String(p.ask_weight ?? '')) {
+    const t = weightTag(p);
+    await shopify.setTags(p.shopify_product_id, t ? [t] : [], ['ask-weight', 'no-weight'].filter((x) => x !== t));
+    done.push('الوزن');
+  }
+  const keys = ['sizes', 'colors', 'price', 'old_price'];
+  if (keys.some((k) => String(before[k] ?? '') !== String(p[k] ?? ''))) {
+    const n = await shopify.setVariants(p.shopify_product_id, { sizes: split(p.sizes), colors: split(p.colors), price: toNum(p.price), compareAtPrice: toNum(p.old_price) });
+    done.push(`المقاسات والألوان والسعر (${n} نوع)`);
+  }
+  if (done.length) log('info', `Shopify: «${p.name}» اتحدّث — ${done.join('، ')}`);
+  return done;
+}
+
+module.exports = { createForProduct, approve, reject, syncToShopify, toNum, split };

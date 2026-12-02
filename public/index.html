@@ -175,9 +175,12 @@
     <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
     <label>العرض الحالي<input name="offer" placeholder="الشحن مجاني لحد الخميس"></label>
     <div class="two">
-      <label>المقاسات<input name="sizes" placeholder="M - L - XL - 2XL"></label>
-      <label>الألوان<input name="colors"></label>
+      <label>المقاسات (فاضية = من غير مقاس)<input name="sizes" placeholder="M - L - XL - 2XL"></label>
+      <label>الألوان المتاحة (فاضية = من غير لون)<input name="colors" placeholder="أسود - رمادي - بيج"></label>
     </div>
+    <label>اسأل العميل عن وزنه في صفحة المنتج
+      <select name="ask_weight"><option value="">تلقائي — لو المنتج فيه مقاسات</option><option value="1">أيوه، الوزن إجباري</option><option value="0">لأ، متسألش</option></select>
+    </label>
     <div class="three">
       <label>كريتف في اليوم<input name="creatives_per_day" type="number" min="1" max="10" value="5"></label>
       <label>ميزانية الكريتف (ج/يوم)<input name="budget_per_creative" type="number" min="50" value="300"></label>

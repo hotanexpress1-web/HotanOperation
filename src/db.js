@@ -137,6 +137,7 @@ function CREATE_EXTRA() {
   add('shopify_orders', 'details', 'TEXT');
   add('shopify_orders', 'province', 'TEXT');
   add('shopify_orders', 'notified', 'INTEGER DEFAULT 0');
+  add('products', 'ask_weight', 'TEXT');                           // null/'' = تلقائي (لو فيه مقاسات)، '1' = اسأل، '0' = متسألش
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 

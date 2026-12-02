@@ -86,7 +86,7 @@ app.get('/api/overview', wrap(() => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight'];
 
 app.get('/api/products', wrap(() => {
   const since = cairoDate(-7);
@@ -114,6 +114,8 @@ function checkGoal(o) {
   if ('ad_goal' in o && !['messages', 'website'].includes(o.ad_goal)) throw new Error('هدف إعلان غير معروف');
   if ('shop_url' in o) o.shop_url = String(o.shop_url || '').trim();
   if ('advantage_audience' in o && !['', '0', '1', null].includes(o.advantage_audience)) throw new Error('قيمة Advantage+ غلط');
+  if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
+  if (o.ask_weight === '') o.ask_weight = null;
   if (o.advantage_audience === '') o.advantage_audience = null;
   if (o.shop_url && !/^https?:\/\/\S+$/.test(o.shop_url)) throw new Error('لينك المنتج لازم يبدأ بـ https://');
   if (o.ad_goal === 'website' && !o.shop_url && !settings.get('shopify_client_id')) throw new Error('حط لينك المنتج على Shopify، أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده');
@@ -128,14 +130,25 @@ app.post('/api/products', wrap((req) => {
   return { id: r.lastInsertRowid };
 }));
 
-app.put('/api/products/:id', wrap((req) => {
+app.put('/api/products/:id', wrap(async (req) => {
   const o = pick(req.body);
   checkGoal(o);
   // لو الاهتمامات اتغيرت، نعيد البحث عنها في فيسبوك في النشر الجاي
   const cur = db.prepare('SELECT interest_keywords FROM products WHERE id=?').get(req.params.id);
   if (cur && 'interest_keywords' in o && String(o.interest_keywords || '') !== String(cur.interest_keywords || '')) db.prepare('UPDATE products SET interests=NULL WHERE id=?').run(req.params.id);
+  const before = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
+  // لو المنتج عنده صفحة على Shopify، نحدّثها
+  if (before?.shopify_product_id) {
+    try {
+      const done = await shopifyProduct.syncToShopify(Number(req.params.id), before);
+      if (done?.length) return { ok: true, message: `اتحفظ ✅ واتحدّث على Shopify: ${done.join('، ')}` };
+    } catch (e) {
+      log('error', 'تحديث Shopify: ' + e.message);
+      return { ok: true, message: `اتحفظ هنا، بس تحديث Shopify فشل: ${e.message}` };
+    }
+  }
   return { ok: true };
 }));
 
