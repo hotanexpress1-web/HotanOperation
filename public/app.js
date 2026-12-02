@@ -104,6 +104,7 @@ function renderProducts() {
           : `<div><b>${num(p.week_messages)}</b><span>رسايل</span></div><div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>`}
       </div>
       ${p.ad_goal === 'website' ? `<div class="mode-hint">🛒 ${p.shopify_status === 'pending' ? '⏳ صفحة Shopify مستنية موافقتك' : p.shop_url ? `<a href="${esc(p.shop_url)}" target="_blank" dir="ltr">${esc(p.shop_url.replace(/^https?:\/\//, ''))}</a>` : 'مفيش صفحة على Shopify لسه'}</div>` : ''}
+      ${adsTable(p)}
       <div class="p-actions">
         ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>'
           : !p.shop_url ? '<button class="btn small" data-shp="create">🛒 اعمل صفحة Shopify</button>' : ''}
@@ -114,7 +115,52 @@ function renderProducts() {
     </div>`).join('');
 }
 
+// جدول إعلانات المنتج: كل كريتف بصرفه ونتيجته وزرار إيقاف/تشغيل
+function adsTable(p) {
+  const ads = p.ads || [];
+  if (!ads.length) return '';
+  const live = ads.filter((a) => a.status === 'live');
+  const sum = (k, arr = ads) => arr.reduce((n, a) => n + (Number(k(a)) || 0), 0);
+  const web = (a) => a.ad_goal === 'website';
+  const res = (s, a) => (web(a) ? s.orders : s.messages);
+  const unit = (a) => (web(a) ? 'أوردر' : 'رسالة');
+  const cost = (s, a) => { const r = res(s, a); return r ? Math.round(s.spend / r) : null; };
+  const row = (a) => `
+    <div class="ad-row ${a.status}" data-cid="${a.id}">
+      <div class="ad-img">${a.files[0] ? `<img src="/media/creatives/${esc(a.files[0])}" loading="lazy">` : ''}${a.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="ad-main">
+        <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${esc(a.headline || a.angle || '')}</div>
+        <div class="ad-nums">
+          <span>النهارده: <b>${num(a.today.spend)} ج</b> · ${num(res(a.today, a))} ${unit(a)}</span>
+          <span>الإجمالي: <b>${num(a.total.spend)} ج</b> · ${num(res(a.total, a))} ${unit(a)}${cost(a.total, a) ? ` · <b>${num(cost(a.total, a))} ج</b>/${unit(a)}` : ''}${web(a) && a.total.roas ? ` · ROAS ${num(a.total.roas)}` : ''}</span>
+          <span class="muted">${num(a.daily_budget)} ج/يوم · من ${esc(a.batch_date || '')}</span>
+        </div>
+        ${a.status === 'failed' && a.error ? `<div class="errtxt">${esc(a.error).slice(0, 160)}</div>` : ''}
+      </div>
+      <div class="ad-act">
+        ${a.status === 'live' ? '<button class="btn small" data-ad="pause" title="إيقاف">⏸ وقّف</button>' : ''}
+        ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
+        ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
+      </div>
+    </div>`;
+  const totalRes = sum((a) => res(a.today, a));
+  return `
+    <details class="ads-box" ${live.length ? 'open' : ''}>
+      <summary>📣 الإعلانات: <b>${live.length}</b> شغال من ${ads.length} · صرف النهارده <b>${num(Math.round(sum((a) => a.today.spend)))} ج</b> · ${num(totalRes)} نتيجة</summary>
+      ${ads.map(row).join('')}
+    </details>`;
+}
+
 $('#products').addEventListener('click', async (e) => {
+  const adBtn = e.target.closest('button[data-ad]');
+  if (adBtn) {
+    const cid = adBtn.closest('.ad-row').dataset.cid;
+    const a = adBtn.dataset.ad;
+    if (a === 'pause' && !confirm(`توقف الإعلان C${cid} على فيسبوك؟`)) return;
+    await act(adBtn, () => api(`/creatives/${cid}/${a}`, { body: {} }), a === 'pause' ? `C${cid} اتوقف ⏸` : a === 'activate' ? `C${cid} اشتغل ▶️` : 'بيتنشر تاني...');
+    loadHome();
+    return;
+  }
   const card = e.target.closest('.product');
   if (!card) return;
   const id = card.dataset.id;

@@ -151,3 +151,21 @@ dialog h3 { margin-bottom: 16px; }
   header { padding: 10px 14px; gap: 10px; }
   .products { grid-template-columns: 1fr; }
 }
+
+/* إعلانات المنتج جوه الكارت */
+.ads-box { background: var(--panel2); border-radius: 10px; padding: 8px 10px; margin: 10px 0; }
+.ads-box summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
+.ads-box summary b { color: var(--text); }
+.ad-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.ad-row.paused, .ad-row.failed { opacity: .75; }
+.ad-img { position: relative; width: 48px; height: 60px; flex: none; border-radius: 8px; overflow: hidden; background: var(--bg); }
+.ad-img img { width: 100%; height: 100%; object-fit: cover; }
+.ad-img span { position: absolute; inset: auto 4px 4px auto; background: rgba(0,0,0,.6); color: #fff; font-size: 10px; border-radius: 4px; padding: 0 4px; }
+.ad-main { flex: 1; min-width: 0; }
+.ad-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-title .tag { position: static; padding: 0 8px; font-size: 11px; border-radius: 20px; font-weight: 700; }
+.ad-nums { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 1px; margin-top: 2px; }
+.ad-nums b { color: var(--text); }
+.ad-nums .muted { font-size: 11px; }
+.ad-act { flex: none; }
+.ad-row .errtxt { color: var(--red); font-size: 11px; margin-top: 2px; }

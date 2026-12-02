@@ -100,6 +100,12 @@ app.get('/api/products', wrap(() => {
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
       week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
+      // كل إعلانات المنتج (شغالة ومتوقفة) — صرف النهارده والإجمالي والنتيجة
+      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, id DESC LIMIT 40").all(p.id)
+        .map((c) => {
+          const st = creativeStats(c.id, cairoDate(0));
+          return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime };
+        }),
     };
   });
 }));
