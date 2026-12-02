@@ -43,13 +43,17 @@ function profit(date) {
   });
 }
 const sgn = (n) => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+// «50% = 400 ج ربح» / «50% = 120 ج خسارة»
+const pl = (n) => (Math.round(n) === 0 ? '0 ج' : `${fmt(Math.abs(n))} ج ${n > 0 ? 'ربح ✅' : 'خسارة 🔻'}`);
+const scen = (at, pad = '   ') => RATES.map((r, i) => `${pad}لو اتسلّم ${r * 100}% = ${pl(at[i])}`).join('\n');
+const pcs = (n) => `${n} ${n >= 3 && n <= 10 ? 'قطع' : 'قطعة'}`;
 
 function profitBlock(date) {
   const rows = profit(date);
   if (!rows.length) return '';
   const byP = new Map();
   for (const r of rows) { if (!byP.has(r.product_id)) byP.set(r.product_id, []); byP.get(r.product_id).push(r); }
-  const out = ['💰 الربح المتوقع (بعد خصم الإعلانات وتكلفة القطع) لو اتسلّم 50% / 60% / 70%:'];
+  const out = ['💰 الربح المتوقع (بعد خصم الإعلانات وتكلفة القطع):'];
   const tot = { spend: 0, orders: 0, pieces: 0, at: RATES.map(() => 0) };
   const missing = [];
   for (const list of byP.values()) {
@@ -58,14 +62,15 @@ function profitBlock(date) {
     if (!p.hasCost) missing.push(p.name);
     const s = { spend: 0, orders: 0, pieces: 0, at: RATES.map(() => 0) };
     for (const r of list) {
-      out.push(`C${r.id} · 💸 ${fmt(r.spend)} ج · 🛒 ${r.orders} أوردر · ${r.pieces} قطعة${r.hasCost ? `\n   ${r.at.map(sgn).join(' / ')} ج` : ''}`);
+      if (!r.orders) out.push(`C${r.id} · 💸 صرف ${fmt(r.spend)} ج · 🛒 مفيش أوردرات لسه = ${fmt(r.spend)} ج خسارة لحد دلوقتي 🔻`);
+      else out.push(`C${r.id} · 💸 صرف ${fmt(r.spend)} ج · 🛒 ${r.orders} أوردر · ${pcs(r.pieces)}${r.hasCost ? '\n' + scen(r.at) : ''}`);
       s.spend += r.spend; s.orders += r.orders; s.pieces += r.pieces; r.at.forEach((v, i) => { s.at[i] += v; });
     }
-    if (list.length > 1) out.push(`= ${p.name}: 💸 ${fmt(s.spend)} ج · ${s.orders} أوردر · ${s.pieces} قطعة${p.hasCost ? ` · ربح ${s.at.map(sgn).join(' / ')} ج` : ''}`);
+    if (list.length > 1) out.push(`➖ إجمالي ${p.name}: 💸 صرف ${fmt(s.spend)} ج · ${s.orders} أوردر · ${pcs(s.pieces)}${p.hasCost ? '\n' + scen(s.at) : ''}`);
     tot.spend += s.spend; tot.orders += s.orders; tot.pieces += s.pieces; if (p.hasCost) s.at.forEach((v, i) => { tot.at[i] += v; });
   }
-  out.push(`\n🧮 الإجمالي: ${tot.orders} أوردر · ${tot.pieces} قطعة · صرف ${fmt(tot.spend)} ج`);
-  out.push(`✅ لو اتسلّم 50%: ${sgn(tot.at[0])} ج\n✅ لو اتسلّم 60%: ${sgn(tot.at[1])} ج\n✅ لو اتسلّم 70%: ${sgn(tot.at[2])} ج`);
+  out.push(`\n🧮 الإجمالي: ${tot.orders} أوردر · ${pcs(tot.pieces)} · صرف ${fmt(tot.spend)} ج`);
+  out.push(scen(tot.at, ''));
   if (missing.length) out.push(`⚠️ مفيش تكلفة قطعة لـ: ${missing.join('، ')} — حطها من «تعديل» عشان يتحسب ربحه (مش داخل في الإجمالي)`);
   return out.join('\n');
 }
