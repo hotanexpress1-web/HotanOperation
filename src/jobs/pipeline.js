@@ -25,6 +25,17 @@ async function ensurePage(productId, creativeIds, tg) {
     }
     return p.shop_url;
   }
+  // لينك لمنتج موجود أصلاً في المتجر (اتعمل بإيدك) → نربطه بيه بدل ما نعمل صفحة مكررة
+  if (!p.shopify_product_id && hasUrl(p)) {
+    const ex = await require('../clients/shopify').productByUrl(p.shop_url).catch((e) => { log('warn', 'البحث عن المنتج في Shopify: ' + e.message); return null; });
+    if (ex) {
+      db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='active' WHERE id=?").run(ex.id, productId);
+      if (ex.status !== 'ACTIVE') await tg(`⚠️ صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة! انشرها من Shopify.`);
+      if (urls.length) await shopifyProduct.addImages(productId, urls);
+      await tg(`🔗 ربطت «${p.name}» بالصفحة الموجودة على Shopify (من غير ما أعمل صفحة مكررة)${urls.length ? ` وضفت لها ${urls.length} صورة من الكريتف` : ''}\n🔗 ${p.shop_url}`);
+      return p.shop_url;
+    }
+  }
   if (p.shopify_status === 'pending' && p.shopify_product_id) {
     // مسودة قديمة مستنية — زرار «نشر» يعتبر موافقة
     await shopifyProduct.approve(productId);

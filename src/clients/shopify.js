@@ -224,6 +224,15 @@ async function publishProduct(productId) {
   return `${shop.shop.primaryDomain.url.replace(/\/$/, '')}/products/${u.productUpdate.product.handle}`;
 }
 
+// منتج موجود بالفعل في المتجر من اللينك بتاعه (…/products/<handle>)
+async function productByUrl(url) {
+  const m = String(url || '').match(/\/products\/([^/?#]+)/);
+  if (!m) return null;
+  const handle = decodeURIComponent(m[1]);
+  const d = await gql('query($h: String!) { productByIdentifier(identifier: { handle: $h }) { id title status handle } }', { h: handle });
+  return d.productByIdentifier || null;
+}
+
 async function deleteProduct(productId) {
   const d = await gql('mutation($input: ProductDeleteInput!) { productDelete(input: $input) { userErrors { field message } } }', { input: { id: productId } });
   userErrors('productDelete', d.productDelete.userErrors);
@@ -309,4 +318,4 @@ async function addMedia(productId, imageUrls, alt) {
   userErrors('addMedia', d.productUpdate.userErrors);
 }
 
-module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };
+module.exports = { productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };
