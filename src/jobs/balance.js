@@ -45,6 +45,24 @@ function hoursLeft(remaining) {
   return remaining / (daily / 24);
 }
 
+// زرار «شحن الحساب» — فيسبوك مفيهوش API للشحن، فبنفتح صفحة الشحن (Billing Hub) على طول
+function topupUrl() {
+  const id = String(require('../settings').get('meta_ad_account') || '').replace(/^act_/, '');
+  return `https://business.facebook.com/billing_hub/payment_settings/?asset_id=${id}&payment_account_id=${id}&placement=ads_manager`;
+}
+const topupButton = () => ({ reply_markup: { inline_keyboard: [[{ text: '➕ شحن الحساب الإعلاني (فوري / كارت)', url: topupUrl() }]] } });
+
+async function sendTopup() {
+  const b = await check().catch(() => null);
+  const s = require('../settings');
+  const daily = require('./generate').committedBudget();
+  const lines = ['💳 شحن الحساب الإعلاني'];
+  if (b && b.remaining != null) lines.push(`المتبقي دلوقتي: ${Math.round(b.remaining).toLocaleString('en')} ج`);
+  if (daily > 0) lines.push(`ميزانيات الإعلانات الشغالة: ${Math.round(daily).toLocaleString('en')} ج/يوم — يعني ${[3, 7].map((d) => `${d} أيام = ${(daily * d).toLocaleString('en')} ج`).join(' · ')}`);
+  lines.push('', 'دوس الزرار تحت ← Add funds ← اكتب المبلغ ← اختار فوري ← Continue', 'هيطلعلك رقم مرجعي فوري — ادفعه من أي ماكينة أو من التطبيق، والرصيد بيتضاف خلال دقايق ويوصلك هنا «✅ الرصيد اتشحن».');
+  return require('../clients/telegram').send(lines.join('\n'), topupButton());
+}
+
 function line(b) {
   if (!b) return '';
   if (b.remaining == null) return `💳 الحساب بيدفع بالكارت (${b.display || 'من غير رصيد مسبق'})${b.due ? ` · مستحق: ${Math.round(b.due).toLocaleString('en')} ج` : ''}`;
@@ -64,7 +82,7 @@ async function check() {
   if (b.remaining <= limit && !alerted) {
     setState('balance_alerted', '1');
     const h = hoursLeft(b.remaining);
-    await telegram.send(`🚨 الرصيد قرب يخلص — اشحن دلوقتي\n\n💳 المتبقي: ${Math.round(b.remaining).toLocaleString('en')} ج (الحد اللي محدده: ${limit} ج)${h != null ? `\n⏳ يكفي حوالي ${Math.max(0, Math.round(h * 10) / 10)} ساعة بالميزانيات الحالية` : ''}\n\n👈 Ads Manager ← Billing & payments ← Add funds\nلما الرصيد يخلص الإعلانات كلها هتقف.`).catch((e) => log('error', e.message));
+    await telegram.send(`🚨 الرصيد قرب يخلص — اشحن دلوقتي\n\n💳 المتبقي: ${Math.round(b.remaining).toLocaleString('en')} ج (الحد اللي محدده: ${limit} ج)${h != null ? `\n⏳ يكفي حوالي ${Math.max(0, Math.round(h * 10) / 10)} ساعة بالميزانيات الحالية` : ''}\n\n👇 دوس الزرار ← Add funds ← المبلغ ← فوري\nلما الرصيد يخلص الإعلانات كلها هتقف.`, topupButton()).catch((e) => log('error', e.message));
   } else if (b.remaining > limit && alerted) {
     setState('balance_alerted', '0');
     await telegram.send(`✅ الرصيد اتشحن — المتبقي دلوقتي ${Math.round(b.remaining).toLocaleString('en')} ج`).catch(() => {});
@@ -72,4 +90,4 @@ async function check() {
   return b;
 }
 
-module.exports = { getBalance, check, line, parseMoney, hoursLeft };
+module.exports = { getBalance, check, line, parseMoney, hoursLeft, topupUrl, topupButton, sendTopup };

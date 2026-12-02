@@ -433,8 +433,9 @@ async function handleTelegram(u) {
   else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
   else if (cmd === '/balance') {
     const b = await require('./jobs/balance').check();
-    await telegram.send(b ? require('./jobs/balance').line(b) : '❌ مقدرتش أقرا الرصيد — شوف السجل');
+    await telegram.send(b ? require('./jobs/balance').line(b) : '❌ مقدرتش أقرا الرصيد — شوف السجل', require('./jobs/balance').topupButton());
   }
+  else if (cmd === '/topup' || cmd === '/charge') await require('./jobs/balance').sendTopup();
   else if (cmd === '/spend' || cmd === '/yesterday' || cmd === '/profit') {
     // /spend = النهارده لحد دلوقتي · /yesterday (أو /spend 1) = امبارح كامل · /spend 3 = من ٣ أيام
     const back = cmd === '/yesterday' ? 1 : Math.min(30, Math.max(0, Number(m.text.split(/\s+/)[1]) || 0));
