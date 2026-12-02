@@ -422,7 +422,10 @@ async function handleTelegram(u) {
   // رسايل الجروب بتيجي message، وبوستات التشانل بتيجي channel_post (والتشانل مفيهاش غير الأدمن بيكتبوا)
   const m = u.message || u.channel_post;
   if (!m || !m.text) return;
-  const cmd = m.text.split(/[\s@]/)[0];
+  // كلمات من غير «/» كمان: top up / شحن / رصيد / امبارح …
+  const ALIAS = { 'top up': '/topup', topup: '/topup', 'شحن': '/topup', 'اشحن': '/topup', 'رصيد': '/balance', 'الرصيد': '/balance', 'امبارح': '/yesterday', 'تقرير امبارح': '/yesterday', 'الخسرانين': '/check' };
+  const plain = m.text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cmd = ALIAS[plain] || m.text.trim().split(/[\s@]/)[0].toLowerCase();
   // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
     await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
