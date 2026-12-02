@@ -108,4 +108,10 @@ async function sendEndOfDay() {
   await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, cairoDate(0), { endOfDay: true, balance }));
 }
 
-module.exports = { profit, profitBlock, summary, render, sendSoFar, sendEndOfDay };
+async function sendDay(back = 1) {
+  const date = cairoDate(-back);
+  const day = new Date(Date.now() - back * 86400000).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' });
+  await telegram.send(render(`📅 تقرير يوم ${day}${back === 1 ? ' (امبارح)' : ''}`, date, { endOfDay: true }));
+}
+
+module.exports = { sendDay, profit, profitBlock, summary, render, sendSoFar, sendEndOfDay };

@@ -435,9 +435,13 @@ async function handleTelegram(u) {
     const b = await require('./jobs/balance').check();
     await telegram.send(b ? require('./jobs/balance').line(b) : '❌ مقدرتش أقرا الرصيد — شوف السجل');
   }
-  else if (cmd === '/spend') {
-    await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', e.message));
-    await require('./jobs/spend').sendSoFar();
+  else if (cmd === '/spend' || cmd === '/yesterday' || cmd === '/profit') {
+    // /spend = النهارده لحد دلوقتي · /yesterday (أو /spend 1) = امبارح كامل · /spend 3 = من ٣ أيام
+    const back = cmd === '/yesterday' ? 1 : Math.min(30, Math.max(0, Number(m.text.split(/\s+/)[1]) || 0));
+    await telegram.send(back ? '⏳ بجهز تقرير اليوم ده...' : '⏳ بسحب الأرقام...');
+    await require('./jobs/analyze').syncInsights(back + 1).catch(() => {});
+    await require('./jobs/analyze').syncOrders(back + 2).catch(() => {});
+    if (back) await require('./jobs/spend').sendDay(back); else await require('./jobs/spend').sendSoFar();
   }
   else if (cmd === '/excel' || cmd === '/orders') {
     // /excel 30 = آخر ٣٠ يوم · /orders = أوردرات النهارده
