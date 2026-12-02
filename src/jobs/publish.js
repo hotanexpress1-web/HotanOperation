@@ -57,7 +57,7 @@ async function publishCreative(creativeId) {
     let postId = null;
     if (settings.get('publish_to_feed') === '1') {
       try { postId = await meta.publishCreativePost(creativeMetaId); }
-      catch (e) { log('warn', `C${c.id}: الإعلان اشتغل بس النشر على التايم لاين فشل — ${e.message}`); }
+      catch (e) { log('warn', `C${c.id}: النشر على صفحة الفيس هيتعاد كمان شوية — ${e.message}`); }
     }
 
     db.prepare(`UPDATE creatives SET status='live', daily_budget=?, meta_adset_id=?, meta_ad_id=?, meta_creative_id=?, meta_post_id=?, meta_status='PENDING_REVIEW', meta_status_at=datetime('now') WHERE id=?`)

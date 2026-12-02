@@ -225,7 +225,7 @@ async function publishCreativePost(creativeId) {
   const { page } = cfg();
   const c = await graph('GET', creativeId, { fields: 'effective_object_story_id' });
   const postId = c.effective_object_story_id;
-  if (!postId) return null;
+  if (!postId) return null; // فيسبوك لسه مجهّزش البوست — هنحاول تاني بعد شوية
   const p = await graph('GET', page, { fields: 'access_token' });
   await graph('POST', postId, { is_published: true }, p.access_token);
   return postId;
