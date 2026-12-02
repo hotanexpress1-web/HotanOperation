@@ -59,17 +59,26 @@ async function createSlideshow(imageUrls) {
   throw new Error('Meta: الفيديو اتأخر في التجهيز');
 }
 
-async function ensureCampaign(product) {
-  if (product.meta_campaign_id) return product.meta_campaign_id;
+// حملة لكل منتج لكل هدف: رسايل (ENGAGEMENT) أو موقع Shopify (SALES بالبيكسل / TRAFFIC من غيره)
+function webKind() { return settings.get('meta_pixel_id') ? 'sales' : 'traffic'; }
+
+async function createCampaign(name, objective) {
   const { act } = cfg();
   const data = await graph('POST', `${act}/campaigns`, {
-    name: `[Claude] ${product.name}`,
-    objective: 'OUTCOME_ENGAGEMENT',
-    status: 'ACTIVE',
-    special_ad_categories: [],
-    is_adset_budget_sharing_enabled: false,
+    name, objective, status: 'ACTIVE', special_ad_categories: [], is_adset_budget_sharing_enabled: false,
   });
   return data.id;
+}
+
+async function ensureCampaign(product, goal = 'messages') {
+  if (goal === 'website') {
+    const kind = webKind();
+    if (product.meta_web_campaign_id && product.meta_web_campaign_kind === kind) return { id: product.meta_web_campaign_id, kind };
+    const id = await createCampaign(`[Claude] ${product.name} · Shopify`, kind === 'sales' ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC');
+    return { id, kind };
+  }
+  if (product.meta_campaign_id) return { id: product.meta_campaign_id };
+  return { id: await createCampaign(`[Claude] ${product.name}`, 'OUTCOME_ENGAGEMENT') };
 }
 
 function targetingFor(product) {
@@ -84,14 +93,35 @@ function targetingFor(product) {
   return t;
 }
 
-function ctaFor() {
+function ctaFor(link) {
+  if (link) return { type: 'SHOP_NOW', value: { link } };
   const dest = settings.get('destination');
   if (dest === 'WHATSAPP') return { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } };
   return { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } };
 }
 
-async function createAdSet({ campaignId, product, name, dailyBudget }) {
+async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'messages', webKind: kind }) {
   const { act, page } = cfg();
+  if (goal === 'website') {
+    const params = {
+      name,
+      campaign_id: campaignId,
+      daily_budget: toMinor(dailyBudget),
+      billing_event: 'IMPRESSIONS',
+      bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+      destination_type: 'WEBSITE',
+      targeting: targetingFor(product),
+      status: 'ACTIVE',
+    };
+    if (kind === 'sales') {
+      params.optimization_goal = 'OFFSITE_CONVERSIONS';
+      params.promoted_object = { pixel_id: settings.get('meta_pixel_id'), custom_event_type: 'PURCHASE' };
+    } else {
+      params.optimization_goal = 'LINK_CLICKS';
+    }
+    const data = await graph('POST', `${act}/adsets`, params);
+    return data.id;
+  }
   const dest = settings.get('destination');
   const promoted = { page_id: page };
   if (dest === 'WHATSAPP' && settings.get('whatsapp_number')) promoted.whatsapp_phone_number = settings.get('whatsapp_number');
@@ -110,9 +140,10 @@ async function createAdSet({ campaignId, product, name, dailyBudget }) {
   return data.id;
 }
 
-async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl }) {
+// link = لينك المنتج على Shopify (بالـ UTM) لإعلانات الموقع، أو فاضي لإعلانات الرسايل
+async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl, link }) {
   const { act, page } = cfg();
-  const cta = ctaFor();
+  const cta = ctaFor(link);
   const spec = { page_id: page };
   if (videoId) {
     spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, call_to_action: cta };
@@ -121,7 +152,7 @@ async function createCreative({ name, message, headline, imageHash, videoId, thu
       image_hash: imageHash,
       message,
       name: headline,
-      link: settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`,
+      link: link || (settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`),
       call_to_action: cta,
     };
   }

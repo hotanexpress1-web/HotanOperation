@@ -4,6 +4,7 @@ const settings = require('../settings');
 const meta = require('../clients/meta');
 const claude = require('../clients/claude');
 const telegram = require('../clients/telegram');
+const shopify = require('../clients/shopify');
 const { cairoDate, withLock, creativeStats, setState } = require('./util');
 
 // يسحب الأرقام من فيسبوك ويخزنها
@@ -21,7 +22,29 @@ async function syncInsights(days = 3) {
     up.run({ ...r, creative_id: cid });
     n++;
   }
+  // الطلبات من Shopify — لو فشلت منوقفش التقرير
+  try { await syncOrders(days); } catch (e) { log('error', `Shopify: ${e.message}`); }
   return n;
+}
+
+// يسحب طلبات Shopify ويربطها بالكريتفات (لو Shopify متوصل)
+function shopifyReady() {
+  return !!(settings.get('shopify_store') && settings.get('shopify_client_id') && settings.get('shopify_client_secret'));
+}
+
+async function syncOrders(days = 3) {
+  if (!shopifyReady()) return 0;
+  const since = new Date(Date.now() - (days + 1) * 86400000).toISOString();
+  const orders = await shopify.ordersSince(since);
+  const known = new Set(db.prepare('SELECT id FROM creatives').all().map((r) => r.id));
+  const up = db.prepare(`INSERT INTO shopify_orders (order_id, name, date, creative_id, amount, currency, cancelled, utm_source, utm_campaign, utm_content, created_at)
+    VALUES (@order_id, @name, @date, @creative_id, @amount, @currency, @cancelled, @utm_source, @utm_campaign, @utm_content, @created_at)
+    ON CONFLICT(order_id) DO UPDATE SET amount=excluded.amount, cancelled=excluded.cancelled, creative_id=excluded.creative_id`);
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' });
+  for (const o of orders) {
+    up.run({ ...o, creative_id: known.has(o.creative_id) ? o.creative_id : null, date: fmt.format(new Date(o.created_at)) });
+  }
+  return orders.length;
 }
 
 // البيانات اللي بتتبعت لـ Claude
@@ -29,17 +52,20 @@ function snapshot(recentDays) {
   const since = cairoDate(-recentDays);
   const products = db.prepare("SELECT * FROM products WHERE mode != 'off'").all();
   return products.map((p) => ({
-    product: { id: p.id, name: p.name, price: p.price, mode: p.mode, budget_per_creative: p.budget_per_creative },
-    creatives: db.prepare("SELECT id, batch_date, kind, angle, headline, status, daily_budget FROM creatives WHERE product_id=? AND status IN ('live','paused') ORDER BY id DESC LIMIT 60").all(p.id)
+    product: { id: p.id, name: p.name, price: p.price, mode: p.mode, ad_goal: p.ad_goal, budget_per_creative: p.budget_per_creative },
+    creatives: db.prepare("SELECT id, batch_date, kind, ad_goal, angle, headline, status, daily_budget FROM creatives WHERE product_id=? AND status IN ('live','paused') ORDER BY id DESC LIMIT 60").all(p.id)
       .map((c) => ({ ...c, days_running: Math.round((Date.parse(cairoDate()) - Date.parse(c.batch_date)) / 86400000), ...creativeStats(c.id, since) })),
   })).filter((x) => x.creatives.length);
 }
 
-const SYSTEM = `انت ميديا باير محترف مسؤول عن إعلانات فيسبوك لبراند ملابس مصري، هدف الإعلانات رسايل على البيدج (الطلب بيتقفل في الشات والدفع عند الاستلام).
-المقياس الأهم: تكلفة الرسالة (cost_per_message) — الأقل أحسن. بعده CTR و CPM والـ frequency.
+const SYSTEM = `انت ميديا باير محترف مسؤول عن إعلانات فيسبوك لبراند ملابس مصري. الدفع عند الاستلام.
+فيه نوعين إعلانات (ad_goal في كل كريتف):
+- messages: هدفه رسايل على البيدج والطلب بيتقفل في الشات. المقياس الأهم: تكلفة الرسالة (cost_per_message).
+- website: بيودّي على صفحة المنتج في موقع Shopify. المقياس الأهم: تكلفة الطلب الحقيقي من Shopify (cost_per_order) والعائد (roas = الإيراد ÷ الصرف). الطلبات دي متسجلة من Shopify نفسه ومربوطة بالكريتف بالـ UTM، والطلبات الملغية مش محسوبة.
+متقارنش رسايل بطلبات — قارن كل كريتف بالكريتفات اللي من نفس النوع ونفس المنتج. بعد المقياس الأساسي: CTR و CPM والـ frequency.
 قواعد الحكم:
-- متحكمش نهائي على كريتف صرف أقل من ضعف متوسط تكلفة الرسالة عند المنتج أو عمره أقل من يومين — ده "لسه بيتعلم".
-- الكريتف اللي صرف كتير ومجابش رسايل، أو تكلفة رسالته أعلى بكتير من متوسط المنتج = خسران.
+- متحكمش نهائي على كريتف صرف أقل من ضعف متوسط تكلفة النتيجة (رسالة أو طلب) عند المنتج أو عمره أقل من يومين — ده "لسه بيتعلم".
+- الكريتف اللي صرف كتير ومجابش نتايج، أو تكلفة النتيجة عنده أعلى بكتير من متوسط المنتج = خسران.
 - frequency فوق 3 مع ارتفاع التكلفة = الجمهور زهق من الكريتف.
 - الأرقام بالجنيه المصري. اكتب بالعامية المصرية، مختصر وواضح، من غير جداول ماركداون (تليجرام).`;
 
@@ -50,7 +76,7 @@ async function dailyReport() {
     if (!data.length) return { skipped: 'مفيش إعلانات' };
     const text = await claude.ask({
       system: SYSTEM,
-      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = امبارح، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nاكتب تقرير اليوم لصاحب البراند بالترتيب ده:\n📊 ملخص امبارح (الصرف، الرسايل، متوسط تكلفة الرسالة لكل منتج)\n✅ استمر فيه (الكسبانين ولماذا)\n⛔ ممكن يتوقف (الخسرانين ولماذا)\n⏳ لسه بيتعلم\n💡 الصح نعمل إيه النهارده (٣ نقط عملية بالكتير)\nاكتب رقم الكريتف بالشكل C123.` }],
+      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = امبارح، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nاكتب تقرير اليوم لصاحب البراند بالترتيب ده:\n📊 ملخص امبارح لكل منتج (الصرف، والرسايل وتكلفة الرسالة، أو طلبات Shopify وتكلفة الطلب والعائد)\n✅ استمر فيه (الكسبانين ولماذا)\n⛔ ممكن يتوقف (الخسرانين ولماذا)\n⏳ لسه بيتعلم\n💡 الصح نعمل إيه النهارده (٣ نقط عملية بالكتير)\nاكتب رقم الكريتف بالشكل C123.` }],
     });
     const body = `📈 تقرير الإعلانات — ${cairoDate()}\n\n${text}`;
     db.prepare("INSERT INTO reports (kind, body) VALUES ('daily', ?)").run(body);
@@ -148,4 +174,4 @@ function rejectDecision(reportId) {
   db.prepare("UPDATE reports SET status='rejected' WHERE id=? AND status='pending'").run(reportId);
 }
 
-module.exports = { syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };
+module.exports = { syncOrders, shopifyReady, syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };

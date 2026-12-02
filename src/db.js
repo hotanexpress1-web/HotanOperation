@@ -96,6 +96,36 @@ CREATE TABLE IF NOT EXISTS logs (
 );
 `);
 
+CREATE_EXTRA();
+
+function CREATE_EXTRA() {
+  // طلبات Shopify — كل طلب مربوط بالكريتف اللي جابه (من utm_content=C123)
+  db.exec(`CREATE TABLE IF NOT EXISTS shopify_orders (
+    order_id TEXT PRIMARY KEY,
+    name TEXT,
+    date TEXT NOT NULL,                      -- تاريخ الطلب بتوقيت القاهرة
+    creative_id INTEGER,                     -- null لو الطلب مش جاي من إعلان معروف
+    amount REAL DEFAULT 0,
+    currency TEXT,
+    cancelled INTEGER DEFAULT 0,
+    utm_source TEXT,
+    utm_campaign TEXT,
+    utm_content TEXT,
+    created_at TEXT
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_orders_creative ON shopify_orders (creative_id, date)');
+  // أعمدة جديدة على جداول موجودة (من غير ما نمسح بيانات)
+  const add = (table, col, def) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  add('products', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");   // messages | website
+  add('products', 'shop_url', 'TEXT');                               // لينك المنتج على Shopify
+  add('products', 'meta_web_campaign_id', 'TEXT');
+  add('products', 'meta_web_campaign_kind', 'TEXT');                 // sales | traffic
+  add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
+}
+
 function log(level, msg) {
   const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
   console[level === 'error' ? 'error' : 'log'](`[${level}] ${text}`);

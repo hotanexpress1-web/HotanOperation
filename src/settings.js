@@ -13,6 +13,11 @@ const DEFAULTS = {
   destination: 'MESSENGER',   // MESSENGER | WHATSAPP
   whatsapp_number: '',
   publish_to_feed: '1',       // ينشر البوست على تايم لاين البيدج كمان
+  meta_pixel_id: '',          // اختياري: بيكسل فيسبوك على Shopify عشان إعلانات الموقع تتحسن على المشتريات
+  shopify_store: '',          // xxxx.myshopify.com
+  shopify_client_id: '',
+  shopify_client_secret: '',
+  shopify_api_version: '2026-10',
   telegram_token: '',
   telegram_chat_id: '',
   daily_spend_cap: '20000',   // سقف أمان: إجمالي ميزانيات الإعلانات الشغالة في اليوم (جنيه)
@@ -25,7 +30,7 @@ const DEFAULTS = {
   automation_enabled: '1',    // مفتاح رئيسي لإيقاف كل الأتمتة
 };
 
-const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token'];
+const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret'];
 
 function get(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

@@ -6,6 +6,18 @@ const meta = require('../clients/meta');
 const settings = require('../settings');
 const { publicUrl } = require('./util');
 
+// لينك المنتج على Shopify + UTM عشان نعرف الطلب جه من أنهي كريتف (utm_content=C123)
+function adLink(product, c) {
+  const raw = String(product.shop_url || '').trim();
+  if (!/^https?:\/\//.test(raw)) throw new Error(`«${product.name}» هدفه موقع Shopify بس مفيش لينك منتج صحيح`);
+  const u = new URL(raw);
+  u.searchParams.set('utm_source', 'facebook');
+  u.searchParams.set('utm_medium', 'paid');
+  u.searchParams.set('utm_campaign', `hotan_p${product.id}`);
+  u.searchParams.set('utm_content', `C${c.id}`);
+  return u.toString();
+}
+
 async function publishCreative(creativeId) {
   const c = db.prepare('SELECT * FROM creatives WHERE id = ?').get(creativeId);
   const product = db.prepare('SELECT * FROM products WHERE id = ?').get(c.product_id);
@@ -15,8 +27,16 @@ async function publishCreative(creativeId) {
 
   let adsetId;
   try {
-    const campaignId = await meta.ensureCampaign(product);
-    if (campaignId !== product.meta_campaign_id) {
+    const goal = c.ad_goal || 'messages';
+    let link = null;
+    if (goal === 'website') link = adLink(product, c);
+    const camp = await meta.ensureCampaign(product, goal);
+    const campaignId = camp.id;
+    if (goal === 'website') {
+      if (campaignId !== product.meta_web_campaign_id || camp.kind !== product.meta_web_campaign_kind) {
+        db.prepare('UPDATE products SET meta_web_campaign_id=?, meta_web_campaign_kind=? WHERE id=?').run(campaignId, camp.kind, product.id);
+      }
+    } else if (campaignId !== product.meta_campaign_id) {
       db.prepare('UPDATE products SET meta_campaign_id=? WHERE id=?').run(campaignId, product.id);
     }
 
@@ -29,8 +49,8 @@ async function publishCreative(creativeId) {
     }
 
     const label = `C${c.id} · ${product.name} · ${c.batch_date} · ${c.angle || c.kind}`.slice(0, 200);
-    adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget });
-    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl });
+    adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
+    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link });
     const adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
 
     let postId = null;
@@ -52,4 +72,4 @@ async function publishCreative(creativeId) {
   }
 }
 
-module.exports = { publishCreative };
+module.exports = { publishCreative, adLink };

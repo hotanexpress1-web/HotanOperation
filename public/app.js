@@ -69,6 +69,7 @@ async function loadHome() {
   $('#stats').innerHTML = `
     <div class="stat"><div class="k">صرف امبارح</div><div class="v">${num(o.yesterday.spend)} ج</div><div class="s">${num(o.yesterday.messages)} رسالة</div></div>
     <div class="stat"><div class="k">تكلفة الرسالة امبارح</div><div class="v">${o.yesterday.cpmsg ? num(o.yesterday.cpmsg) + ' ج' : '—'}</div><div class="s">آخر ٧ أيام: ${o.week.cpmsg ? num(o.week.cpmsg) + ' ج' : '—'}</div></div>
+    ${o.shopify ? `<div class="stat"><div class="k">طلبات Shopify امبارح</div><div class="v">${num(o.yesterday.orders)}</div><div class="s">تكلفة الطلب: ${o.yesterday.cpo ? num(o.yesterday.cpo) + ' ج' : '—'} · ٧ أيام: ${num(o.week.orders)} طلب</div></div>` : ''}
     <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
     <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
     <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.committed)} ج</div><div class="s">السقف: ${num(o.cap)} ج</div></div>`;
@@ -81,7 +82,7 @@ function renderProducts() {
   box.innerHTML = products.map((p) => `
     <div class="product m-${p.mode}" data-id="${p.id}">
       <div class="p-head">
-        <div><h3>${esc(p.name)}</h3><div class="price">${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
+        <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
         <button class="btn small ghost" data-edit>تعديل</button>
       </div>
       <div class="thumbs">
@@ -95,8 +96,9 @@ function renderProducts() {
       <div class="p-stats">
         <div><b>${num(p.live)}</b><span>شغال</span></div>
         <div><b>${num(p.week_spend)}</b><span>صرف ٧ أيام</span></div>
-        <div><b>${num(p.week_messages)}</b><span>رسايل</span></div>
-        <div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>
+        ${p.ad_goal === 'website'
+          ? `<div><b>${num(p.week_orders)}</b><span>طلبات</span></div><div><b>${p.week_cpo ? num(p.week_cpo) : '—'}</b><span>ج/طلب</span></div>`
+          : `<div><b>${num(p.week_messages)}</b><span>رسايل</span></div><div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>`}
       </div>
       <div class="p-actions">
         <button class="btn small" data-gen>🎨 اعمل كريتف دلوقتي</button>
@@ -189,18 +191,24 @@ async function loadCreatives() {
       <div class="media">
         ${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}
         <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span>
-        <span class="kind">${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id}</span>
+        <span class="kind">${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · ${c.ad_goal === 'website' ? '🛒' : '💬'} · C${c.id}</span>
       </div>
       <div class="body">
         <div class="title">${esc(c.headline || '')}</div>
         <div class="meta">${esc(c.product_name)} · ${esc(c.batch_date)} · ${esc(c.angle || '')} · ${num(c.daily_budget)} ج/يوم</div>
         <div class="nums">
           <div><b>${num(s.spend)}</b>صرف</div>
+          ${c.ad_goal === 'website' ? `
+          <div><b>${num(s.orders)}</b>طلبات</div>
+          <div><b>${s.cost_per_order ? num(s.cost_per_order) : '—'}</b>ج/طلب</div>
+          <div><b>${s.roas ? num(s.roas) + 'x' : '—'}</b>العائد</div>
+          <div><b>${num(s.ctr)}%</b>CTR</div>
+          <div><b>${r.cost_per_order ? num(r.cost_per_order) : '—'}</b>آخر ٤٨س</div>` : `
           <div><b>${num(s.messages)}</b>رسايل</div>
           <div><b>${s.cost_per_message ? num(s.cost_per_message) : '—'}</b>ج/رسالة</div>
           <div><b>${num(s.ctr)}%</b>CTR</div>
           <div><b>${num(s.cpm)}</b>CPM</div>
-          <div><b>${r.cost_per_message ? num(r.cost_per_message) : '—'}</b>آخر ٤٨س</div>
+          <div><b>${r.cost_per_message ? num(r.cost_per_message) : '—'}</b>آخر ٤٨س</div>`}
         </div>
         ${c.error ? `<div class="errtxt">${esc(c.error)}</div>` : ''}
         <details><summary>نص البوست</summary>${esc(c.post_text)}</details>
@@ -274,7 +282,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#testBtn').addEventListener('click', async (e) => {
   const r = await act(e.target, () => api('/settings/test', { body: {} }));
   if (!r) return;
-  const names = { meta: 'فيسبوك', claude: 'Claude', gemini: 'Gemini', telegram: 'تليجرام' };
+  const names = { meta: 'فيسبوك', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
 $('#logoutBtn').addEventListener('click', async () => { await api('/logout', { body: {} }); showLogin(); });

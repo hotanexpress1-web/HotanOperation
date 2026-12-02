@@ -10,6 +10,7 @@ const settings = require('./settings');
 const telegram = require('./clients/telegram');
 const meta = require('./clients/meta');
 const claude = require('./clients/claude');
+const shopify = require('./clients/shopify');
 const { runDaily, committedBudget } = require('./jobs/generate');
 const { publishCreative } = require('./jobs/publish');
 const { dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus, syncInsights } = require('./jobs/analyze');
@@ -64,9 +65,15 @@ app.get('/api/overview', wrap(() => {
   const y = cairoDate(-1);
   const t = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(impressions),0) imp FROM insights WHERE date=?').get(y);
   const w = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages FROM insights WHERE date>=?').get(cairoDate(-7));
+  // طلبات Shopify من الإعلانات وصرف إعلانات الموقع
+  const ord = (since, until) => db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0 AND date>=? AND date<=?').get(since, until);
+  const webSpend = (since, until) => db.prepare("SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.ad_goal='website' AND i.date>=? AND i.date<=?").get(since, until).s;
+  const oy = ord(y, y), ow = ord(cairoDate(-7), cairoDate(0));
+  const wy = webSpend(y, y), ww = webSpend(cairoDate(-7), cairoDate(0));
   return {
-    yesterday: { ...t, spend: Math.round(t.spend), cpmsg: t.messages ? Math.round(t.spend / t.messages) : null },
-    week: { spend: Math.round(w.spend), messages: w.messages, cpmsg: w.messages ? Math.round(w.spend / w.messages) : null },
+    yesterday: { ...t, spend: Math.round(t.spend), cpmsg: t.messages ? Math.round(t.spend / t.messages) : null, orders: oy.n, revenue: Math.round(oy.rev), cpo: oy.n ? Math.round(wy / oy.n) : null },
+    week: { spend: Math.round(w.spend), messages: w.messages, cpmsg: w.messages ? Math.round(w.spend / w.messages) : null, orders: ow.n, revenue: Math.round(ow.rev), cpo: ow.n ? Math.round(ww / ow.n) : null, web_spend: Math.round(ww) },
+    shopify: !!(settings.get('shopify_store') && settings.get('shopify_client_id')),
     live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n,
     committed: Math.round(committedBudget()),
     cap: Number(settings.get('daily_spend_cap')),
@@ -76,17 +83,20 @@ app.get('/api/overview', wrap(() => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url'];
 
 app.get('/api/products', wrap(() => {
   const since = cairoDate(-7);
   return db.prepare('SELECT * FROM products ORDER BY id DESC').all().map((p) => {
     const s = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND i.date>=?`).get(p.id, since);
+    const o = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.amount),0) rev FROM shopify_orders o JOIN creatives c ON c.id=o.creative_id WHERE c.product_id=? AND o.cancelled=0 AND o.date>=?`).get(p.id, since);
+    const ws = db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND c.ad_goal='website' AND i.date>=?`).get(p.id, since).s;
     return {
       ...p,
       images: db.prepare('SELECT id, file FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
+      week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
     };
   });
 }));
@@ -97,9 +107,16 @@ function pick(body) {
   return o;
 }
 
+function checkGoal(o) {
+  if ('ad_goal' in o && !['messages', 'website'].includes(o.ad_goal)) throw new Error('هدف إعلان غير معروف');
+  if ('shop_url' in o) o.shop_url = String(o.shop_url || '').trim();
+  if (o.ad_goal === 'website' && !/^https?:\/\/\S+$/.test(o.shop_url || '')) throw new Error('حط لينك المنتج على Shopify (يبدأ بـ https://)');
+}
+
 app.post('/api/products', wrap((req) => {
   const o = pick(req.body);
   if (!o.name) throw new Error('اكتب اسم المنتج');
+  checkGoal(o);
   const keys = Object.keys(o);
   const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
   return { id: r.lastInsertRowid };
@@ -107,6 +124,7 @@ app.post('/api/products', wrap((req) => {
 
 app.put('/api/products/:id', wrap((req) => {
   const o = pick(req.body);
+  checkGoal(o);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
   return { ok: true };
@@ -185,6 +203,7 @@ app.post('/api/run/generate', background('توليد يومي', () => runDaily({
 app.post('/api/run/report', background('تقرير', () => dailyReport()));
 app.post('/api/run/decide', background('قرار', () => decide()));
 app.post('/api/run/sync', wrap(async () => ({ rows: await syncInsights(7) })));
+app.get('/api/orders', wrap(() => db.prepare('SELECT o.*, p.name product_name FROM shopify_orders o LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id ORDER BY o.created_at DESC LIMIT 100').all()));
 app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
 
 // ───── الإعدادات ─────
@@ -213,6 +232,10 @@ app.post('/api/settings/test', wrap(async () => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error?.message || r.status);
     return d.displayName || d.name;
+  });
+  await run('shopify', async () => {
+    const sh = await shopify.shopInfo();
+    return `الستور: ${sh.name} (${sh.currencyCode})`;
   });
   await run('telegram', async () => {
     const me = await telegram.call('getMe', {});

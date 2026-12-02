@@ -1,6 +1,6 @@
 # مدير الإعلانات (Ads Manager): ملف التسليم الكامل
 
-> الملف ده فيه كل اللي اتفقنا عليه واتعمل لحد دلوقتي (٢ ديسمبر ٢٠٢٦).
+> الملف ده فيه كل اللي اتفقنا عليه واتعمل لحد دلوقتي (٢ ديسمبر ٢٠٢٦ — بعد إضافة Shopify).
 > **لو هتكمّل مع Claude:** ارفعله الملف ده + ملف `ads-manager.zip`، وقوله: «كمّل من ملف التسليم ده».
 
 ---
@@ -28,7 +28,10 @@
 | شكل الكريتف | **صورة أو فيديو + سعر وكلام عربي**. ٤ صور + ١ فيديو slideshow من نفس الصور |
 | الاستضافة | **سيرفر DigitalOcean** (Supabase المجاني وصل لحد المشروعين) |
 | الكود | GitHub: `hotanexpress1-web/HotanOperation` (Public). الكود **لسه اترفعش** عليه |
-| هدف الإعلانات | رسايل (Messenger أو WhatsApp، بيتغير من الإعدادات) |
+| هدف الإعلانات | *اختيار لكل منتج:* 💬 رسايل (Messenger أو WhatsApp) أو 🛒 موقع Shopify |
+| نتايج Shopify | الطلبات بتتسحب من *Shopify نفسه* وتتربط بالكريتف عن طريق UTM (utm_content=C123). الطلبات الملغية مش محسوبة |
+| الريبو | اتغير لـ *hotanexpress1-web/HotanOperation* (الكود اترفع عليه) |
+| السيرفر | DigitalOcean Frankfurt، Ubuntu 24.04، IP 64.226.107.192، الدومين ads.hotanoperation.xyz (Namecheap، A record) |
 
 ## ٣) السيستم اللي اتبنى (موجود كامل في ads-manager.zip)
 
@@ -60,7 +63,7 @@ src/server.js          ← السيرفر + API + تسجيل الدخول + webh
 src/db.js              ← قاعدة البيانات (products, product_images, creatives, insights, reports, logs, settings)
 src/settings.js        ← الإعدادات والقيم الافتراضية
 src/scheduler.js       ← المواعيد اليومية
-src/clients/*.js       ← claude / gemini / meta / telegram
+src/clients/*.js       ← claude / gemini / meta / telegram / shopify
 src/jobs/generate.js   ← توليد الكريتفات اليومي
 src/jobs/publish.js    ← النشر على فيسبوك
 src/jobs/analyze.js    ← سحب الأرقام + التقرير + القرار + التنفيذ
@@ -72,12 +75,14 @@ deploy/install.sh      ← سكريبت تركيب السيرفر كامل
 
 ## ٤) الخطوات الجاية بالترتيب
 
+> *اللي خلص (٢ ديسمبر):* الكود اترفع على GitHub ✅، السيرفر اتشترى ✅، الدومين اتربط ✅، البرنامج اتركّب واللوحة شغالة على https://ads.hotanoperation.xyz ✅. *الجاي:* تحديث السيرفر بإضافة Shopify، وبعدها المفاتيح (خطوة ٤).
+
 1. **رفع الكود على GitHub:** فك ضغط `ads-manager.zip`، وفي صفحة الريبو دوس «uploading an existing file»، واسحب كل اللي جوه الفولدر (`src` و`public` و`deploy` و`package.json` و`package-lock.json`…)، وبعدين Commit.
 2. **الدومين:** اختار subdomain (مثلًا `ads.domain.com`) واعمله **A record** على IP السيرفر.
 3. **تركيب السيرفر (Ubuntu)** من Console السيرفر على DigitalOcean:
    ```bash
    git clone https://github.com/hotanexpress1-web/HotanOperation.git /opt/src-ads
-   cd /opt/src-ads && sudo bash deploy/install.sh ads.domain.com
+   cd /opt/src-ads && sudo bash deploy/install.sh ads.hotanoperation.xyz
    ```
    السكريبت بيطلع **كلمة سر اللوحة** في الآخر.
 4. **جهّز المفاتيح** وحطها من صفحة الإعدادات في اللوحة:
@@ -93,7 +98,7 @@ deploy/install.sh      ← سكريبت تركيب السيرفر كامل
 - **الميزانية بتتراكم:** ٥ كريتف × ٣٠٠ جنيه = ١٥٠٠ جنيه زيادة كل يوم لكل منتج، لحد ما قرارات الإيقاف تشتغل. عشان كده السقف اليومي مهم.
 - **تكلفة تقريبية للذكاء الاصطناعي:** صور Gemini بالسنتات للصورة، وClaude بالسنتات لكل تقرير. أصغر بكتير من ميزانية الإعلانات.
 - **تحديث الكود بعد أي تعديل:**
-  `cd /opt/src-ads && sudo git pull && sudo bash deploy/install.sh ads.domain.com`
+  `cd /opt/src-ads && sudo git pull && sudo bash deploy/install.sh ads.hotanoperation.xyz`
   (أو تعيد تشغيل `install.sh` من الريبو، ومش هيمسح الإعدادات ولا البيانات.)
 - **أفكار اتكلمنا عنها قبل كده وممكن تتضاف بعدين:**
   - تحليل رسايل البيدج عشان نعرف أنهي إعلان بيجيب **طلبات** فعلًا، مش رسايل بس.

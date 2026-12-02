@@ -95,6 +95,15 @@
           <label>إصدار Graph API<input name="meta_graph_version"></label>
         </fieldset>
         <fieldset>
+          <legend>Shopify (للمنتجات اللي إعلانها بيودّي على الموقع)</legend>
+          <label>عنوان الستور<input name="shopify_store" dir="ltr" placeholder="yourstore.myshopify.com"></label>
+          <label>Client ID<input name="shopify_client_id" dir="ltr" autocomplete="off"></label>
+          <label>Client Secret<input name="shopify_client_secret" dir="ltr" autocomplete="off"></label>
+          <label>إصدار Shopify API<input name="shopify_api_version" dir="ltr"></label>
+          <label>رقم بيكسل فيسبوك (اختياري)<input name="meta_pixel_id" dir="ltr" placeholder="لو موجود، الإعلانات بتتحسن على المشتريات"></label>
+          <p class="hint">الطلبات بتتسحب من Shopify وبتتربط بالكريتف أوتوماتيك من اللينك (utm_content=C123). من غير بيكسل، إعلانات الموقع بتتحسن على الضغطات بس.</p>
+        </fieldset>
+        <fieldset>
           <legend>الذكاء الاصطناعي</legend>
           <label>مفتاح Anthropic (Claude)<input name="anthropic_key" autocomplete="off"></label>
           <label>موديل Claude<input name="claude_model"></label>
@@ -143,6 +152,12 @@
     <h3 id="productDialogTitle">منتج جديد</h3>
     <input type="hidden" name="id">
     <label>اسم المنتج<input name="name" required></label>
+    <div class="two">
+      <label>الإعلان يودّي على
+        <select name="ad_goal"><option value="messages">💬 رسايل (ماسنجر/واتساب)</option><option value="website">🛒 موقع Shopify</option></select>
+      </label>
+      <label>لينك المنتج على Shopify<input name="shop_url" type="url" dir="ltr" placeholder="https://yourstore.com/products/hoodie"></label>
+    </div>
     <div class="two">
       <label>السعر<input name="price" placeholder="450 جنيه"></label>
       <label>السعر قبل الخصم<input name="old_price"></label>
