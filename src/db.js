@@ -127,6 +127,8 @@ function CREATE_EXTRA() {
   add('products', 'interests', 'TEXT');                              // JSON: الاهتمامات الحقيقية من فيسبوك {id,name,size}
   add('products', 'shopify_product_id', 'TEXT');                    // gid://shopify/Product/...
   add('products', 'shopify_status', 'TEXT');                        // pending (مستني موافقة) | active | rejected
+  add('products', 'advantage_audience', 'TEXT');                   // null = زي الإعدادات العامة، '1' أو '0' للمنتج ده
+  add('products', 'targeting_changed_at', 'TEXT');                 // آخر مرة الاستهداف اتغير (عشان منغيرش كتير)
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 

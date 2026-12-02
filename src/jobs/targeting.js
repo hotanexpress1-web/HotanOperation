@@ -26,7 +26,7 @@ async function suggestKeywords(product) {
 
 // بيرجّع الاهتمامات الجاهزة للمنتج (من الكاش أو بيعملها)
 async function ensureInterests(product) {
-  if (settings.get('advantage_audience') === '1') return [];
+  if (meta.advantageOn(product)) return [];
   const cached = meta.parseInterests(product.interests);
   if (cached.length) return cached;
 
@@ -59,7 +59,7 @@ function describe(product, estimate) {
   const ints = meta.parseInterests(product.interests);
   const lines = [
     `📍 مصر`,
-    settings.get('advantage_audience') === '1'
+    meta.advantageOn(product)
       ? `🎚 Advantage+ (فيسبوك بيوسّع) · السن المقترح ${product.age_min}-${product.age_max}`
       : `👤 ${t.age_min}-${t.age_max} سنة · ${g}`,
   ];
@@ -69,4 +69,27 @@ function describe(product, estimate) {
 }
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' مليون' : n >= 1e3 ? Math.round(n / 1e3) + ' ألف' : String(n));
 
-module.exports = { ensureInterests, describe, suggestKeywords };
+// بيطبّق الاستهداف الجديد للمنتج على كل الـ ad sets الشغالة
+async function applyToLive(productId) {
+  const product = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  await ensureInterests(product);
+  const t = meta.targetingFor(product);
+  const live = db.prepare("SELECT id, meta_adset_id FROM creatives WHERE product_id=? AND status IN ('live','paused') AND meta_adset_id IS NOT NULL").all(productId);
+  const errors = [];
+  for (const c of live) await meta.setTargeting(c.meta_adset_id, t).catch((e) => errors.push(`C${c.id}: ${e.message}`));
+  db.prepare("UPDATE products SET targeting_changed_at=datetime('now') WHERE id=?").run(productId);
+  return { updated: live.length - errors.length, errors };
+}
+
+// ملخص الاستهداف الحالي للمنتج (للتحليل)
+function snapshot(product) {
+  return {
+    advantage_plus: meta.advantageOn(product),
+    age: `${product.age_min}-${product.age_max}`,
+    genders: product.genders,
+    interests: meta.parseInterests(product.interests).map((i) => ({ name: i.name, size: i.size })),
+    last_changed: product.targeting_changed_at || null,
+  };
+}
+
+module.exports = { ensureInterests, describe, suggestKeywords, applyToLive, snapshot };

@@ -85,12 +85,17 @@ async function ensureCampaign(product, goal = 'messages') {
 // الاستهداف:
 // - دقيق (الافتراضي): مصر + السن والنوع بالظبط + الاهتمامات (أي واحد منهم يكفي)، و Advantage+ مقفول عشان فيسبوك ميوسّعش.
 // - Advantage+: فيسبوك بيوسّع؛ السن الأدنى لازم ≤ 25 والأقصى 65، والسن اللي إنت محدده بيبقى اقتراح (age_range).
+function advantageOn(product) {
+  const v = product && product.advantage_audience;
+  return (v === null || v === undefined || v === '' ? settings.get('advantage_audience') : String(v)) === '1';
+}
+
 function targetingFor(product) {
   const ageMin = Number(product.age_min) || 18;
   const ageMax = Number(product.age_max) || 45;
   const interests = parseInterests(product.interests);
   const t = { geo_locations: { countries: ['EG'] } };
-  if (settings.get('advantage_audience') === '1') {
+  if (advantageOn(product)) {
     t.age_min = Math.min(ageMin, 25);
     t.age_max = 65;
     t.age_range = [ageMin, ageMax];
@@ -214,6 +219,7 @@ async function publishCreativePost(creativeId) {
 
 const setStatus = (id, status) => graph('POST', id, { status });
 const setDailyBudget = (adsetId, egp) => graph('POST', adsetId, { daily_budget: toMinor(egp) });
+const setTargeting = (adsetId, targeting) => graph('POST', adsetId, { targeting });
 
 // إحصائيات كل إعلان يوم بيوم
 async function adInsights(since, until) {
@@ -261,5 +267,5 @@ async function adsetBudget(adsetId) {
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget, accountStatus,
-  targetingFor, searchInterest, audienceEstimate, parseInterests,
+  targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting,
 };

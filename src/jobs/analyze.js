@@ -5,6 +5,7 @@ const meta = require('../clients/meta');
 const claude = require('../clients/claude');
 const telegram = require('../clients/telegram');
 const shopify = require('../clients/shopify');
+const targeting = require('./targeting');
 const { cairoDate, withLock, creativeStats, setState } = require('./util');
 
 // يسحب الأرقام من فيسبوك ويخزنها
@@ -47,12 +48,17 @@ async function syncOrders(days = 3) {
   return orders.length;
 }
 
+function productOrders(productId, days) {
+  return db.prepare(`SELECT COUNT(*) n FROM shopify_orders o JOIN creatives c ON c.id=o.creative_id WHERE c.product_id=? AND o.cancelled=0 AND o.date>=?`).get(productId, cairoDate(-days)).n;
+}
+
 // البيانات اللي بتتبعت لـ Claude
 function snapshot(recentDays) {
   const since = cairoDate(-recentDays);
   const products = db.prepare("SELECT * FROM products WHERE mode != 'off'").all();
   return products.map((p) => ({
-    product: { id: p.id, name: p.name, price: p.price, mode: p.mode, ad_goal: p.ad_goal, budget_per_creative: p.budget_per_creative },
+    product: { id: p.id, name: p.name, price: p.price, mode: p.mode, ad_goal: p.ad_goal, budget_per_creative: p.budget_per_creative,
+      targeting: targeting.snapshot(p), shopify_orders_7d: productOrders(p.id, 7) },
     creatives: db.prepare("SELECT id, batch_date, kind, ad_goal, angle, headline, status, daily_budget FROM creatives WHERE product_id=? AND status IN ('live','paused') ORDER BY id DESC LIMIT 60").all(p.id)
       .map((c) => ({ ...c, days_running: Math.round((Date.parse(cairoDate()) - Date.parse(c.batch_date)) / 86400000), ...creativeStats(c.id, since) })),
   })).filter((x) => x.creatives.length);
@@ -108,7 +114,7 @@ async function decide() {
     const text = await claude.ask({
       system: SYSTEM,
       maxTokens: 5000,
-      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = آخر ٤٨ ساعة، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nقرر إيه اللي يتوقف وإيه اللي يتشغل. المسموح:\n- pause: إيقاف كريتف شغال (status=live)\n- activate: إعادة تشغيل كريتف متوقف (status=paused) لو كان كسبان قبل كده\n- set_budget: تغيير الميزانية اليومية لكريتف كسبان (الزيادة بحد أقصى ${maxPct}% من ميزانيته الحالية، ومتقلّش عن 100 جنيه)\nمتلمسش اللي لسه بيتعلم.\n\nرجّع JSON بس:\n{"summary":"ملخص قصير بالعامية للقرار","actions":[{"action":"pause|activate|set_budget","creative_id":123,"new_budget":450,"reason":"السبب في سطر"}]}` }],
+      messages: [{ role: 'user', content: `دي بيانات كل الإعلانات (recent = آخر ٤٨ ساعة، lifetime = من أول ما اشتغل):\n${JSON.stringify(data)}\n\nقرر إيه اللي يتوقف وإيه اللي يتشغل. المسموح:\n- pause: إيقاف كريتف شغال (status=live)\n- activate: إعادة تشغيل كريتف متوقف (status=paused) لو كان كسبان قبل كده\n- set_budget: تغيير الميزانية اليومية لكريتف كسبان (الزيادة بحد أقصى ${maxPct}% من ميزانيته الحالية، ومتقلّش عن 100 جنيه)\nمتلمسش اللي لسه بيتعلم.\n\nوراجع الاستهداف لكل منتج (product.targeting) — بحذر، لأن تغيير الاستهداف بيرجّع الإعلانات لمرحلة التعلم:\n- set_interests: تغيير اهتمامات منتج (product_id + interests: 5-12 اهتمام بالإنجليزي بأسمائها في Meta). بس لو المنتج كله أداؤه ضعيف بوضوح بعد صرف كافي، أو الجمهور صغير/الـ frequency عالي.\n- set_advantage: تشغيل أو قفل Advantage+ لمنتج (product_id + value 1 أو 0). شغّله لو منتج موقع وجاب 50 طلب Shopify أو أكتر في آخر ٧ أيام (shopify_orders_7d) وأداؤه مستقر؛ اقفله لو اتشغل وأداؤه وقع.\n- متغيرش استهداف منتج اتغير استهدافه من أقل من ٤ أيام (last_changed)، ولو مفيش سبب واضح سيبه.\n\nرجّع JSON بس:\n{"summary":"ملخص قصير بالعامية للقرار","actions":[{"action":"pause|activate|set_budget","creative_id":123,"new_budget":450,"reason":"السبب في سطر"},{"action":"set_interests","product_id":1,"interests":["..."],"reason":"..."},{"action":"set_advantage","product_id":1,"value":1,"reason":"..."}]}` }],
     });
     const plan = claude.extractJson(text);
     const actions = validate(plan.actions || [], maxPct);
@@ -121,8 +127,12 @@ async function decide() {
       return { actions: 0 };
     }
 
-    const icon = { pause: '⛔ أوقف', activate: '▶️ شغّل', set_budget: '💰 ميزانية' };
-    const lines = actions.map((a, i) => `${i + 1}. ${icon[a.action]} C${a.creative_id} (${a.product})${a.action === 'set_budget' ? `: ${a.old_budget} ← ${a.new_budget} ج/يوم` : ''}\n   ${a.reason}`);
+    const icon = { pause: '⛔ أوقف', activate: '▶️ شغّل', set_budget: '💰 ميزانية', set_interests: '🎯 استهداف', set_advantage: '🎚 Advantage+' };
+    const lines = actions.map((a, i) => {
+      if (a.action === 'set_interests') return `${i + 1}. ${icon[a.action]} «${a.product}»\n   من: ${a.old.join('، ') || '-'}\n   لـ: ${a.interests.join('، ')}\n   ${a.reason}\n   ⚠️ الإعلانات الشغالة هترجع لمرحلة التعلم`;
+      if (a.action === 'set_advantage') return `${i + 1}. ${icon[a.action]} «${a.product}»: ${a.value === '1' ? 'تشغيل (فيسبوك يوسّع)' : 'قفل (استهداف دقيق)'}\n   ${a.reason}\n   ⚠️ الإعلانات الشغالة هترجع لمرحلة التعلم`;
+      return `${i + 1}. ${icon[a.action]} C${a.creative_id} (${a.product})${a.action === 'set_budget' ? `: ${a.old_budget} ← ${a.new_budget} ج/يوم` : ''}\n   ${a.reason}`;
+    });
     const body = `🧠 قرار الـ ٤٨ ساعة — ${cairoDate()}\n\n${plan.summary || ''}\n\n${lines.join('\n')}`;
     const r = db.prepare("INSERT INTO reports (kind, body, actions, status) VALUES ('decision', ?, ?, 'pending')").run(body, JSON.stringify(actions));
     await telegram.send(body, {
@@ -139,6 +149,21 @@ async function decide() {
 function validate(actions, maxPct) {
   const out = [];
   for (const a of actions) {
+    if (a.action === 'set_interests' || a.action === 'set_advantage') {
+      const p = db.prepare('SELECT * FROM products WHERE id=?').get(Number(a.product_id));
+      if (!p || p.mode === 'off') continue;
+      if (p.targeting_changed_at && Date.now() - Date.parse(p.targeting_changed_at.replace(' ', 'T') + 'Z') < 4 * 86400000) continue;
+      if (a.action === 'set_interests') {
+        const list = (Array.isArray(a.interests) ? a.interests : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 12);
+        if (list.length < 3 || meta.advantageOn(p)) continue;
+        out.push({ action: 'set_interests', product_id: p.id, product: p.name, interests: list, old: meta.parseInterests(p.interests).map((i) => i.name), reason: a.reason });
+      } else {
+        const v = Number(a.value) === 1 ? '1' : '0';
+        if ((meta.advantageOn(p) ? '1' : '0') === v) continue;
+        out.push({ action: 'set_advantage', product_id: p.id, product: p.name, value: v, reason: a.reason });
+      }
+      continue;
+    }
     const c = db.prepare('SELECT c.*, p.name pname, p.mode FROM creatives c JOIN products p ON p.id=c.product_id WHERE c.id=?').get(Number(a.creative_id));
     if (!c || c.mode === 'off' || !c.meta_adset_id) continue;
     if (a.action === 'pause' && c.status === 'live') out.push({ action: 'pause', creative_id: c.id, product: c.pname, reason: a.reason });
@@ -165,6 +190,17 @@ async function executeDecision(reportId) {
   db.prepare("UPDATE reports SET status='approved' WHERE id=?").run(reportId);
   const results = [];
   for (const a of JSON.parse(rep.actions)) {
+    if (a.action === 'set_interests' || a.action === 'set_advantage') {
+      try {
+        if (a.action === 'set_interests') db.prepare('UPDATE products SET interest_keywords=?, interests=NULL WHERE id=?').run(a.interests.join(', '), a.product_id);
+        else db.prepare('UPDATE products SET advantage_audience=? WHERE id=?').run(a.value, a.product_id);
+        const r = await targeting.applyToLive(a.product_id);
+        results.push(`${r.errors.length ? '⚠️' : '✅'} «${a.product}» ${a.action === 'set_interests' ? 'الاهتمامات اتغيرت' : 'Advantage+ ' + (a.value === '1' ? 'اشتغل' : 'اتقفل')} — ${r.updated} إعلان اتحدث${r.errors.length ? '\n   ' + r.errors.join('\n   ') : ''}`);
+      } catch (e) {
+        results.push(`❌ «${a.product}» ${a.action}: ${e.message}`);
+      }
+      continue;
+    }
     const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(a.creative_id);
     try {
       if (a.action === 'pause') await setCreativeStatus(c, false);

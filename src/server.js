@@ -84,7 +84,7 @@ app.get('/api/overview', wrap(() => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience'];
 
 app.get('/api/products', wrap(() => {
   const since = cairoDate(-7);
@@ -111,6 +111,8 @@ function pick(body) {
 function checkGoal(o) {
   if ('ad_goal' in o && !['messages', 'website'].includes(o.ad_goal)) throw new Error('هدف إعلان غير معروف');
   if ('shop_url' in o) o.shop_url = String(o.shop_url || '').trim();
+  if ('advantage_audience' in o && !['', '0', '1', null].includes(o.advantage_audience)) throw new Error('قيمة Advantage+ غلط');
+  if (o.advantage_audience === '') o.advantage_audience = null;
   if (o.shop_url && !/^https?:\/\/\S+$/.test(o.shop_url)) throw new Error('لينك المنتج لازم يبدأ بـ https://');
   if (o.ad_goal === 'website' && !o.shop_url && !settings.get('shopify_client_id')) throw new Error('حط لينك المنتج على Shopify، أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده');
 }
