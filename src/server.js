@@ -239,7 +239,7 @@ app.post('/api/settings/test', wrap(async () => {
   });
   await run('telegram', async () => {
     const me = await telegram.call('getMe', {});
-    await telegram.send('✅ لوحة الإعلانات اتوصلت بالجروب ده');
+    await telegram.send('✅ لوحة الإعلانات اتوصلت هنا');
     return '@' + me.username;
   });
   return out;
@@ -249,7 +249,7 @@ async function registerWebhook() {
   await telegram.call('setWebhook', {
     url: `${process.env.PUBLIC_URL.replace(/\/$/, '')}/telegram/webhook`,
     secret_token: WEBHOOK_SECRET,
-    allowed_updates: ['message', 'callback_query'],
+    allowed_updates: ['message', 'channel_post', 'callback_query'],
   });
   log('info', 'Telegram webhook اتسجل');
 }
@@ -268,6 +268,12 @@ async function handleTelegram(u) {
     if (String(q.message?.chat?.id) !== allowed) return;
     const [kind, id, ans] = String(q.data).split(':');
     if (kind !== 'dec') return;
+    // في التشانل أي مشترك يقدر يدوس الزرار — فبنقبل الموافقة من أدمن التشانل بس
+    const member = await telegram.call('getChatMember', { chat_id: q.message.chat.id, user_id: q.from.id }).catch(() => null);
+    if (!member || !['creator', 'administrator'].includes(member.status)) {
+      await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'الموافقة للأدمن بس', show_alert: true }).catch(() => {});
+      return;
+    }
     await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
     await telegram.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
     const who = q.from?.first_name || '';
@@ -280,12 +286,13 @@ async function handleTelegram(u) {
     }
     return;
   }
-  const m = u.message;
+  // رسايل الجروب بتيجي message، وبوستات التشانل بتيجي channel_post (والتشانل مفيهاش غير الأدمن بيكتبوا)
+  const m = u.message || u.channel_post;
   if (!m || !m.text) return;
   const cmd = m.text.split(/[\s@]/)[0];
-  // /id بيشتغل في أي جروب عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
+  // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
-    await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم الجروب ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
     return;
   }
   if (String(m.chat.id) !== allowed) return;
