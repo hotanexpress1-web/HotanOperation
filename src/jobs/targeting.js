@@ -52,13 +52,46 @@ async function ensureInterests(product) {
   return found;
 }
 
+// بيجيب keys فيسبوك للمحافظات المختارة ويحفظها على المنتج — بيرجّع اللي ملقاهوش
+const geo = require('../geo');
+async function ensureGeo(product) {
+  const wanted = geo.list(product.geo_regions);
+  if (!wanted.length) {
+    if (product.geo_keys) { db.prepare('UPDATE products SET geo_keys=NULL WHERE id=?').run(product.id); product.geo_keys = null; }
+    return { keys: [], missing: [] };
+  }
+  const cached = meta.parseInterests(product.geo_keys);
+  if (cached.length && wanted.every((id) => cached.some((k) => k.id === id))) {
+    const mine = cached.filter((k) => wanted.includes(k.id));
+    return { keys: mine.filter((k) => k.key), missing: mine.filter((k) => !k.key).map((k) => k.ar) };
+  }
+  const keys = [], missing = [];
+  for (const id of wanted) {
+    const g = geo.BY_ID.get(id);
+    let hit = null;
+    for (const q of g.q) {
+      try { const r = await meta.searchRegion(q); if (r.length) { hit = r[0]; break; } } catch (e) { log('warn', `بحث المحافظة «${g.ar}»: ${e.message}`); }
+    }
+    if (hit) keys.push({ id, key: String(hit.key), name: hit.name, ar: g.ar });
+    else missing.push(g.ar);
+  }
+  // اللي ملقيناهوش بيتحفظ من غير key عشان منبحثش عنه تاني مع كل إعلان
+  const store = [...keys, ...wanted.filter((id) => !keys.some((k) => k.id === id)).map((id) => ({ id, key: null, ar: geo.BY_ID.get(id).ar }))];
+  db.prepare('UPDATE products SET geo_keys=? WHERE id=?').run(JSON.stringify(store), product.id);
+  product.geo_keys = JSON.stringify(store);
+  if (missing.length) log('warn', `«${product.name}»: محافظات ملقتهاش في فيسبوك: ${missing.join('، ')}`);
+  return { keys, missing };
+}
+
 // ملخص الاستهداف بالعربي (للتليجرام)
 function describe(product, estimate) {
   const t = meta.targetingFor(product);
   const g = { male: 'رجالة', female: 'ستات' }[product.genders] || 'رجالة وستات';
   const ints = meta.parseInterests(product.interests);
+  const wanted = geo.list(product.geo_regions);
+  const keys = meta.parseInterests(product.geo_keys).filter((k) => k.key);
   const lines = [
-    `📍 مصر`,
+    wanted.length && keys.length ? `📍 ${keys.map((k) => k.ar || k.name).join('، ')}` : `📍 مصر كلها`,
     meta.advantageOn(product)
       ? `🎚 Advantage+ (فيسبوك بيوسّع) · السن المقترح ${product.age_min}-${product.age_max}`
       : `👤 ${t.age_min}-${t.age_max} سنة · ${g}`,
@@ -73,6 +106,7 @@ const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' مليون' : n >= 1e3 ?
 async function applyToLive(productId) {
   const product = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
   await ensureInterests(product);
+  await ensureGeo(product);
   const t = meta.targetingFor(product);
   const live = db.prepare("SELECT id, meta_adset_id FROM creatives WHERE product_id=? AND status IN ('live','paused') AND meta_adset_id IS NOT NULL").all(productId);
   const errors = [];
@@ -87,9 +121,10 @@ function snapshot(product) {
     advantage_plus: meta.advantageOn(product),
     age: `${product.age_min}-${product.age_max}`,
     genders: product.genders,
+    governorates: geo.list(product.geo_regions).length ? geo.names(geo.list(product.geo_regions)) : 'مصر كلها',
     interests: meta.parseInterests(product.interests).map((i) => ({ name: i.name, size: i.size })),
     last_changed: product.targeting_changed_at || null,
   };
 }
 
-module.exports = { ensureInterests, describe, suggestKeywords, applyToLive, snapshot };
+module.exports = { ensureInterests, ensureGeo, describe, suggestKeywords, applyToLive, snapshot };

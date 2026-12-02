@@ -85,6 +85,20 @@ async function ensureCampaign(product, goal = 'messages') {
 // الاستهداف:
 // - دقيق (الافتراضي): مصر + السن والنوع بالظبط + الاهتمامات (أي واحد منهم يكفي)، و Advantage+ مقفول عشان فيسبوك ميوسّعش.
 // - Advantage+: فيسبوك بيوسّع؛ السن الأدنى لازم ≤ 25 والأقصى 65، والسن اللي إنت محدده بيبقى اقتراح (age_range).
+// المكان: مصر كلها، أو المحافظات اللي اتختارت (لو اتلاقى لها keys في فيسبوك)
+function geoFor(product) {
+  const keys = parseInterests(product.geo_keys).filter((k) => k.key);
+  const wanted = require('../geo').list(product.geo_regions);
+  if (wanted.length && keys.length) return { regions: keys.map((k) => ({ key: String(k.key) })) };
+  return { countries: ['EG'] };
+}
+
+// بيدوّر على محافظة مصرية في قاعدة أماكن فيسبوك
+async function searchRegion(q) {
+  const d = await graph('GET', 'search', { type: 'adgeolocation', q, location_types: ['region'], country_code: 'EG', limit: 5 });
+  return (d.data || []).filter((x) => x.type === 'region' && (!x.country_code || x.country_code === 'EG'));
+}
+
 function advantageOn(product) {
   const v = product && product.advantage_audience;
   return (v === null || v === undefined || v === '' ? settings.get('advantage_audience') : String(v)) === '1';
@@ -94,7 +108,7 @@ function targetingFor(product) {
   const ageMin = Number(product.age_min) || 18;
   const ageMax = Number(product.age_max) || 45;
   const interests = parseInterests(product.interests);
-  const t = { geo_locations: { countries: ['EG'] } };
+  const t = { geo_locations: geoFor(product) };
   if (advantageOn(product)) {
     t.age_min = Math.min(ageMin, 25);
     t.age_max = 65;
@@ -307,5 +321,5 @@ async function adsetBudget(adsetId) {
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adsetBudget, accountStatus,
-  targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting,
+  targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,
 };

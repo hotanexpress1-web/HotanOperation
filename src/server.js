@@ -86,7 +86,7 @@ app.get('/api/overview', wrap(() => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions'];
 
 app.get('/api/products', wrap(() => {
   const since = cairoDate(-7);
@@ -127,6 +127,11 @@ function checkGoal(o) {
     o.qty_offers = JSON.stringify(list);
     o._warn = of.warnings(list, unit);
   }
+  if ('geo_regions' in o) {
+    const arr = Array.isArray(o.geo_regions) ? o.geo_regions : (() => { try { return JSON.parse(o.geo_regions || '[]'); } catch { return []; } })();
+    const ok = arr.filter((x) => require('./geo').BY_ID.has(x));
+    o.geo_regions = JSON.stringify([...new Set(ok)]);
+  }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
   if (o.ask_weight === '') o.ask_weight = null;
   if (o.advantage_audience === '') o.advantage_audience = null;
@@ -155,17 +160,27 @@ app.put('/api/products/:id', wrap(async (req) => {
   const before = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
+  // لو المحافظات اتغيرت: نجيب keys فيسبوك دلوقتي ونقول لو فيه محافظة ملقتهاش
+  let geoMsg = '';
+  if ('geo_regions' in o && String(o.geo_regions) !== String(before?.geo_regions ?? '[]')) {
+    db.prepare('UPDATE products SET geo_keys=NULL WHERE id=?').run(req.params.id);
+    try {
+      const g = await require('./jobs/targeting').ensureGeo(db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id));
+      if (g.missing.length) geoMsg = ` — ⚠️ محافظات ملقتهاش في فيسبوك: ${g.missing.join('، ')}`;
+      else if (g.keys.length) geoMsg = ` — 📍 ${g.keys.length} محافظة اتأكدت في فيسبوك (هتتطبق على الإعلانات الجديدة)`;
+    } catch (e) { geoMsg = ` — ⚠️ مقدرتش أتأكد من المحافظات دلوقتي: ${e.message}`; }
+  }
   // لو المنتج عنده صفحة على Shopify، نحدّثها
   if (before?.shopify_product_id) {
     try {
       const done = await shopifyProduct.syncToShopify(Number(req.params.id), before);
-      if (done?.length) return { ok: true, message: `اتحفظ ✅ واتحدّث على Shopify: ${done.join('، ')}${warnMsg}` };
+      if (done?.length) return { ok: true, message: `اتحفظ ✅ واتحدّث على Shopify: ${done.join('، ')}${warnMsg}${geoMsg}` };
     } catch (e) {
       log('error', 'تحديث Shopify: ' + e.message);
       return { ok: true, message: `اتحفظ هنا، بس تحديث Shopify فشل: ${e.message}${warnMsg}` };
     }
   }
-  return { ok: true, ...(warnMsg ? { message: 'اتحفظ ✅' + warnMsg } : {}) };
+  return { ok: true, ...(warnMsg || geoMsg ? { message: 'اتحفظ ✅' + warnMsg + geoMsg } : {}) };
 }));
 
 app.delete('/api/products/:id', wrap((req) => {
@@ -230,6 +245,8 @@ app.delete('/api/images/:id', wrap((req) => {
   }
   return { ok: true };
 }));
+
+app.get('/api/governorates', wrap(() => require('./geo').GOVS.map((g) => ({ id: g.id, ar: g.ar }))));
 
 // ───── الكريتفات ─────
 app.get('/api/creatives', wrap((req) => {

@@ -96,6 +96,7 @@ function renderProducts() {
       <div class="mode-hint">${MODES[p.mode].hint}</div>
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
+      <div class="mode-hint">📍 ${(() => { try { const a = JSON.parse(p.geo_regions || '[]'); return a.length ? a.length + ' محافظة' : 'مصر كلها'; } catch { return 'مصر كلها'; } })()}</div>
       <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
       <div class="p-stats">
         <div><b>${num(p.live)}</b><span>شغال</span></div>
@@ -238,6 +239,27 @@ $('#products').addEventListener('change', async (e) => {
   loadHome();
 });
 
+// ───── المحافظات ─────
+let GOVS = [];
+async function loadGovs() {
+  if (GOVS.length) return GOVS;
+  try { GOVS = await api('/governorates'); } catch { GOVS = []; }
+  $('#geoList').innerHTML = GOVS.map((g) => `<label><input type="checkbox" name="geo" value="${g.id}"> ${esc(g.ar)}</label>`).join('');
+  return GOVS;
+}
+function geoSync() {
+  const some = $('#productForm').querySelector('[name=geo_mode][value=some]').checked;
+  $('#geoList').classList.toggle('hidden', !some);
+  $('.geo-actions').classList.toggle('hidden', !some);
+  const n = $$('#geoList input:checked').length;
+  $('#geoCount').textContent = some ? `${n} من ${GOVS.length} محافظة` : '';
+}
+$('#productForm').addEventListener('change', (e) => { if (e.target.name === 'geo_mode' || e.target.name === 'geo') geoSync(); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-geo]'); if (!b) return;
+  $$('#geoList input').forEach((c) => { c.checked = b.dataset.geo === 'all'; }); geoSync();
+});
+
 // ───── product dialog ─────
 const dlg = $('#productDialog');
 function openProduct(p) {
@@ -247,6 +269,12 @@ function openProduct(p) {
   $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
+  loadGovs().then(() => {
+    let sel = []; try { sel = JSON.parse(p?.geo_regions || '[]'); } catch {}
+    $$('#geoList input').forEach((c) => { c.checked = sel.includes(c.value); });
+    f.querySelector(`[name=geo_mode][value=${sel.length ? 'some' : 'all'}]`).checked = true;
+    geoSync();
+  });
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   dlg.showModal();
 }
@@ -257,6 +285,12 @@ $('#productForm').addEventListener('submit', async (e) => {
   const f = e.target;
   const body = Object.fromEntries(new FormData(f));
   const id = body.id; delete body.id;
+  // المحافظات: مصر كلها = [] ، معينة = المتعلّم عليها
+  const geoSome = body.geo_mode === 'some';
+  const geoSel = $$('#geoList input:checked').map((c) => c.value);
+  delete body.geo_mode; delete body.geo;
+  if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
+  body.geo_regions = geoSome ? geoSel : [];
   for (const k of ['creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max']) body[k] = Number(body[k]);
   // الأخطاء بتظهر جوه النافذة (التوست بيبقى ورا النافذة ومش باين)
   const err = $('#productErr');

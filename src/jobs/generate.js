@@ -124,9 +124,11 @@ async function generateForProduct(product, { force = false, publish = true, skip
   // الاستهداف التفصيلي (مرة واحدة للمنتج وبعدين بيتحفظ)
   try {
     const ints = await targeting.ensureInterests(product);
+    const g = await targeting.ensureGeo(product);
     let est = null;
     try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e) { log('warn', 'حجم الجمهور: ' + e.message); }
     let warn = '';
+    if (g.missing.length) warn += `\n⚠️ محافظات ملقتهاش في فيسبوك واتشالت: ${g.missing.join('، ')}${g.keys.length ? '' : ' — الإعلانات هتشتغل على مصر كلها'}`;
     if (!meta.advantageOn(product) && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';
     if (est && est.upper && est.upper < 100000) warn += '\n⚠️ الجمهور صغير — ممكن الإعلانات تبقى غالية. وسّع السن أو الاهتمامات من «تعديل».';
     if (goalOf(product) === 'website') {

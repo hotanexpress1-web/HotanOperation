@@ -198,6 +198,15 @@
         <select name="genders"><option value="all">الكل</option><option value="male">رجالة</option><option value="female">ستات</option></select>
       </label>
     </div>
+    <div class="geo-box">
+      <div class="geo-title">📍 الإعلانات تظهر في</div>
+      <div class="geo-mode">
+        <label><input type="radio" name="geo_mode" value="all" checked> مصر كلها</label>
+        <label><input type="radio" name="geo_mode" value="some"> محافظات معينة</label>
+      </div>
+      <div id="geoList" class="geo-list hidden"></div>
+      <div class="geo-actions hidden"><button type="button" class="btn small ghost" data-geo="all">تحديد الكل</button><button type="button" class="btn small ghost" data-geo="none">إلغاء الكل</button><span id="geoCount"></span></div>
+    </div>
     <label>نوع الاستهداف للمنتج ده
       <select name="advantage_audience"><option value="">زي الإعدادات العامة</option><option value="0">🎯 دقيق</option><option value="1">🎚 Advantage+</option></select>
     </label>

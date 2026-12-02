@@ -140,6 +140,8 @@ function CREATE_EXTRA() {
   add('products', 'ask_weight', 'TEXT');                           // null/'' = تلقائي (لو فيه مقاسات)، '1' = اسأل، '0' = متسألش
   add('products', 'qty_offers', 'TEXT');                           // JSON: [{qty:2,total:480},{qty:4,total:800}]
   add('products', 'shopify_discount_ids', 'TEXT');                 // JSON: IDs الخصومات الأوتوماتيك على Shopify
+  add('products', 'geo_regions', 'TEXT');                           // JSON: ['cairo','giza'] — فاضي = مصر كلها
+  add('products', 'geo_keys', 'TEXT');                              // JSON: [{id,key,name}] — keys فيسبوك للمحافظات
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 
