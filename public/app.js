@@ -93,6 +93,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
+      <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
       <div class="p-stats">
         <div><b>${num(p.live)}</b><span>شغال</span></div>
         <div><b>${num(p.week_spend)}</b><span>صرف ٧ أيام</span></div>

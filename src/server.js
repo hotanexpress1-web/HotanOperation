@@ -83,7 +83,7 @@ app.get('/api/overview', wrap(() => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords'];
 
 app.get('/api/products', wrap(() => {
   const since = cairoDate(-7);
@@ -125,6 +125,9 @@ app.post('/api/products', wrap((req) => {
 app.put('/api/products/:id', wrap((req) => {
   const o = pick(req.body);
   checkGoal(o);
+  // لو الاهتمامات اتغيرت، نعيد البحث عنها في فيسبوك في النشر الجاي
+  const cur = db.prepare('SELECT interest_keywords FROM products WHERE id=?').get(req.params.id);
+  if (cur && 'interest_keywords' in o && String(o.interest_keywords || '') !== String(cur.interest_keywords || '')) db.prepare('UPDATE products SET interests=NULL WHERE id=?').run(req.params.id);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
   return { ok: true };

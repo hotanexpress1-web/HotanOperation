@@ -89,6 +89,9 @@
             <select name="destination"><option value="MESSENGER">ماسنجر</option><option value="WHATSAPP">واتساب</option></select>
           </label>
           <label>رقم الواتساب (لو اخترت واتساب)<input name="whatsapp_number" placeholder="2010xxxxxxxx"></label>
+          <label>نوع الاستهداف
+            <select name="advantage_audience"><option value="0">🎯 دقيق — السن والنوع والاهتمامات زي ما هي</option><option value="1">🎚 Advantage+ — فيسبوك يوسّع الجمهور</option></select>
+          </label>
           <label>نشر البوست على تايم لاين البيدج كمان
             <select name="publish_to_feed"><option value="1">أيوه</option><option value="0">لأ (إعلان بس)</option></select>
           </label>
@@ -182,6 +185,9 @@
         <select name="genders"><option value="all">الكل</option><option value="male">رجالة</option><option value="female">ستات</option></select>
       </label>
     </div>
+    <label>اهتمامات الاستهداف (بالإنجليزي، مفصولة بفاصلة — سيبها فاضية و Claude هيختارها)
+      <textarea name="interest_keywords" rows="2" dir="ltr" placeholder="Streetwear, Hoodie, Fashion, Online shopping"></textarea>
+    </label>
     <div class="actions">
       <button class="btn primary" value="save">حفظ</button>
       <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>

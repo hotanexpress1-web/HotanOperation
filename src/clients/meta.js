@@ -82,16 +82,50 @@ async function ensureCampaign(product, goal = 'messages') {
   return { id: await createCampaign(`[Claude] ${product.name}`, 'OUTCOME_ENGAGEMENT') };
 }
 
+// الاستهداف:
+// - دقيق (الافتراضي): مصر + السن والنوع بالظبط + الاهتمامات (أي واحد منهم يكفي)، و Advantage+ مقفول عشان فيسبوك ميوسّعش.
+// - Advantage+: فيسبوك بيوسّع؛ السن الأدنى لازم ≤ 25 والأقصى 65، والسن اللي إنت محدده بيبقى اقتراح (age_range).
 function targetingFor(product) {
-  const t = {
-    geo_locations: { countries: ['EG'] },
-    age_min: product.age_min || 18,
-    age_max: product.age_max || 45,
-    targeting_automation: { advantage_audience: 1 },
-  };
+  const ageMin = Number(product.age_min) || 18;
+  const ageMax = Number(product.age_max) || 45;
+  const interests = parseInterests(product.interests);
+  const t = { geo_locations: { countries: ['EG'] } };
+  if (settings.get('advantage_audience') === '1') {
+    t.age_min = Math.min(ageMin, 25);
+    t.age_max = 65;
+    t.age_range = [ageMin, ageMax];
+    t.targeting_automation = { advantage_audience: 1 };
+    return t;
+  }
+  t.age_min = ageMin;
+  t.age_max = ageMax;
   if (product.genders === 'male') t.genders = [1];
   if (product.genders === 'female') t.genders = [2];
+  if (interests.length) t.flexible_spec = [{ interests: interests.map((i) => ({ id: i.id, name: i.name })) }];
+  t.targeting_automation = { advantage_audience: 0 };
   return t;
+}
+
+function parseInterests(v) {
+  try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a : []; } catch { return []; }
+}
+
+// بيدوّر على اهتمام في قاعدة فيسبوك ويرجّع الـ ID الحقيقي بتاعه
+async function searchInterest(q) {
+  const d = await graph('GET', 'search', { type: 'adinterest', q, limit: 5, locale: 'en_US' });
+  return (d.data || []).map((x) => ({
+    id: String(x.id), name: x.name,
+    size: Number(x.audience_size_upper_bound || x.audience_size || 0),
+    path: Array.isArray(x.path) ? x.path.join(' > ') : '',
+  }));
+}
+
+// حجم الجمهور المتوقع للاستهداف ده (عشان نتأكد إنه مش ضيق أوي)
+async function audienceEstimate(targeting) {
+  const { act } = cfg();
+  const d = await graph('GET', `${act}/delivery_estimate`, { targeting_spec: targeting, optimization_goal: 'REACH' });
+  const e = (d.data || [])[0] || {};
+  return { lower: Number(e.estimate_mau_lower_bound || 0), upper: Number(e.estimate_mau_upper_bound || 0) };
 }
 
 function ctaFor(link) {
@@ -227,4 +261,5 @@ async function adsetBudget(adsetId) {
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget, accountStatus,
+  targetingFor, searchInterest, audienceEstimate, parseInterests,
 };

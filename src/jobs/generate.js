@@ -7,6 +7,9 @@ const claude = require('../clients/claude');
 const gemini = require('../clients/gemini');
 const telegram = require('../clients/telegram');
 const { publishCreative } = require('./publish');
+const targeting = require('./targeting');
+const meta = require('../clients/meta');
+const { publicUrl } = require('./util');
 const { cairoDate, withLock, creativeStats } = require('./util');
 
 const goalOf = (p) => (p.ad_goal === 'website' ? 'website' : 'messages');
@@ -104,6 +107,22 @@ async function generateForProduct(product, { force = false } = {}) {
     return { skipped: 'السقف' };
   }
   const withVideo = !!product.video_enabled && count >= 3;
+  const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
+  await tg(`🎨 بدأت أشتغل على «${product.name}»\nهعمل ${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''} — كل واحد إعلان لوحده بميزانية ${product.budget_per_creative} ج/يوم.\nالإجمالي: ${count * product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳`);
+
+  // الاستهداف التفصيلي (مرة واحدة للمنتج وبعدين بيتحفظ)
+  try {
+    const ints = await targeting.ensureInterests(product);
+    let est = null;
+    try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e) { log('warn', 'حجم الجمهور: ' + e.message); }
+    let warn = '';
+    if (settings.get('advantage_audience') !== '1' && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';
+    if (est && est.upper && est.upper < 100000) warn += '\n⚠️ الجمهور صغير — ممكن الإعلانات تبقى غالية. وسّع السن أو الاهتمامات من «تعديل».';
+    await tg(`🎯 الاستهداف لـ «${product.name}»\n${targeting.describe(product, est)}${warn}`);
+  } catch (e) {
+    log('error', `الاستهداف «${product.name}»: ${e.message}`);
+    await tg(`⚠️ مقدرتش أجهز الاهتمامات لـ «${product.name}» (${e.message}) — هكمّل بالسن والنوع بس.`);
+  }
 
   const plan = await planConcepts(product, count, withVideo);
   const created = [];
@@ -129,8 +148,29 @@ async function generateForProduct(product, { force = false } = {}) {
     created.push(r.lastInsertRowid);
   }
 
+  if (!created.length) {
+    await tg(`❌ «${product.name}»: مفيش ولا كريتف اتعمل — شوف «السجل» في اللوحة.`);
+    return { created: 0, published: 0 };
+  }
+  if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل). هنشر اللي اتعمل.`);
+
   let ok = 0;
-  for (const id of created) if (await publishCreative(id)) ok++;
+  for (let i = 0; i < created.length; i++) {
+    const id = created[i];
+    const good = await publishCreative(id);
+    const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(id);
+    const n = `${i + 1} من ${created.length}`;
+    if (good) {
+      ok++;
+      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}`;
+      const file = JSON.parse(c.files || '[]')[0];
+      if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap).catch(() => tg(cap));
+      else await tg(cap);
+    } else {
+      await tg(`❌ الإعلان ${n} فشل — C${c.id}\n${(c.error || '').slice(0, 300)}`);
+    }
+  }
+  await tg(`🏁 خلصت «${product.name}»: ${ok} من ${created.length} إعلان اتنشر.${ok ? '\nراجعهم في Ads Manager وفي صفحة «الكريتفات».' : ''}`);
   return { created: created.length, published: ok };
 }
 
