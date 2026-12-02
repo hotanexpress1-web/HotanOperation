@@ -18,8 +18,11 @@ function committedBudget() {
   return db.prepare("SELECT COALESCE(SUM(daily_budget),0) s FROM creatives WHERE status IN ('live','publishing')").get().s;
 }
 
+// ألوان المنتج (اسود - رمادي - بيج …) — لو أكتر من لون، كل كريتف لازم يعرضهم كلهم مع بعض
+const colorList = (p) => String(p.colors || '').split(/[-–,،\/|\n]+/).map((x) => x.trim()).filter(Boolean);
+
 function loadRefImages(productId) {
-  const rows = db.prepare('SELECT file FROM product_images WHERE product_id = ? ORDER BY id LIMIT 4').all(productId);
+  const rows = db.prepare('SELECT file FROM product_images WHERE product_id = ? ORDER BY id LIMIT 8').all(productId);
   return rows.map((r) => {
     const ext = path.extname(r.file).toLowerCase();
     return {
@@ -61,10 +64,13 @@ ${history.length ? JSON.stringify(history) : 'لسه مفيش بيانات'}
 
 المطلوب: ${imageCount} فكرة صورة إعلان مختلفين تمامًا عن بعض${withVideo ? ' + فكرة واحدة لفيديو slideshow (هيتعمل من نفس الصور)' : ''}.
 - كرّر وطوّر الزوايا اللي نجحت، وجرّب زوايا جديدة بدل اللي فشلت.
-- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...
+${colorList(product).length > 1
+    ? `- شرط أساسي: كل صورة لازم يظهر فيها كل ألوان المنتج مع بعض (${colorList(product).join('، ')}) — ولا صورة بلون واحد.
+- نوّع في طريقة عرض الألوان كلها: مجموعة موديلز كل واحد لابس لون في الشارع / فلات لاي للألوان جنب بعض / رصّة متطبّقة / على شماعات في رف / كلوز أب على الخامة والألوان ورا / عرض «اختار لونك»...`
+    : '- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...'}
 - headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
 - price_badge: السعر زي ما هيتكتب على الصورة (مثلاً "٤٥٠ جنيه").
-- image_prompt: وصف المشهد بالإنجليزي للمصمم (المكان، الموديل، الإضاءة، الزاوية) — من غير أي نص.
+- image_prompt: وصف المشهد بالإنجليزي للمصمم (المكان، الموديل، الإضاءة، الزاوية) — من غير أي نص.${colorList(product).length > 1 ? ' ولازم يذكر صراحة إن كل الألوان ظاهرة مع بعض.' : ''}
 - post_text: نص البوست بالعامية المصرية — اكتبه كأنك كوبي رايتر شاطر لبراند ملابس مصري، بالهيكل ده:
   ١) سطر أول «هوك» يوقف الصباع وهو بيسكرول (سؤال أو موقف من الحياة أو فايدة واضحة) — وده أهم سطر.
   ٢) سطرين بالكتير عن الفايدة الحقيقية (الخامة، الدفا، القصّة، الراحة، الشكل) — من بيانات المنتج بس.
@@ -86,7 +92,12 @@ ${history.length ? JSON.stringify(history) : 'لسه مفيش بيانات'}
 function buildImagePrompt(product, concept) {
   return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
 The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
-Scene: ${concept.image_prompt}
+Scene: ${concept.image_prompt}${(() => {
+  const cols = colorList(product);
+  return cols.length > 1
+    ? `\nIMPORTANT: Show ALL ${cols.length} color variants of the product together in this one image: ${cols.join(', ')} (color names in Arabic). Each attached photo shows one color variant — every one of them must appear, clearly visible and equally prominent, with the same design. Do not drop or merge any color and do not add colors that are not listed.`
+    : '';
+})()}
 Add bold, clean Arabic text, exactly as written, correctly connected right-to-left Arabic letters, no spelling changes:
 1) Headline: "${concept.headline}"
 2) A clear price badge: "${concept.price_badge}"
