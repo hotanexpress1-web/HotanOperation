@@ -337,6 +337,10 @@ async function handleTelegram(u) {
   if (String(m.chat.id) !== allowed) return;
   if (cmd === '/report') { await telegram.send('⏳ بجهز التقرير...'); await dailyReport(); }
   else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
+  else if (cmd === '/spend') {
+    await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', e.message));
+    await require('./jobs/spend').sendSoFar();
+  }
   else if (cmd === '/excel' || cmd === '/orders') {
     // /excel 30 = آخر ٣٠ يوم · /orders = أوردرات النهارده
     const days = cmd === '/orders' ? 0 : Math.min(90, Math.max(1, Number(m.text.split(/\s+/)[1]) || 7));

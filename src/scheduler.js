@@ -28,6 +28,23 @@ function start() {
         setState('orders_last_sent', until);
       });
     }
+    // تقرير السحب كل N ساعة + تقرير آخر اليوم (مش بيصرفوا فلوس فبيشتغلوا حتى لو الأتمتة مقفولة)
+    const sp = Number(settings.get('spend_every_hours')) || 0;
+    const hmNow = cairoHM();
+    const endAt = settings.get('day_end_time');
+    if (sp > 0 && h >= 8 && m === 0 && (((h - 8) % sp) + sp) % sp === 0 && hmNow !== endAt) {
+      once(`spend_${h}`, async () => {
+        await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
+        await require('./jobs/spend').sendSoFar();
+      });
+    }
+    if (hmNow === endAt) {
+      once('day_end', async () => {
+        await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
+        await require('./jobs/spend').sendEndOfDay();
+      });
+    }
+
     if (settings.get('automation_enabled') !== '1') return;
     const hm = cairoHM();
     if (hm === settings.get('generate_time')) once('gen', () => runDaily());
