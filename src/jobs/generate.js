@@ -89,7 +89,8 @@ No other text, no watermarks, no fake logos. Photorealistic professional commerc
 // opts: publish=false → الكريتفات بتفضل مسودة (من غير إعلان)
 //       skipShopifyCheck → متعملش صفحة Shopify هنا (الـ pipeline هيعملها)
 //       onCreated(ids) → بيتنادى بعد ما الكريتفات تتعمل وقبل الإعلان (مثلاً عشان صفحة Shopify بصور الكريتف)
-async function generateForProduct(product, { force = false, publish = true, skipShopifyCheck = false, onCreated = null } = {}) {
+//       addToPage → صور الكريتف الجديدة تتضاف لصفحة المنتج على Shopify (الشغل اليومي)
+async function generateForProduct(product, { force = false, publish = true, skipShopifyCheck = false, onCreated = null, addToPage = false } = {}) {
   const today = cairoDate();
   if (!force) {
     const done = db.prepare('SELECT COUNT(*) n FROM creatives WHERE product_id=? AND batch_date=?').get(product.id, today).n;
@@ -170,6 +171,18 @@ async function generateForProduct(product, { force = false, publish = true, skip
   if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل).`);
 
   if (onCreated) await onCreated(created);
+  else if (addToPage && product.shopify_product_id && product.shopify_status === 'active') {
+    // صور الكريتف الجديد (صور بس، من غير الفيديو) تتضاف لصفحة Shopify
+    try {
+      const files = created.map((id) => db.prepare("SELECT files FROM creatives WHERE id=? AND kind='image'").get(id)).filter(Boolean)
+        .map((r) => JSON.parse(r.files || '[]')[0]).filter(Boolean);
+      const n = await require('./shopifyProduct').addImages(product.id, files.map((f) => publicUrl('creatives/' + f)));
+      if (n) await tg(`🖼 ضفت ${n} صورة من كريتف النهارده لصفحة «${product.name}» على Shopify\n🔗 ${product.shop_url}`);
+    } catch (e) {
+      log('error', `صور Shopify «${product.name}»: ${e.message}`);
+      await tg(`⚠️ مقدرتش أضيف صور كريتف النهارده لصفحة Shopify — «${product.name}»: ${e.message}\n(الإعلانات هتكمّل عادي)`);
+    }
+  }
   if (!publish) {
     await tg(`🖼 اتعمل ${created.length} كريتف لـ «${product.name}» ومستنيين النشر (مسودة).\nتشوفهم في كارت المنتج أو صفحة «الكريتفات».`);
     return { created: created.length, published: 0 };
@@ -209,7 +222,7 @@ async function runDaily({ productId, force = false } = {}) {
     const lines = [];
     for (const p of products) {
       try {
-        const r = await generateForProduct(p, { force });
+        const r = await generateForProduct(p, { force, addToPage: !productId });
         lines.push(r.skipped ? `• ${p.name}: ${r.skipped}` : `• ${p.name}: ${r.published}/${r.created} كريتف اتنشر`);
       } catch (e) {
         log('error', `توليد «${p.name}»: ${e.message}`);
