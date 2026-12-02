@@ -32,6 +32,11 @@ async function ensurePage(productId, creativeIds, tg) {
       db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='active' WHERE id=?").run(ex.id, productId);
       if (ex.status !== 'ACTIVE') await tg(`⚠️ صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة! انشرها من Shopify.`);
       if (urls.length) await shopifyProduct.addImages(productId, urls);
+      const wt = shopifyProduct.weightTag(p);
+      if (wt) await require('../clients/shopify').setTags(ex.id, [wt], [wt === 'ask-weight' ? 'no-weight' : 'ask-weight']).catch((e) => log('warn', 'تاج الوزن: ' + e.message));
+      if (require('../offers').list(p.qty_offers).length) {
+        await shopifyProduct.syncOffers(productId).then((n) => tg(`🔥 عروض الكمية اتعملت على الصفحة (${n} خصم أوتوماتيك في السلة)`)).catch((e) => tg('⚠️ عروض الكمية متعملتش على Shopify: ' + e.message));
+      }
       await tg(`🔗 ربطت «${p.name}» بالصفحة الموجودة على Shopify (من غير ما أعمل صفحة مكررة)${urls.length ? ` وضفت لها ${urls.length} صورة من الكريتف` : ''}\n🔗 ${p.shop_url}`);
       return p.shop_url;
     }
@@ -48,6 +53,82 @@ async function ensurePage(productId, creativeIds, tg) {
   return r.url;
 }
 
+// فحص قبل النشر: أي حاجة هتخلي الإعلانات تفشل بعد ما نصرف على الكريتف بتتمسك هنا الأول
+async function preflight(productId, { creative = true, shopify = true, ads = true } = {}) {
+  const errors = [], warnings = [];
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p) return { errors: ['المنتج مش موجود'], warnings };
+  const price = shopifyProduct.toNum(p.price);
+  const imgs = db.prepare('SELECT COUNT(*) n FROM product_images WHERE product_id=?').get(p.id).n;
+  const perDay = Number(p.creatives_per_day) || 0, budget = Number(p.budget_per_creative) || 0;
+  const website = shopify || p.ad_goal === 'website';
+
+  if (creative) {
+    if (!imgs) errors.push('مفيش صور للمنتج — ارفع صور الهودي الأول');
+    if (!settings.get('anthropic_key')) errors.push('مفتاح Claude مش متحط في الإعدادات');
+    if (!settings.get('gemini_key')) errors.push('مفتاح Gemini مش متحط في الإعدادات');
+    if (perDay < 1) errors.push('عدد الكريتفات في اليوم لازم يكون 1 على الأقل');
+  }
+  if (!/^https:\/\//.test(process.env.PUBLIC_URL || '')) errors.push('PUBLIC_URL على السيرفر مش https — Shopify وتليجرام مش هيعرفوا يجيبوا الصور');
+  if ((shopify || creative) && !price) errors.push('سعر المنتج مش مظبوط');
+
+  if (shopify || website) {
+    if (!settings.get('shopify_client_id') || !settings.get('shopify_client_secret')) errors.push('Shopify مش متوصل — حط بياناته في الإعدادات');
+    else {
+      try {
+        await require('../clients/shopify').shopInfo();
+        if (hasUrl(p) && !p.shopify_product_id) {
+          const ex = await require('../clients/shopify').productByUrl(p.shop_url);
+          if (!ex) errors.push(`لينك المنتج مش لمنتج موجود في المتجر:\n${p.shop_url}\nامسحه من المنتج لو عايزني أعمل صفحة جديدة، أو حط اللينك الصح`);
+          else {
+            if (ex.status !== 'ACTIVE') errors.push(`صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة. انشرها من Shopify الأول`);
+            const lo = Number(ex.priceRangeV2?.minVariantPrice?.amount), hi = Number(ex.priceRangeV2?.maxVariantPrice?.amount);
+            if (price && lo && (price < lo || price > hi)) warnings.push(`السعر في اللوحة ${price} ج، لكن على Shopify ${lo === hi ? lo : `${lo}–${hi}`} ج — الإعلان هيقول ${price}. ظبّطهم على نفس الرقم`);
+          }
+        }
+      } catch (e) { errors.push('Shopify مش راضي يرد: ' + e.message); }
+    }
+  } else if (ads && !hasUrl(p) && !settings.get('meta_page_id')) errors.push('مفيش بيدج فيسبوك في الإعدادات');
+
+  if (ads) {
+    if (budget <= 0) errors.push('ميزانية الكريتف لازم تكون أكبر من صفر');
+    if (!settings.get('meta_token') || !settings.get('meta_ad_account') || !settings.get('meta_page_id')) errors.push('بيانات فيسبوك (التوكن / الحساب الإعلاني / البيدج) ناقصة في الإعدادات');
+    else {
+      const meta = require('../clients/meta');
+      try {
+        const a = await meta.accountStatus();
+        if (Number(a.account_status) !== 1) errors.push(`الحساب الإعلاني مش شغال (الحالة ${a.account_status}${a.disable_reason ? `، السبب ${a.disable_reason}` : ''}) — افتح Ads Manager وشوف التنبيه`);
+      } catch (e) { errors.push('فيسبوك مش راضي يرد: ' + e.message); }
+      const pixel = settings.get('meta_pixel_id');
+      if (website && pixel) {
+        try {
+          const d = await meta.graph('GET', `${meta.cfg().act}/adspixels`, { fields: 'id,name', limit: 100 });
+          if (!(d.data || []).some((x) => String(x.id) === String(pixel))) {
+            errors.push(`البيكسل ${pixel} مش مربوط بالحساب الإعلاني — إعلانات Conversion هتفشل كلها.\nالحل: Business settings ← Data sources ← Datasets ← HotanExpress Pixel ← Connected assets ← Add assets ← اختار الحساب الإعلاني Hotan ADS`);
+          }
+        } catch (e) { warnings.push('مقدرتش أتأكد من البيكسل: ' + e.message); }
+      } else if (website) warnings.push('مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic (زيارات) مش Conversion (شرا)');
+
+      const n = creative ? perDay : db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='draft'").get(p.id).n;
+      const total = n * budget;
+      try {
+        const b = await require('./balance').getBalance();
+        if (b && b.remaining != null) {
+          if (b.remaining < budget) errors.push(`الرصيد في الحساب الإعلاني ${Math.round(b.remaining)} ج — مش مكفّي ولا إعلان واحد (${budget} ج). اشحن الأول`);
+          else if (b.remaining < total) warnings.push(`الرصيد ${Math.round(b.remaining)} ج أقل من يوم كامل (${total} ج) — الإعلانات هتقف قبل آخر اليوم لو مشحنتش`);
+        }
+      } catch (e) { warnings.push('مقدرتش أجيب الرصيد: ' + e.message); }
+      const cap = Number(settings.get('daily_spend_cap')) || Infinity;
+      const room = cap - require('./generate').committedBudget();
+      if (room < budget) errors.push(`إجمالي ميزانيات الإعلانات الشغالة وصل لسقف الأمان (${cap} ج/يوم) — ارفعه من الإعدادات أو وقّف إعلانات`);
+      else if (creative && room < total) warnings.push(`سقف الأمان هيسمح بـ ${Math.floor(room / budget)} إعلان بس من ${perDay}`);
+    }
+    const recent = db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND created_at >= datetime('now','-30 minutes')").get(p.id).n;
+    if (creative && recent) warnings.push(`اتعمل ${recent} كريتف للمنتج ده في آخر نص ساعة — متأكد إنك عايز دفعة تانية؟`);
+  }
+  return { errors, warnings };
+}
+
 async function run(productId, { creative = true, shopify = true, ads = true } = {}) {
   return withLock(`pipeline_${productId}`, async () => {
     let p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
@@ -55,8 +136,12 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
     const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
     const steps = [creative && '🎨 كريتف جديد', shopify && '🛒 صفحة Shopify', ads && (shopify || p.ad_goal === 'website' ? '📣 إعلان Conversion' : '📣 إعلان رسايل')].filter(Boolean);
     if (!steps.length) throw new Error('علّم على خطوة واحدة على الأقل');
-    if (shopify && !settings.get('shopify_client_id')) throw new Error('Shopify مش متوصل — حط بياناته في الإعدادات');
-    await tg(`🚀 بدأت النشر لـ «${p.name}»\nالخطوات: ${steps.join(' ← ')}`);
+    const pf = await preflight(productId, { creative, shopify, ads });
+    if (pf.errors.length) {
+      await tg(`⛔ النشر موقف قبل ما يبدأ — «${p.name}» (متصرفش ولا قرش)\n\n${pf.errors.map((e) => '• ' + e).join('\n')}`);
+      return { error: pf.errors.join(' | ') };
+    }
+    await tg(`🚀 بدأت النشر لـ «${p.name}»\nالخطوات: ${steps.join(' ← ')}${pf.warnings.length ? '\n\n⚠️ ' + pf.warnings.join('\n⚠️ ') : ''}`);
 
     // الصفحة على Shopify بتخلي الإعلانات تودّي على الموقع
     if (shopify && p.ad_goal !== 'website') {
@@ -98,4 +183,4 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
   });
 }
 
-module.exports = { run };
+module.exports = { run, preflight };

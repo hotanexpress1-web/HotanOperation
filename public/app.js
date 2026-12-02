@@ -189,7 +189,12 @@ $('#products').addEventListener('click', async (e) => {
     if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
     if (st.ads) lines.push(`📣 ${st.creative ? `${p.creatives_per_day} إعلان` : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل واحد${st.creative ? ` — الإجمالي ${p.creatives_per_day * p.budget_per_creative} ج/يوم` : ''}`);
     if (!confirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
-    await act(pipeBtn, () => api(`/products/${p.id}/pipeline`, { body: st }));
+    pipeBtn.disabled = true;
+    try {
+      const r = await api(`/products/${p.id}/pipeline`, { body: st });
+      if (r.message.includes('⚠️')) alert(r.message); else toast(r.message);
+    } catch (e) { alert(e.message); }
+    finally { pipeBtn.disabled = false; }
     setTimeout(loadHome, 1500);
     return;
   }

@@ -231,6 +231,9 @@ async function runDaily({ productId, force = false } = {}) {
     const lines = [];
     for (const p of products) {
       try {
+        // نفس فحص زرار النشر: لو البيكسل/الرصيد/الحساب فيهم مشكلة منصرفش على كريتفات هتفشل
+        const pf = await require('./pipeline').preflight(p.id, { creative: true, shopify: false, ads: true });
+        if (pf.errors.length) { lines.push(`• ${p.name}: ⛔ موقف (متصرفش حاجة)\n   - ${pf.errors.join('\n   - ')}`); continue; }
         const r = await generateForProduct(p, { force, addToPage: !productId });
         lines.push(r.skipped ? `• ${p.name}: ${r.skipped}` : `• ${p.name}: ${r.published}/${r.created} كريتف اتنشر`);
       } catch (e) {

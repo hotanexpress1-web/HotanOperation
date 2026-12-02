@@ -214,12 +214,17 @@ app.post('/api/products/:id/shopify/approve', wrap(async (req) => ({ message: aw
 app.post('/api/products/:id/shopify/reject', wrap(async (req) => ({ message: await shopifyProduct.reject(Number(req.params.id)) })));
 
 // زرار «🚀 نشر»: الخطوات اللي متعلّم عليها
-app.post('/api/products/:id/pipeline', (req, res) => {
+app.post('/api/products/:id/pipeline', async (req, res) => {
   const opts = { creative: !!req.body.creative, shopify: !!req.body.shopify, ads: !!req.body.ads };
   if (!opts.creative && !opts.shopify && !opts.ads) return res.status(400).json({ error: 'علّم على خطوة واحدة على الأقل' });
-  require('./jobs/pipeline').run(Number(req.params.id), opts)
+  const pipe = require('./jobs/pipeline');
+  // الفحص قبل النشر: لو فيه مشكلة ترجع للوحة على طول ومن غير ما يتصرف حاجة
+  let pf;
+  try { pf = await pipe.preflight(Number(req.params.id), opts); } catch (e) { return res.status(500).json({ error: 'الفحص قبل النشر وقع: ' + e.message }); }
+  if (pf.errors.length) return res.status(400).json({ error: '⛔ النشر مبدأش:\n• ' + pf.errors.join('\n• ') });
+  pipe.run(Number(req.params.id), opts)
     .then((r) => log('info', `النشر #${req.params.id}: ${JSON.stringify(r)}`)).catch((e) => log('error', `النشر: ${e.message}`));
-  res.json({ ok: true, message: 'بدأ النشر — تابع الخطوات على تليجرام 🚀' });
+  res.json({ ok: true, message: 'بدأ النشر — تابع الخطوات على تليجرام 🚀' + (pf.warnings.length ? '\n⚠️ ' + pf.warnings.join('\n⚠️ ') : '') });
 });
 
 app.post('/api/products/:id/generate', background('توليد يدوي', (req) => runDaily({ productId: Number(req.params.id), force: true })));

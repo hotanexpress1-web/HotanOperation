@@ -76,7 +76,7 @@ async function createForProduct(productId, opts = {}) {
     title: p.name,
     descriptionHtml: (offersHtml(p) ? `<!--offers-->${offersHtml(p)}<!--/offers-->` : '') + await writeDescription(p),
     vendor: settings.get('brand_name'),
-    productType: 'ملابس',
+    productType: (split(p.sizes).length || String(p.ask_weight) === '1') ? 'ملابس' : 'منتجات',
     tags: ['hotan-ads', weightTag(p)].filter(Boolean),
     imageUrls,
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
@@ -149,4 +149,4 @@ async function addImages(productId, imageUrls) {
   return imageUrls.length;
 }
 
-module.exports = { createForProduct, approve, reject, syncToShopify, syncOffers, addImages, toNum, split };
+module.exports = { weightTag, createForProduct, approve, reject, syncToShopify, syncOffers, addImages, toNum, split };

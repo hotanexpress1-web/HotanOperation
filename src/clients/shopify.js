@@ -229,7 +229,7 @@ async function productByUrl(url) {
   const m = String(url || '').match(/\/products\/([^/?#]+)/);
   if (!m) return null;
   const handle = decodeURIComponent(m[1]);
-  const d = await gql('query($h: String!) { productByIdentifier(identifier: { handle: $h }) { id title status handle } }', { h: handle });
+  const d = await gql('query($h: String!) { productByIdentifier(identifier: { handle: $h }) { id title status handle priceRangeV2 { minVariantPrice { amount } maxVariantPrice { amount } } } }', { h: handle });
   return d.productByIdentifier || null;
 }
 
