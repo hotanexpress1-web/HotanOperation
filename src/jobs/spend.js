@@ -20,6 +20,56 @@ function summary(date) {
   return { camps, storeOrders: all.n, storeRevenue: all.rev };
 }
 
+// الربح المتوقع لكل كريتف (إعلانات الموقع): الربح = نسبة التسليم × (قيمة المنتجات − القطع × تكلفة القطعة) − صرف الإعلان
+// قيمة المنتجات من غير الشحن (الشحن بيدفعه العميل للشركة)، والأوردرات الملغية مش محسوبة
+const RATES = [0.5, 0.6, 0.7];
+function profit(date) {
+  const cr = db.prepare(`SELECT c.id, c.product_id, p.name, p.unit_cost, COALESCE(i.spend,0) spend
+    FROM creatives c JOIN products p ON p.id=c.product_id LEFT JOIN insights i ON i.creative_id=c.id AND i.date=?
+    WHERE c.ad_goal='website' AND (COALESCE(i.spend,0) > 0 OR EXISTS (SELECT 1 FROM shopify_orders o WHERE o.creative_id=c.id AND o.date=? AND o.cancelled=0))
+    ORDER BY p.id, c.id`).all(date, date);
+  const ord = db.prepare('SELECT amount, details FROM shopify_orders WHERE creative_id=? AND date=? AND cancelled=0');
+  return cr.map((c) => {
+    let orders = 0, pieces = 0, value = 0;
+    for (const o of ord.all(c.id, date)) {
+      let d = {}; try { d = JSON.parse(o.details || '{}'); } catch {}
+      orders++;
+      pieces += (d.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0) || 1;
+      value += d.subtotal != null ? Number(d.subtotal) : Number(o.amount) - Number(d.shipping || 0);
+    }
+    const cost = Number(c.unit_cost) || 0;
+    const margin = value - pieces * cost;
+    return { ...c, orders, pieces, value, hasCost: cost > 0, at: RATES.map((r) => r * margin - c.spend) };
+  });
+}
+const sgn = (n) => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+
+function profitBlock(date) {
+  const rows = profit(date);
+  if (!rows.length) return '';
+  const byP = new Map();
+  for (const r of rows) { if (!byP.has(r.product_id)) byP.set(r.product_id, []); byP.get(r.product_id).push(r); }
+  const out = ['💰 الربح المتوقع (بعد خصم الإعلانات وتكلفة القطع) لو اتسلّم 50% / 60% / 70%:'];
+  const tot = { spend: 0, orders: 0, pieces: 0, at: RATES.map(() => 0) };
+  const missing = [];
+  for (const list of byP.values()) {
+    const p = list[0];
+    out.push(`\n📦 ${p.name}${p.hasCost ? ` (تكلفة القطعة ${fmt(p.unit_cost)} ج)` : ''}`);
+    if (!p.hasCost) missing.push(p.name);
+    const s = { spend: 0, orders: 0, pieces: 0, at: RATES.map(() => 0) };
+    for (const r of list) {
+      out.push(`C${r.id} · 💸 ${fmt(r.spend)} ج · 🛒 ${r.orders} أوردر · ${r.pieces} قطعة${r.hasCost ? `\n   ${r.at.map(sgn).join(' / ')} ج` : ''}`);
+      s.spend += r.spend; s.orders += r.orders; s.pieces += r.pieces; r.at.forEach((v, i) => { s.at[i] += v; });
+    }
+    if (list.length > 1) out.push(`= ${p.name}: 💸 ${fmt(s.spend)} ج · ${s.orders} أوردر · ${s.pieces} قطعة${p.hasCost ? ` · ربح ${s.at.map(sgn).join(' / ')} ج` : ''}`);
+    tot.spend += s.spend; tot.orders += s.orders; tot.pieces += s.pieces; if (p.hasCost) s.at.forEach((v, i) => { tot.at[i] += v; });
+  }
+  out.push(`\n🧮 الإجمالي: ${tot.orders} أوردر · ${tot.pieces} قطعة · صرف ${fmt(tot.spend)} ج`);
+  out.push(`✅ لو اتسلّم 50%: ${sgn(tot.at[0])} ج\n✅ لو اتسلّم 60%: ${sgn(tot.at[1])} ج\n✅ لو اتسلّم 70%: ${sgn(tot.at[2])} ج`);
+  if (missing.length) out.push(`⚠️ مفيش تكلفة قطعة لـ: ${missing.join('، ')} — حطها من «تعديل» عشان يتحسب ربحه (مش داخل في الإجمالي)`);
+  return out.join('\n');
+}
+
 function render(title, date, { endOfDay = false, balance } = {}) {
   const { camps, storeOrders, storeRevenue } = summary(date);
   if (!camps.length) return `${title}\n\nمفيش إعلانات شغالة أو صرف النهارده.${storeOrders ? `\n🛒 أوردرات المتجر: ${storeOrders} (${fmt(storeRevenue)} ج)` : ''}${balance ? '\n' + require('./balance').line(balance) : ''}`;
@@ -42,7 +92,8 @@ function render(title, date, { endOfDay = false, balance } = {}) {
     `🟢 الكريتفات الشغالة: ${t.live} · ميزانيتهم اليومية: ${fmt(t.budget)} ج`,
   ].filter(Boolean);
   if (balance) total.push(require('./balance').line(balance));
-  return `${title}\n\n${lines.join('\n')}\n\n━━━━━━━━━━\n${total.join('\n')}`;
+  const pb = profitBlock(date);
+  return `${title}\n\n${lines.join('\n')}\n\n━━━━━━━━━━\n${total.join('\n')}${pb ? '\n\n━━━━━━━━━━\n' + pb : ''}`;
 }
 
 async function sendSoFar() {
@@ -57,4 +108,4 @@ async function sendEndOfDay() {
   await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, cairoDate(0), { endOfDay: true, balance }));
 }
 
-module.exports = { summary, render, sendSoFar, sendEndOfDay };
+module.exports = { profit, profitBlock, summary, render, sendSoFar, sendEndOfDay };

@@ -102,6 +102,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
+      ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint" style="color:var(--warn,#e0a030)">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
       <div class="mode-hint">📍 ${(() => { try { const a = JSON.parse(p.geo_regions || '[]'); return a.length ? a.length + ' محافظة' : 'مصر كلها'; } catch { return 'مصر كلها'; } })()}</div>
@@ -308,6 +309,7 @@ $('#productForm').addEventListener('submit', async (e) => {
   if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
   body.geo_regions = geoSome ? geoSel : [];
   for (const k of ['creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max']) body[k] = Number(body[k]);
+  body.unit_cost = body.unit_cost === '' ? null : Number(body.unit_cost);
   // الأخطاء بتظهر جوه النافذة (التوست بيبقى ورا النافذة ومش باين)
   const err = $('#productErr');
   err.textContent = '';

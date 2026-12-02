@@ -27,6 +27,10 @@ async function recoverInterrupted() {
 }
 
 function start() {
+  if (!getState('mig_spend_hourly')) {
+    if (settings.get('spend_every_hours') === '4') settings.setMany({ spend_every_hours: '1' });
+    setState('mig_spend_hourly', '1');
+  }
   recoverInterrupted().catch((e) => log('warn', 'استرجاع بعد restart: ' + e.message));
   cron.schedule('* * * * *', async () => {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة
@@ -49,12 +53,14 @@ function start() {
     if (sp > 0 && h >= 8 && m === 0 && (((h - 8) % sp) + sp) % sp === 0 && hmNow !== endAt) {
       once(`spend_${h}`, async () => {
         await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
+        await require('./jobs/analyze').syncOrders(1).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
         await require('./jobs/spend').sendSoFar();
       });
     }
     if (hmNow === endAt) {
       once('day_end', async () => {
         await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
+        await require('./jobs/analyze').syncOrders(1).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
         await require('./jobs/spend').sendEndOfDay();
       });
     }

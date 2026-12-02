@@ -138,7 +138,8 @@ async function dailyReport() {
 👥 الجمهور: أحسن سن/نوع ومنصة ومحافظة، وأي حاجة لازم تتشال
 💡 الصح نعمل إيه النهارده (٣ نقط عملية بالكتير)\nاكتب رقم الكريتف بالشكل C123.` }],
     });
-    const body = `📈 تقرير الإعلانات — ${cairoDate()}\n\n${text}`;
+    const pb = require('./spend').profitBlock(cairoDate(-1));
+    const body = `📈 تقرير الإعلانات — ${cairoDate()}\n\n${text}${pb ? `\n\n━━━━━━━━━━\n📅 امبارح — ${pb}` : ''}`;
     db.prepare("INSERT INTO reports (kind, body) VALUES ('daily', ?)").run(body);
     await telegram.send(body);
     await sendExcel();

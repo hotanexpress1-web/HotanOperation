@@ -156,7 +156,7 @@
           <label>ميعاد عمل الكريتفات كل يوم<input name="generate_time" type="time"></label>
           <label>ميعاد التقرير اليومي<input name="report_time" type="time"></label>
           <label>نبّهني لما رصيد الحساب الإعلاني يوصل لـ (جنيه)<input name="balance_alert_egp" type="number" min="0"></label>
-          <label>تقرير السحب لحد دلوقتي كل (ساعة) — 0 يقفله<input name="spend_every_hours" type="number" min="0" max="24"></label>
+          <label>تقرير السحب والربح المتوقع كل (ساعة) — 0 يقفله<input name="spend_every_hours" type="number" min="0" max="24"></label>
           <label>ميعاد تقرير آخر اليوم<input name="day_end_time" type="time"></label>
           <label>ملف الأوردرات على تليجرام كل (ساعة) — 0 يقفله<input name="orders_every_hours" type="number" min="0" max="24"></label>
           <label>القرار كل (ساعة)<input name="decision_every_hours" type="number" min="24"></label>
@@ -201,6 +201,7 @@
       <label>السعر<input name="price" placeholder="450 جنيه"></label>
       <label>السعر قبل الخصم<input name="old_price"></label>
     </div>
+    <label>تكلفة القطعة (ج) — للربح المتوقع في التقارير<input name="unit_cost" type="number" min="0" step="0.01" placeholder="مثلاً 120"></label>
     <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
     <label>العرض الحالي<input name="offer" placeholder="الشحن مجاني لحد الخميس"></label>
     <label>عروض الكمية — سطر لكل عرض: عدد القطع = السعر الإجمالي (بتتعمل خصم أوتوماتيك في سلة Shopify)

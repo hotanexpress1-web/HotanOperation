@@ -141,7 +141,8 @@ function CREATE_EXTRA() {
   add('products', 'qty_offers', 'TEXT');                           // JSON: [{qty:2,total:480},{qty:4,total:800}]
   add('products', 'shopify_discount_ids', 'TEXT');                 // JSON: IDs الخصومات الأوتوماتيك على Shopify
   add('products', 'geo_regions', 'TEXT');                           // JSON: ['cairo','giza'] — فاضي = مصر كلها
-  add('products', 'geo_keys', 'TEXT');                              // JSON: [{id,key,name}] — keys فيسبوك للمحافظات
+  add('products', 'geo_keys', 'TEXT');
+  add('products', 'unit_cost', 'REAL');                            // تكلفة القطعة (للربح المتوقع)                              // JSON: [{id,key,name}] — keys فيسبوك للمحافظات
   add('creatives', 'meta_status', 'TEXT');                         // effective_status من فيسبوك: ACTIVE / PENDING_REVIEW / DISAPPROVED ...
   add('creatives', 'meta_review', 'TEXT');                         // سبب الرفض لو اترفض
   add('creatives', 'meta_status_at', 'TEXT');
