@@ -11,10 +11,16 @@ const FUL = { FULFILLED: 'اتشحن', UNFULFILLED: 'لسه متشحنش', PARTI
 const n = (v) => (v === null || v === undefined || Number.isNaN(v) ? '' : Number(v));
 const r2 = (v) => (v === null || v === undefined ? '' : Math.round(v * 100) / 100);
 
-function ordersSheet(from, to) {
-  const rows = db.prepare(`SELECT o.*, c.angle, c.headline, c.kind, p.name product_name FROM shopify_orders o
-    LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id
-    WHERE o.date BETWEEN ? AND ? ORDER BY o.created_at`).all(from, to);
+// from/to = أيام (YYYY-MM-DD)، أو sinceIso/untilIso = وقت بالظبط (لملف كل ٨ ساعات)
+function ordersSheet(from, to, { sinceIso, untilIso } = {}) {
+  const rows = sinceIso
+    ? db.prepare(`SELECT o.*, c.angle, c.headline, c.kind, p.name product_name FROM shopify_orders o
+        LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id
+        WHERE o.created_at > ? AND o.created_at <= ? ORDER BY o.created_at`).all(sinceIso, untilIso)
+    : db.prepare(`SELECT o.*, c.angle, c.headline, c.kind, p.name product_name FROM shopify_orders o
+        LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id
+        WHERE o.date BETWEEN ? AND ? ORDER BY o.created_at`).all(from, to);
+  ordersSheet.last = rows;
   return {
     name: 'الأوردرات',
     count: rows.length,
@@ -174,4 +180,43 @@ async function sendReport(opts = {}) {
   return r;
 }
 
-module.exports = { buildReport, sendReport };
+// ───── ملف الأوردرات كل ٨ ساعات ─────
+function summarySheet(rows) {
+  const m = new Map();
+  for (const o of rows) {
+    const d = JSON.parse(o.details || '{}');
+    for (const i of d.items || []) {
+      const k = `${i.title}|${i.variant || ''}`;
+      const a = m.get(k) || { title: i.title, variant: i.variant || '', qty: 0, orders: 0, cancelled: 0 };
+      if (o.cancelled) a.cancelled += i.qty || 0; else { a.qty += i.qty || 0; a.orders++; }
+      m.set(k, a);
+    }
+  }
+  return {
+    name: 'ملخص القطع',
+    columns: [{ header: 'المنتج' }, { header: 'المقاس / اللون' }, { header: 'عدد القطع' }, { header: 'عدد الأوردرات' }, { header: 'قطع ملغية' }],
+    rows: [...m.values()].sort((x, y) => y.qty - x.qty).map((a) => [a.title, a.variant, a.qty, a.orders, a.cancelled]),
+  };
+}
+
+async function sendNewOrders(sinceIso, untilIso) {
+  const sheet = ordersSheet(null, null, { sinceIso, untilIso });
+  const rows = ordersSheet.last;
+  const fmt = (iso) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const period = `${fmt(sinceIso)} ← ${fmt(untilIso)}`;
+  if (!rows.length) {
+    await telegram.send(`🛒 مفيش أوردرات جديدة (${period})`);
+    return { orders: 0 };
+  }
+  const ok = rows.filter((o) => !o.cancelled);
+  const revenue = Math.round(ok.reduce((s, o) => s + Number(o.amount || 0), 0));
+  const fromAds = ok.filter((o) => o.creative_id).length;
+  const pieces = ok.reduce((s, o) => s + (JSON.parse(o.details || '{}').items || []).reduce((n, i) => n + (i.qty || 0), 0), 0);
+  const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).format(new Date(untilIso)).replace(/[^\d]+/g, '-');
+  await telegram.sendDocument(xlsx.build([sheet, summarySheet(rows)]), `orders_${stamp}.xlsx`,
+    `🛒 الأوردرات الجديدة (${period})\n📦 ${ok.length} أوردر · ${pieces} قطعة · ${revenue.toLocaleString('en')} ج\n📣 منهم من الإعلانات: ${fromAds}${rows.length - ok.length ? `\n❌ ملغي: ${rows.length - ok.length}` : ''}`);
+  db.prepare(`UPDATE shopify_orders SET notified=1 WHERE created_at > ? AND created_at <= ?`).run(sinceIso, untilIso);
+  return { orders: rows.length };
+}
+
+module.exports = { buildReport, sendReport, sendNewOrders };

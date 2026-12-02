@@ -15,6 +15,19 @@ async function once(key, fn) {
 
 function start() {
   cron.schedule('* * * * *', async () => {
+    // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة
+    const every = Number(settings.get('orders_every_hours')) || 0;
+    const [h, m] = cairoHM().split(':').map(Number);
+    if (every > 0 && m === 0 && (((h - 8) % every) + every) % every === 0) {
+      once(`orders_${h}`, async () => {
+        const until = new Date().toISOString();
+        const since = getState('orders_last_sent') || new Date(Date.now() - every * 3600000).toISOString();
+        const { syncOrders } = require('./jobs/analyze');
+        await syncOrders(2);
+        await require('./jobs/excel').sendNewOrders(since, until);
+        setState('orders_last_sent', until);
+      });
+    }
     if (settings.get('automation_enabled') !== '1') return;
     const hm = cairoHM();
     if (hm === settings.get('generate_time')) once('gen', () => runDaily());
