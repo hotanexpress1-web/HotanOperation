@@ -266,4 +266,11 @@ async function setVariants(productId, { sizes, colors, price, compareAtPrice }) 
   return variants.length;
 }
 
-module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants };
+async function addMedia(productId, imageUrls, alt) {
+  const d = await gql(`mutation($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
+    productUpdate(product: $product, media: $media) { product { id } userErrors { field message } }
+  }`, { product: { id: productId }, media: imageUrls.map((u) => ({ originalSource: u, mediaContentType: 'IMAGE', alt })) });
+  userErrors('addMedia', d.productUpdate.userErrors);
+}
+
+module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia };

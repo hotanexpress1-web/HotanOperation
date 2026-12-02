@@ -101,7 +101,7 @@ app.get('/api/products', wrap(() => {
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
       week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
       // كل إعلانات المنتج (شغالة ومتوقفة) — صرف النهارده والإجمالي والنتيجة
-      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, id DESC LIMIT 40").all(p.id)
+      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
         .map((c) => {
           const st = creativeStats(c.id, cairoDate(0));
           return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime };
@@ -187,6 +187,15 @@ app.post('/api/products/:id/shopify', wrap(async (req) => {
 }));
 app.post('/api/products/:id/shopify/approve', wrap(async (req) => ({ message: await shopifyProduct.approve(Number(req.params.id)) })));
 app.post('/api/products/:id/shopify/reject', wrap(async (req) => ({ message: await shopifyProduct.reject(Number(req.params.id)) })));
+
+// زرار «🚀 نشر»: الخطوات اللي متعلّم عليها
+app.post('/api/products/:id/pipeline', (req, res) => {
+  const opts = { creative: !!req.body.creative, shopify: !!req.body.shopify, ads: !!req.body.ads };
+  if (!opts.creative && !opts.shopify && !opts.ads) return res.status(400).json({ error: 'علّم على خطوة واحدة على الأقل' });
+  require('./jobs/pipeline').run(Number(req.params.id), opts)
+    .then((r) => log('info', `النشر #${req.params.id}: ${JSON.stringify(r)}`)).catch((e) => log('error', `النشر: ${e.message}`));
+  res.json({ ok: true, message: 'بدأ النشر — تابع الخطوات على تليجرام 🚀' });
+});
 
 app.post('/api/products/:id/generate', background('توليد يدوي', (req) => runDaily({ productId: Number(req.params.id), force: true })));
 

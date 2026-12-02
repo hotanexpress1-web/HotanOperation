@@ -85,13 +85,16 @@ Add bold, clean Arabic text, exactly as written, correctly connected right-to-le
 No other text, no watermarks, no fake logos. Photorealistic professional commercial photography, sharp, well lit, mobile-feed friendly composition with the product as the hero.`;
 }
 
-async function generateForProduct(product, { force = false } = {}) {
+// opts: publish=false → الكريتفات بتفضل مسودة (من غير إعلان)
+//       skipShopifyCheck → متعملش صفحة Shopify هنا (الـ pipeline هيعملها)
+//       onCreated(ids) → بيتنادى بعد ما الكريتفات تتعمل وقبل الإعلان (مثلاً عشان صفحة Shopify بصور الكريتف)
+async function generateForProduct(product, { force = false, publish = true, skipShopifyCheck = false, onCreated = null } = {}) {
   const today = cairoDate();
   if (!force) {
     const done = db.prepare('SELECT COUNT(*) n FROM creatives WHERE product_id=? AND batch_date=?').get(product.id, today).n;
     if (done > 0) return { skipped: 'اتعمل كريتف النهارده بالفعل' };
   }
-  if (goalOf(product) === 'website' && !/^https?:\/\//.test(String(product.shop_url || '').trim())) {
+  if (!skipShopifyCheck && goalOf(product) === 'website' && !/^https?:\/\//.test(String(product.shop_url || '').trim())) {
     // مفيش صفحة على Shopify — نعملها (مسودة) ونستنى الموافقة قبل أي إعلان
     if (!settings.get('shopify_client_id')) throw new Error(`«${product.name}» هدفه موقع Shopify بس مفيش لينك منتج ولا Shopify متوصل`);
     if (product.shopify_status === 'pending') return { skipped: 'مستني موافقتك على صفحة Shopify' };
@@ -112,7 +115,9 @@ async function generateForProduct(product, { force = false } = {}) {
   }
   const withVideo = !!product.video_enabled && count >= 3;
   const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
-  await tg(`🎨 بدأت أشتغل على «${product.name}»\nهعمل ${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''} — كل واحد إعلان لوحده بميزانية ${product.budget_per_creative} ج/يوم.\nالإجمالي: ${count * product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳`);
+  await tg(publish
+    ? `🎨 بدأت أشتغل على «${product.name}»\nهعمل ${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''} — كل واحد إعلان لوحده بميزانية ${product.budget_per_creative} ج/يوم.\nالإجمالي: ${count * product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳`
+    : `🎨 بدأت أعمل ${count} كريتف لـ «${product.name}»${withVideo ? ' (منهم فيديو واحد)' : ''} — من غير إعلانات (هيفضلوا مسودة).`);
 
   // الاستهداف التفصيلي (مرة واحدة للمنتج وبعدين بيتحفظ)
   try {
@@ -161,8 +166,19 @@ async function generateForProduct(product, { force = false } = {}) {
     await tg(`❌ «${product.name}»: مفيش ولا كريتف اتعمل — شوف «السجل» في اللوحة.`);
     return { created: 0, published: 0 };
   }
-  if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل). هنشر اللي اتعمل.`);
+  if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل).`);
 
+  if (onCreated) await onCreated(created);
+  if (!publish) {
+    await tg(`🖼 اتعمل ${created.length} كريتف لـ «${product.name}» ومستنيين النشر (مسودة).\nتشوفهم في كارت المنتج أو صفحة «الكريتفات».`);
+    return { created: created.length, published: 0 };
+  }
+  return publishWithReport(product, created);
+}
+
+// بينشر كريتفات كإعلانات ويبعت «✅ تم الإعلان X من N» مع كل واحد
+async function publishWithReport(product, created) {
+  const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
   let ok = 0;
   for (let i = 0; i < created.length; i++) {
     const id = created[i];
@@ -207,4 +223,4 @@ async function runDaily({ productId, force = false } = {}) {
   });
 }
 
-module.exports = { runDaily, generateForProduct, committedBudget };
+module.exports = { runDaily, generateForProduct, publishWithReport, committedBudget };

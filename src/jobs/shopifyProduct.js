@@ -35,13 +35,15 @@ ${settings.get('brand_notes') ? 'ملاحظات البراند: ' + settings.get
 }
 
 // بيعمل المسودة ويبعت طلب موافقة. لو فيه مسودة مستنية بالفعل مبيعملش تاني.
-async function createForProduct(productId) {
+// opts.imageUrls → صور الصفحة (مثلاً صور الكريتف)، opts.autoPublish → تتنشر على طول من غير موافقة (زرار «نشر» هو الموافقة)
+async function createForProduct(productId, opts = {}) {
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
   if (!p) throw new Error('المنتج مش موجود');
   if (p.shopify_status === 'pending') return { pending: true };
   if (p.shopify_status === 'active' && p.shop_url) return { active: true, url: p.shop_url };
   const imgs = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 10').all(p.id);
-  if (!imgs.length) throw new Error(`«${p.name}» مفيهوش صور — ارفع الصور الأول`);
+  if (!imgs.length && !(opts.imageUrls || []).length) throw new Error(`«${p.name}» مفيهوش صور — ارفع الصور الأول`);
+  const imageUrls = [...(opts.imageUrls || []), ...imgs.map((i) => publicUrl('products/' + i.file))].slice(0, 15);
   const price = toNum(p.price);
   if (!price) throw new Error(`«${p.name}» مفيهوش سعر صحيح`);
 
@@ -52,15 +54,21 @@ async function createForProduct(productId) {
     vendor: settings.get('brand_name'),
     productType: 'ملابس',
     tags: ['hotan-ads', weightTag(p)].filter(Boolean),
-    imageUrls: imgs.map((i) => publicUrl('products/' + i.file)),
+    imageUrls,
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
   });
   db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='pending' WHERE id=?").run(created.id, p.id);
   log('info', `Shopify: مسودة «${p.name}» اتعملت (${created.variants} نوع) — مستنية موافقة`);
 
+  if (opts.autoPublish) {
+    const msg = await approve(p.id);
+    const url = db.prepare('SELECT shop_url FROM products WHERE id=?').get(p.id).shop_url;
+    await telegram.sendPhoto(imageUrls[0], `🛒 صفحة Shopify اتعملت واتنشرت — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''} · ${created.variants} نوع · ${imageUrls.length} صورة\n🔗 ${url}`).catch(() => telegram.send(msg).catch(() => {}));
+    return { active: true, url };
+  }
   const numericId = created.id.split('/').pop();
   const admin = `https://admin.shopify.com/store/${shopify.cfg().store.replace('.myshopify.com', '')}/products/${numericId}`;
-  await telegram.sendPhoto(publicUrl('products/' + imgs[0].file),
+  await telegram.sendPhoto(imageUrls[0],
     `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
     { reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
   ).catch((e) => log('error', 'تليجرام: ' + e.message));
@@ -103,4 +111,12 @@ async function syncToShopify(productId, before) {
   return done;
 }
 
-module.exports = { createForProduct, approve, reject, syncToShopify, toNum, split };
+// بيضيف صور (صور الكريتف الجديدة) لصفحة موجودة
+async function addImages(productId, imageUrls) {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p?.shopify_product_id || !imageUrls.length) return 0;
+  await shopify.addMedia(p.shopify_product_id, imageUrls, p.name);
+  return imageUrls.length;
+}
+
+module.exports = { createForProduct, approve, reject, syncToShopify, addImages, toNum, split };

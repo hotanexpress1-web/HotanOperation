@@ -105,10 +105,14 @@ function renderProducts() {
       </div>
       ${p.ad_goal === 'website' ? `<div class="mode-hint">🛒 ${p.shopify_status === 'pending' ? '⏳ صفحة Shopify مستنية موافقتك' : p.shop_url ? `<a href="${esc(p.shop_url)}" target="_blank" dir="ltr">${esc(p.shop_url.replace(/^https?:\/\//, ''))}</a>` : 'مفيش صفحة على Shopify لسه'}</div>` : ''}
       ${adsTable(p)}
+      <div class="pipe">
+        <label><input type="checkbox" data-step="creative" checked> 🎨 كريتف جديد <small>(${num(p.creatives_per_day)})</small></label>
+        <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : '(بصور الكريتف)'}</small></label>
+        <label><input type="checkbox" data-step="ads" checked> 📣 إعلان <small data-adkind>${p.ad_goal === 'website' || p.shop_url ? 'Conversion' : 'رسايل'}</small></label>
+        <button class="btn primary" data-pipe>🚀 نشر</button>
+      </div>
       <div class="p-actions">
-        ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>'
-          : !p.shop_url ? '<button class="btn small" data-shp="create">🛒 اعمل صفحة Shopify</button>' : ''}
-        <button class="btn small" data-gen>🎨 اعمل كريتف دلوقتي</button>
+        ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>' : ''}
         <button class="btn small" data-view>الكريتفات</button>
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
       </div>
@@ -141,6 +145,7 @@ function adsTable(p) {
         ${a.status === 'live' ? '<button class="btn small" data-ad="pause" title="إيقاف">⏸ وقّف</button>' : ''}
         ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
         ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
+        ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
       </div>
     </div>`;
   const totalRes = sum((a) => res(a.today, a));
@@ -151,13 +156,39 @@ function adsTable(p) {
     </details>`;
 }
 
+$('#products').addEventListener('change', (e) => {
+  // لو علّمت على صفحة Shopify، الإعلان بيبقى Conversion
+  if (e.target.dataset?.step !== 'shopify') return;
+  const card = e.target.closest('.product');
+  const p = products.find((x) => String(x.id) === card.dataset.id);
+  card.querySelector('[data-adkind]').textContent = e.target.checked || p.ad_goal === 'website' ? 'Conversion' : 'رسايل';
+});
+
 $('#products').addEventListener('click', async (e) => {
+  const pipeBtn = e.target.closest('button[data-pipe]');
+  if (pipeBtn) {
+    const card = pipeBtn.closest('.product');
+    const p = products.find((x) => String(x.id) === card.dataset.id);
+    const st = {};
+    card.querySelectorAll('[data-step]').forEach((c) => { st[c.dataset.step] = c.checked; });
+    if (!st.creative && !st.shopify && !st.ads) return toast('علّم على خطوة واحدة على الأقل', true);
+    if (st.creative && !p.images.length) return toast('ارفع صور المنتج الأول', true);
+    const lines = [];
+    if (st.creative) lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد`);
+    if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
+    if (st.ads) lines.push(`📣 ${st.creative ? `${p.creatives_per_day} إعلان` : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل واحد${st.creative ? ` — الإجمالي ${p.creatives_per_day * p.budget_per_creative} ج/يوم` : ''}`);
+    if (!confirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
+    await act(pipeBtn, () => api(`/products/${p.id}/pipeline`, { body: st }));
+    setTimeout(loadHome, 1500);
+    return;
+  }
   const adBtn = e.target.closest('button[data-ad]');
   if (adBtn) {
     const cid = adBtn.closest('.ad-row').dataset.cid;
     const a = adBtn.dataset.ad;
     if (a === 'pause' && !confirm(`توقف الإعلان C${cid} على فيسبوك؟`)) return;
-    await act(adBtn, () => api(`/creatives/${cid}/${a}`, { body: {} }), a === 'pause' ? `C${cid} اتوقف ⏸` : a === 'activate' ? `C${cid} اشتغل ▶️` : 'بيتنشر تاني...');
+    if (a === 'retry' && !confirm(`تنشر C${cid} إعلان دلوقتي؟`)) return;
+    await act(adBtn, () => api(`/creatives/${cid}/${a}`, { body: {} }), a === 'pause' ? `C${cid} اتوقف ⏸` : a === 'activate' ? `C${cid} اشتغل ▶️` : 'بيتنشر...');
     loadHome();
     return;
   }
