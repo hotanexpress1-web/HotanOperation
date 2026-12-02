@@ -266,6 +266,42 @@ async function setVariants(productId, { sizes, colors, price, compareAtPrice }) 
   return variants.length;
 }
 
+// خصومات أوتوماتيك للكمية: لكل عرض خصم «مبلغ من كل قطعة» بحد أدنى للكمية على المنتج ده.
+// الخصومات مش بتتجمع مع بعض، فShopify بيطبّق الأكبر — يعني الشريحة الأعلى اللي العميل وصلها.
+async function setQtyDiscounts(productId, title, unitPrice, offers, oldIds = []) {
+  for (const id of oldIds) {
+    await gql('mutation($id: ID!) { discountAutomaticDelete(id: $id) { userErrors { field message } } }', { id }).catch(() => {});
+  }
+  const ids = [];
+  for (const o of offers) {
+    const off = Math.round((unitPrice - o.total / o.qty) * 100) / 100;
+    if (off <= 0) continue;
+    const d = await gql(`mutation($d: DiscountAutomaticBasicInput!) {
+      discountAutomaticBasicCreate(automaticBasicDiscount: $d) { automaticDiscountNode { id } userErrors { field message } }
+    }`, { d: {
+      title: `${title} — ${o.qty === 2 ? 'قطعتين' : o.qty + ' قطع'} بـ ${o.total} ج`,
+      startsAt: new Date().toISOString(),
+      combinesWith: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: true },
+      minimumRequirement: { quantity: { greaterThanOrEqualToQuantity: String(o.qty) } },
+      customerGets: { value: { discountAmount: { amount: off.toFixed(2), appliesOnEachItem: true } }, items: { products: { productsToAdd: [productId] } } },
+    } });
+    userErrors('discount', d.discountAutomaticBasicCreate.userErrors);
+    ids.push(d.discountAutomaticBasicCreate.automaticDiscountNode.id);
+  }
+  return ids;
+}
+
+// الوصف: بلوك العروض بين علامات عشان يتحدّث من غير ما يمسح الباقي
+const OFFERS_RE = /<!--offers-->[\s\S]*?<!--\/offers-->/;
+async function setOffersBlock(productId, html) {
+  const cur = (await gql('query($id: ID!) { product(id: $id) { descriptionHtml } }', { id: productId })).product?.descriptionHtml || '';
+  const block = html ? `<!--offers-->${html}<!--/offers-->` : '';
+  const next = OFFERS_RE.test(cur) ? cur.replace(OFFERS_RE, block) : block + cur;
+  if (next === cur) return;
+  const d = await gql('mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id } userErrors { field message } } }', { product: { id: productId, descriptionHtml: next } });
+  userErrors('description', d.productUpdate.userErrors);
+}
+
 async function addMedia(productId, imageUrls, alt) {
   const d = await gql(`mutation($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
     productUpdate(product: $product, media: $media) { product { id } userErrors { field message } }
@@ -273,4 +309,4 @@ async function addMedia(productId, imageUrls, alt) {
   userErrors('addMedia', d.productUpdate.userErrors);
 }
 
-module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia };
+module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };

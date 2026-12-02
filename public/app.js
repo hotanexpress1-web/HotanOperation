@@ -94,6 +94,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
+      ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
       <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
       <div class="p-stats">
@@ -245,6 +246,7 @@ function openProduct(p) {
   $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
+  if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   dlg.showModal();
 }
 $('#addProductBtn').addEventListener('click', () => openProduct(null));

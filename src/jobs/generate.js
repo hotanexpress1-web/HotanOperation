@@ -53,6 +53,7 @@ ${notes ? 'ملاحظات صاحب البراند: ' + notes : ''}`;
 السعر: ${product.price || 'غير محدد'}${product.old_price ? ` (بدل ${product.old_price})` : ''}
 الوصف: ${product.description || '-'}
 العرض: ${product.offer || '-'}
+عروض الكمية: ${(() => { const o = require('../offers'); const l = o.list(product.qty_offers); return l.length ? o.describe(l, Number(o.norm(product.price).replace(/[^\d.]/g, '')) || null) + ' — استخدمها في بعض الكريتفات (مثلاً زاوية «اشتري أكتر ووفّر»)' : '-'; })()}
 المقاسات: ${product.sizes || '-'}   الألوان: ${product.colors || '-'}
 
 أداء الكريتفات اللي فاتت (${goalOf(product) === 'website' ? 'تكلفة الطلب من Shopify الأقل = أحسن' : 'تكلفة الرسالة الأقل = أحسن'}):

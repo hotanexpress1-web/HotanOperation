@@ -5,6 +5,7 @@ const shopify = require('../clients/shopify');
 const claude = require('../clients/claude');
 const telegram = require('../clients/telegram');
 const { publicUrl } = require('./util');
+const offers = require('../offers');
 
 const split = (s) => String(s || '').split(/[-–,،/|\n]+/).map((x) => x.trim()).filter(Boolean);
 const toNum = (s) => {
@@ -14,6 +15,26 @@ const toNum = (s) => {
 // تاج خانة الوزن: ask-weight (اسأل) / no-weight (متسألش) / ولا حاجة (تلقائي حسب المقاسات)
 const weightTag = (p) => (String(p.ask_weight) === '1' ? 'ask-weight' : String(p.ask_weight) === '0' ? 'no-weight' : null);
 const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// بلوك العروض اللي بيظهر فوق الوصف في صفحة المنتج
+function offersHtml(p) {
+  const list = offers.list(p.qty_offers);
+  if (!list.length) return '';
+  const unit = toNum(p.price);
+  const rows = [unit ? `<li>قطعة واحدة: <strong>${unit} ج</strong></li>` : '', ...list.map((o) => `<li>${o.qty === 2 ? 'قطعتين' : o.qty + ' قطع'}: <strong>${o.total} ج</strong> (القطعة بـ ${offers.per(o)} ج)</li>`)].join('');
+  return `<div class="hotan-offers" style="border:2px dashed #e0a800;border-radius:10px;padding:10px 14px;margin:0 0 14px"><p style="margin:0 0 6px"><strong>🔥 عروض الكمية — الخصم بيتحسب لوحده في السلة</strong></p><ul style="margin:0">${rows}</ul></div>`;
+}
+
+// يعمل/يحدّث خصومات الكمية وبلوك العروض على Shopify
+async function syncOffers(productId) {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p?.shopify_product_id) return null;
+  const list = offers.list(p.qty_offers);
+  const ids = await shopify.setQtyDiscounts(p.shopify_product_id, p.name, toNum(p.price), list, offers.list(p.shopify_discount_ids));
+  db.prepare('UPDATE products SET shopify_discount_ids=? WHERE id=?').run(JSON.stringify(ids), p.id);
+  await shopify.setOffersBlock(p.shopify_product_id, offersHtml(p));
+  return ids.length;
+}
 
 async function writeDescription(p) {
   try {
@@ -25,6 +46,7 @@ async function writeDescription(p) {
 الوصف: ${p.description || '-'}
 العرض: ${p.offer || '-'}
 المقاسات: ${p.sizes || '-'}   الألوان: ${p.colors || '-'}
+${offers.list(p.qty_offers).length ? 'عروض الكمية: ' + offers.describe(offers.list(p.qty_offers), toNum(p.price)) + ' (متكتبهاش — هتظهر في بلوك لوحدها)' : ''}
 ${settings.get('brand_notes') ? 'ملاحظات البراند: ' + settings.get('brand_notes') : ''}
 فقرة قصيرة + نقط بالمميزات + سطر عن الدفع عند الاستلام لو مذكور في ملاحظات البراند.` }],
     });
@@ -50,7 +72,7 @@ async function createForProduct(productId, opts = {}) {
   const sizes = split(p.sizes), colors = split(p.colors);
   const created = await shopify.createDraftProduct({
     title: p.name,
-    descriptionHtml: await writeDescription(p),
+    descriptionHtml: (offersHtml(p) ? `<!--offers-->${offersHtml(p)}<!--/offers-->` : '') + await writeDescription(p),
     vendor: settings.get('brand_name'),
     productType: 'ملابس',
     tags: ['hotan-ads', weightTag(p)].filter(Boolean),
@@ -69,7 +91,7 @@ async function createForProduct(productId, opts = {}) {
   const numericId = created.id.split('/').pop();
   const admin = `https://admin.shopify.com/store/${shopify.cfg().store.replace('.myshopify.com', '')}/products/${numericId}`;
   await telegram.sendPhoto(imageUrls[0],
-    `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
+    `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}${offers.list(p.qty_offers).length ? `\n🔥 العروض: ${offers.describe(offers.list(p.qty_offers), price)}` : ''}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
     { reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
   ).catch((e) => log('error', 'تليجرام: ' + e.message));
   return { pending: true, admin };
@@ -80,8 +102,10 @@ async function approve(productId) {
   if (!p || p.shopify_status !== 'pending' || !p.shopify_product_id) return 'مفيش صفحة مستنية موافقة للمنتج ده';
   const url = await shopify.publishProduct(p.shopify_product_id);
   db.prepare("UPDATE products SET shopify_status='active', shop_url=?, ad_goal='website' WHERE id=?").run(url, p.id);
+  let disc = 0;
+  try { disc = await syncOffers(p.id) || 0; } catch (e) { log('error', `خصومات الكمية «${p.name}»: ${e.message}`); }
   log('info', `Shopify: «${p.name}» اتنشر — ${url}`);
-  return `✅ «${p.name}» اتنشر في المتجر:\n${url}\n\nالإعلانات الجاية هتودّي على الصفحة دي.${settings.get('meta_pixel_id') ? '' : '\n⚠️ مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic مش Conversion.'}`;
+  return `✅ «${p.name}» اتنشر في المتجر:\n${url}${disc ? `\n🔥 عروض الكمية اتعملت (${disc} خصم أوتوماتيك في السلة)` : ''}\n\nالإعلانات الجاية هتودّي على الصفحة دي.${settings.get('meta_pixel_id') ? '' : '\n⚠️ مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic مش Conversion.'}`;
 }
 
 async function reject(productId) {
@@ -107,6 +131,10 @@ async function syncToShopify(productId, before) {
     const n = await shopify.setVariants(p.shopify_product_id, { sizes: split(p.sizes), colors: split(p.colors), price: toNum(p.price), compareAtPrice: toNum(p.old_price) });
     done.push(`المقاسات والألوان والسعر (${n} نوع)`);
   }
+  if (['qty_offers', 'price'].some((k) => String(before[k] ?? '') !== String(p[k] ?? '')) && p.shopify_status === 'active') {
+    const n = await syncOffers(p.id);
+    done.push(n ? `عروض الكمية (${n})` : 'العروض اتشالت');
+  }
   if (done.length) log('info', `Shopify: «${p.name}» اتحدّث — ${done.join('، ')}`);
   return done;
 }
@@ -119,4 +147,4 @@ async function addImages(productId, imageUrls) {
   return imageUrls.length;
 }
 
-module.exports = { createForProduct, approve, reject, syncToShopify, addImages, toNum, split };
+module.exports = { createForProduct, approve, reject, syncToShopify, syncOffers, addImages, toNum, split };

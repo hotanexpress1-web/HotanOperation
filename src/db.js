@@ -138,6 +138,8 @@ function CREATE_EXTRA() {
   add('shopify_orders', 'province', 'TEXT');
   add('shopify_orders', 'notified', 'INTEGER DEFAULT 0');
   add('products', 'ask_weight', 'TEXT');                           // null/'' = تلقائي (لو فيه مقاسات)، '1' = اسأل، '0' = متسألش
+  add('products', 'qty_offers', 'TEXT');                           // JSON: [{qty:2,total:480},{qty:4,total:800}]
+  add('products', 'shopify_discount_ids', 'TEXT');                 // JSON: IDs الخصومات الأوتوماتيك على Shopify
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 
