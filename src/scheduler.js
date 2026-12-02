@@ -45,6 +45,9 @@ function start() {
       });
     }
 
+    // الرصيد كل ربع ساعة (حتى لو الأتمتة مقفولة)
+    if (m % 15 === 0 && settings.get('meta_token')) require('./jobs/balance').check().catch(() => {});
+
     if (settings.get('automation_enabled') !== '1') return;
     const hm = cairoHM();
     if (hm === settings.get('generate_time')) once('gen', () => runDaily());

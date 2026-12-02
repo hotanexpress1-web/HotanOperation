@@ -20,9 +20,9 @@ function summary(date) {
   return { camps, storeOrders: all.n, storeRevenue: all.rev };
 }
 
-function render(title, date, { endOfDay = false } = {}) {
+function render(title, date, { endOfDay = false, balance } = {}) {
   const { camps, storeOrders, storeRevenue } = summary(date);
-  if (!camps.length) return `${title}\n\nمفيش إعلانات شغالة أو صرف النهارده.${storeOrders ? `\n🛒 أوردرات المتجر: ${storeOrders} (${fmt(storeRevenue)} ج)` : ''}`;
+  if (!camps.length) return `${title}\n\nمفيش إعلانات شغالة أو صرف النهارده.${storeOrders ? `\n🛒 أوردرات المتجر: ${storeOrders} (${fmt(storeRevenue)} ج)` : ''}${balance ? '\n' + require('./balance').line(balance) : ''}`;
   const web = (c) => c.goal === 'website';
   const t = camps.reduce((a, c) => ({
     spend: a.spend + c.spend, webSpend: a.webSpend + (web(c) ? c.spend : 0), msgSpend: a.msgSpend + (web(c) ? 0 : c.spend),
@@ -41,17 +41,20 @@ function render(title, date, { endOfDay = false } = {}) {
     `🏪 كل أوردرات المتجر النهارده: ${storeOrders}${storeOrders ? ` (${fmt(storeRevenue)} ج)` : ''}`,
     `🟢 الكريتفات الشغالة: ${t.live} · ميزانيتهم اليومية: ${fmt(t.budget)} ج`,
   ].filter(Boolean);
+  if (balance) total.push(require('./balance').line(balance));
   return `${title}\n\n${lines.join('\n')}\n\n━━━━━━━━━━\n${total.join('\n')}`;
 }
 
 async function sendSoFar() {
   const now = new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', hour: 'numeric', minute: '2-digit' });
-  await telegram.send(render(`📊 السحب لحد دلوقتي — ${now}`, cairoDate(0)));
+  const balance = await require('./balance').check().catch(() => null);
+  await telegram.send(render(`📊 السحب لحد دلوقتي — ${now}`, cairoDate(0), { balance }));
 }
 
 async function sendEndOfDay() {
   const day = new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' });
-  await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, cairoDate(0), { endOfDay: true }));
+  const balance = await require('./balance').check().catch(() => null);
+  await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, cairoDate(0), { endOfDay: true, balance }));
 }
 
 module.exports = { summary, render, sendSoFar, sendEndOfDay };

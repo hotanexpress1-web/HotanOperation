@@ -72,6 +72,7 @@ async function loadHome() {
     ${o.shopify ? `<div class="stat"><div class="k">طلبات Shopify امبارح</div><div class="v">${num(o.yesterday.orders)}</div><div class="s">تكلفة الطلب: ${o.yesterday.cpo ? num(o.yesterday.cpo) + ' ج' : '—'} · ٧ أيام: ${num(o.week.orders)} طلب</div></div>` : ''}
     <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
     <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
+    <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
     <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.committed)} ج</div><div class="s">السقف: ${num(o.cap)} ج</div></div>`;
   renderProducts();
 }

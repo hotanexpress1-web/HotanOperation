@@ -80,6 +80,8 @@ app.get('/api/overview', wrap(() => {
     cap: Number(settings.get('daily_spend_cap')),
     automation: settings.get('automation_enabled') === '1',
     pending: db.prepare("SELECT COUNT(*) n FROM reports WHERE status='pending'").get().n,
+    balance: (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last'").get(); return r ? Math.round(Number(r.value)) : null; })(),
+    balance_limit: Number(settings.get('balance_alert_egp')) || 100,
   };
 }));
 
@@ -337,6 +339,10 @@ async function handleTelegram(u) {
   if (String(m.chat.id) !== allowed) return;
   if (cmd === '/report') { await telegram.send('⏳ بجهز التقرير...'); await dailyReport(); }
   else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
+  else if (cmd === '/balance') {
+    const b = await require('./jobs/balance').check();
+    await telegram.send(b ? require('./jobs/balance').line(b) : '❌ مقدرتش أقرا الرصيد — شوف السجل');
+  }
   else if (cmd === '/spend') {
     await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', e.message));
     await require('./jobs/spend').sendSoFar();
