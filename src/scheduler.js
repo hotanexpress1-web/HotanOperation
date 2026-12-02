@@ -27,6 +27,10 @@ async function recoverInterrupted() {
 }
 
 function start() {
+  if (!getState('mig_loss_20h')) {
+    if (settings.get('loss_check_hours') === '12') settings.setMany({ loss_check_hours: '20' });
+    setState('mig_loss_20h', '1');
+  }
   if (!getState('mig_spend_hourly')) {
     if (settings.get('spend_every_hours') === '4') settings.setMany({ spend_every_hours: '1' });
     setState('mig_spend_hourly', '1');
@@ -65,10 +69,15 @@ function start() {
       });
     }
 
-    // وقف الخسرانين كل N ساعة من 10 الصبح (حتى لو الأتمتة مقفولة — بيحمي الفلوس)
+    // وقف الخسرانين كل N ساعة من آخر مراجعة (أول مرة 10 الصبح) — حتى لو الأتمتة مقفولة، بيحمي الفلوس
     const lh = Number(settings.get('loss_check_hours')) || 0;
-    if (settings.get('auto_pause_losers') === '1' && lh > 0 && m === 0 && (((h - 10) % lh) + lh) % lh === 0) {
-      once(`losers_${h}`, () => require('./jobs/losers').run());
+    if (settings.get('auto_pause_losers') === '1' && lh > 0 && m === 0) {
+      const last = getState('losers_last');
+      const due = last ? (Date.now() - new Date(last).getTime()) >= (lh * 3600000 - 120000) : h === 10;
+      if (due) {
+        setState('losers_last', new Date().toISOString());
+        require('./jobs/losers').run().catch((e) => log('error', 'وقف الخسرانين: ' + e.message));
+      }
     }
 
     // الرصيد كل ربع ساعة (حتى لو الأتمتة مقفولة)

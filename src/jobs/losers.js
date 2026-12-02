@@ -82,7 +82,7 @@ async function run({ dry = false } = {}) {
     }
     // منتج فضل من غير إعلانات شغالة
     const emptied = [...new Set(paused.map((r) => r.c.product_id))].filter((pid) => !db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(pid).n);
-    const head = `🧹 مراجعة الخسرانين (كل ${settings.get('loss_check_hours') || 12} ساعة) — الحكم على تسليم ${pct}%`;
+    const head = `🧹 مراجعة الخسرانين (كل ${settings.get('loss_check_hours') || 20} ساعة) — الحكم على تسليم ${pct}%`;
     const body = [
       paused.length ? `${dry ? 'هيتوقفوا' : 'اتوقفوا'} ${paused.length} كريتف خسران:\n\n${lines.join('\n')}` : '✅ مفيش كريتفات خسرانة توقف دلوقتي',
       ev.winners.length ? `🟢 كسبانين ومكمّلين: ${ev.winners.map((r) => `C${r.c.id} (${fmt(r.profit)} ج)`).join('، ')}` : null,

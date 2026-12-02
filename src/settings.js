@@ -26,7 +26,7 @@ const DEFAULTS = {
   report_time: '10:00',
   decision_every_hours: '48',
   auto_pause_losers: '1',     // وقف الكريتفات الخسرانة أوتوماتيك
-  loss_check_hours: '12',     // كل كام ساعة (من 10 الصبح)
+  loss_check_hours: '20',     // كل كام ساعة (من آخر مراجعة)
   loss_rate: '50',            // نسبة التسليم اللي بنحكم عليها (%)
   loss_min_hours: '24',       // أقل مدة تشغيل قبل الحكم
   loss_min_spend_x: '1',      // أقل صرف قبل الحكم = كام مرة من ميزانية يومه
