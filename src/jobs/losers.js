@@ -43,6 +43,26 @@ function evaluate() {
   return out;
 }
 
+// رسالة لوحدها لكل حملة اتوقفت، بصورة الكريتف عشان تعرفه
+async function notifyPaused(r, pct) {
+  const res = r.orders
+    ? `صرف ${fmt(r.spend)} ج وجاب ${r.orders} أوردر (${r.pieces} قطعة)`
+    : `صرف ${fmt(r.spend)} ج ومجابش ولا أوردر`;
+  const cap = [
+    `⛔ وقفت حملة C${r.c.id} — «${r.c.name}» علشان خسرانة`,
+    `${r.c.angle ? `🎯 الزاوية: ${r.c.angle}\n` : ''}💸 ${res}`,
+    `📉 لو اتسلّم ${pct}% = ${fmt(-r.profit)} ج خسارة`,
+    RATES.map((x, i) => `${x * 100}% = ${r.all[i] < 0 ? `${fmt(-r.all[i])} ج خسارة` : `${fmt(r.all[i])} ج ربح`}`).join(' · '),
+    '▶️ لو عايز ترجّعها: صفحة الكريتفات في اللوحة',
+  ].join('\n');
+  let file = null; try { file = JSON.parse(r.c.files || '[]')[0]; } catch {}
+  if (file) {
+    const { publicUrl } = require('./util');
+    return telegram.sendPhoto(publicUrl('creatives/' + file), cap).catch(() => telegram.send(cap));
+  }
+  return telegram.send(cap);
+}
+
 async function run({ dry = false } = {}) {
   return withLock('losers', async () => {
     const an = require('./analyze');
@@ -56,6 +76,7 @@ async function run({ dry = false } = {}) {
       if (!dry) {
         try { await an.setCreativeStatus(r.c, false); paused.push(r); }
         catch (e) { lines.push(`⚠️ C${r.c.id}: مقدرتش أوقفه — ${e.message}`); continue; }
+        await notifyPaused(r, pct).catch((e) => log('warn', 'رسالة الإيقاف: ' + e.message));
       } else paused.push(r);
       lines.push(`⛔ C${r.c.id} · ${r.c.name}\n   صرف ${fmt(r.spend)} ج · ${r.orders} أوردر · ${r.pieces} قطعة\n   ${RATES.map((x, i) => `${x * 100}% = ${r.all[i] < 0 ? `${fmt(-r.all[i])} خسارة` : `${fmt(r.all[i])} ربح`}`).join(' · ')}`);
     }
