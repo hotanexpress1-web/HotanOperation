@@ -26,6 +26,7 @@
     <nav>
       <button data-tab="home" class="active">الرئيسية</button>
       <button data-tab="creatives">الكريتفات</button>
+      <button data-tab="orders">الطلبات</button>
       <button data-tab="reports">التقارير <span id="pendingBadge" class="badge hidden"></span></button>
       <button data-tab="settings">الإعدادات</button>
       <button data-tab="logs">السجل</button>
@@ -62,6 +63,34 @@
         </div>
       </div>
       <div id="creatives" class="creative-grid"></div>
+    </section>
+
+    <!-- الطلبات -->
+    <section data-page="orders" class="hidden">
+      <div class="row-head">
+        <h2>طلبات Shopify</h2>
+        <div class="actions">
+          <select id="oSyncDays"><option value="7">آخر ٧ أيام</option><option value="30" selected>آخر ٣٠ يوم</option><option value="60">آخر ٦٠ يوم</option></select>
+          <button class="btn ghost" id="oSync">⟳ اسحب من Shopify</button>
+        </div>
+      </div>
+      <form id="oFilters" class="o-filters">
+        <label>من<input type="datetime-local" name="from"></label>
+        <label>لحد<input type="datetime-local" name="to"></label>
+        <label>المنتج<select name="product"><option value="">كل المنتجات</option></select></label>
+        <label>الحالة<select name="status"><option value="all">الكل</option><option value="ok">مش ملغي</option><option value="cancelled">ملغي</option></select></label>
+        <label>المصدر<select name="ads"><option value="">الكل</option><option value="1">من الإعلانات بس</option></select></label>
+        <label>بحث<input name="q" placeholder="رقم الأوردر / الاسم / التليفون"></label>
+        <div class="o-btns">
+          <button class="btn primary">بحث</button>
+          <button type="button" class="btn ghost" data-range="today">النهارده</button>
+          <button type="button" class="btn ghost" data-range="yesterday">امبارح</button>
+          <button type="button" class="btn ghost" data-range="7">٧ أيام</button>
+          <button type="button" class="btn ghost" id="oExcel">⬇️ إكسيل</button>
+        </div>
+      </form>
+      <div id="oSummary" class="o-summary"></div>
+      <div id="oList"></div>
     </section>
 
     <!-- التقارير -->

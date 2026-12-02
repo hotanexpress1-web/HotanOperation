@@ -291,7 +291,38 @@ app.post('/api/run/excel', background('ملف إكسيل', async (req) => {
   await syncInsights(days).catch((e) => log('warn', e.message));
   return require('./jobs/excel').sendReport({ days, ordersFrom: cairoDate(-days), ordersTo: cairoDate(0) });
 }));
-app.get('/api/orders', wrap(() => db.prepare('SELECT o.*, p.name product_name FROM shopify_orders o LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id ORDER BY o.created_at DESC LIMIT 100').all()));
+// ───── الطلبات ─────
+const ordersQ = (req) => ({ from: req.query.from || null, to: req.query.to || null, product: req.query.product || '', status: req.query.status || 'all', q: req.query.q || '', ads: req.query.ads || '' });
+app.get('/api/orders', wrap((req) => {
+  const ord = require('./jobs/orders');
+  const rows = ord.search(ordersQ(req));
+  const ok = rows.filter((o) => !o.cancelled);
+  return {
+    total: rows.length, ok: ok.length, cancelled: rows.length - ok.length,
+    revenue: Math.round(ok.reduce((a, o) => a + Number(o.amount || 0), 0)),
+    pieces: ok.reduce((a, o) => a + (JSON.parse(o.details || '{}').items || []).reduce((n, i) => n + (i.qty || 0), 0), 0),
+    from_ads: ok.filter((o) => o.creative_id).length,
+    last_sync: (db.prepare("SELECT MAX(created_at) t FROM shopify_orders").get() || {}).t,
+    orders: ord.view(rows.slice(0, 500)),
+  };
+}));
+app.get('/api/orders/products', wrap(() => require('./jobs/orders').productNames()));
+app.get('/api/orders.xlsx', (req, res) => {
+  try {
+    const rows = require('./jobs/orders').search(ordersQ(req)).reverse();
+    const ex = require('./jobs/excel');
+    const buf = require('./xlsx').build([ex.ordersSheet(null, null, { rows })]);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="orders_${cairoDate(0)}.xlsx"`);
+    res.send(buf);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// سحب الطلبات من Shopify لفترة (لو حاجة ضاعت) — Shopify بيدي آخر ٦٠ يوم من غير صلاحية read_all_orders
+app.post('/api/orders/sync', wrap(async (req) => {
+  const days = Math.min(60, Math.max(1, Number(req.body.days) || 30));
+  const n = await require('./jobs/analyze').syncOrders(days);
+  return { n, message: `اتسحب ${n} طلب من Shopify (آخر ${days} يوم) ✅` };
+}));
 app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
 
 // ───── الإعدادات ─────

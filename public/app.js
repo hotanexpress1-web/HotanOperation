@@ -62,7 +62,7 @@ $$('nav button').forEach((b) => b.addEventListener('click', () => openTab(b.data
 function openTab(tab) {
   $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
-  ({ home: loadHome, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
+  ({ home: loadHome, orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
   history.replaceState(null, '', '#' + tab);
 }
 
@@ -384,6 +384,63 @@ $('#creatives').addEventListener('click', async (e) => {
     await act(b, () => api(`/creatives/${id}/${a}`, { body: {} }), 'تمام ✅');
   }
   loadCreatives();
+});
+
+// ───── orders ─────
+const FINS = { PAID: 'مدفوع', PENDING: 'عند الاستلام', REFUNDED: 'مرتجع', PARTIALLY_REFUNDED: 'مرتجع جزئي', VOIDED: 'ملغي' };
+const FULS = { FULFILLED: 'اتشحن', UNFULFILLED: 'لسه متشحنش', PARTIALLY_FULFILLED: 'اتشحن جزئي', ON_HOLD: 'متعلّق' };
+let oProductsLoaded = false;
+function oQuery() {
+  const f = $('#oFilters');
+  const p = new URLSearchParams();
+  if (f.from.value) p.set('from', new Date(f.from.value).toISOString());
+  if (f.to.value) p.set('to', new Date(f.to.value).toISOString());
+  for (const k of ['product', 'status', 'ads', 'q']) if (f[k].value && f[k].value !== 'all') p.set(k, f[k].value);
+  return p.toString();
+}
+const localDT = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+async function loadOrders() {
+  if (!oProductsLoaded) {
+    try {
+      const names = await api('/orders/products');
+      $('#oFilters').product.innerHTML = '<option value="">كل المنتجات</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('');
+      oProductsLoaded = true;
+    } catch {}
+  }
+  const r = await api('/orders?' + oQuery());
+  $('#oSummary').innerHTML = `
+    <div><b>${num(r.total)}</b><span>طلب</span></div>
+    <div><b>${num(r.ok)}</b><span>مش ملغي</span></div>
+    <div><b>${num(r.cancelled)}</b><span>ملغي</span></div>
+    <div><b>${num(r.pieces)}</b><span>قطعة</span></div>
+    <div><b>${num(r.revenue)} ج</b><span>الإيراد</span></div>
+    <div><b>${num(r.from_ads)}</b><span>من الإعلانات</span></div>`;
+  if (!r.orders.length) { $('#oList').innerHTML = '<div class="empty">مفيش طلبات بالفلتر ده — جرّب فترة أوسع أو «اسحب من Shopify»</div>'; return; }
+  $('#oList').innerHTML = `<div class="o-table">${r.orders.map((o) => `
+    <div class="o-row ${o.cancelled ? 'cancelled' : ''}">
+      <div class="o-main">
+        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          ${o.cancelled ? '<span class="tag failed">ملغي</span>' : ''} ${o.creative_id ? `<span class="fb-pill ok">C${o.creative_id}</span>` : ''}</div>
+        <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}${i.weight ? ` · ⚖️ ${esc(i.weight)} كجم` : ''}`).join('<br>')}</div>
+        <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''}${o.province ? ` · ${esc(o.province)}` : ''}${o.city ? ` · ${esc(o.city)}` : ''}</div>
+        ${o.address ? `<div class="muted">${esc(o.address)}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}
+      </div>
+      <div class="o-side"><b>${num(o.amount)} ج</b><span>${FINS[o.financial] || esc(o.financial)}</span><span>${FULS[o.fulfillment] || esc(o.fulfillment)}</span></div>
+    </div>`).join('')}</div>${r.total > 500 ? '<div class="empty">بيظهر أول ٥٠٠ — ضيّق الفلتر أو نزّل الإكسيل</div>' : ''}`;
+}
+$('#oFilters').addEventListener('submit', (e) => { e.preventDefault(); loadOrders().catch((x) => toast(x.message, true)); });
+$('#oFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-range]'); if (!b) return;
+  const f = $('#oFilters'); const now = new Date(); const start = new Date(now); start.setHours(0, 0, 0, 0);
+  if (b.dataset.range === 'today') { f.from.value = localDT(start); f.to.value = ''; }
+  if (b.dataset.range === 'yesterday') { const y = new Date(start.getTime() - 86400000); f.from.value = localDT(y); f.to.value = localDT(new Date(start.getTime() - 60000)); }
+  if (b.dataset.range === '7') { f.from.value = localDT(new Date(start.getTime() - 6 * 86400000)); f.to.value = ''; }
+  loadOrders().catch((x) => toast(x.message, true));
+});
+$('#oExcel').addEventListener('click', () => { location.href = '/api/orders.xlsx?' + oQuery(); });
+$('#oSync').addEventListener('click', async (e) => {
+  await act(e.target, () => api('/orders/sync', { body: { days: Number($('#oSyncDays').value) } }));
+  oProductsLoaded = false; loadOrders().catch(() => {});
 });
 
 // ───── reports ─────

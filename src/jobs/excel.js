@@ -12,8 +12,8 @@ const n = (v) => (v === null || v === undefined || Number.isNaN(v) ? '' : Number
 const r2 = (v) => (v === null || v === undefined ? '' : Math.round(v * 100) / 100);
 
 // from/to = أيام (YYYY-MM-DD)، أو sinceIso/untilIso = وقت بالظبط (لملف كل ٨ ساعات)
-function ordersSheet(from, to, { sinceIso, untilIso } = {}) {
-  const rows = sinceIso
+function ordersSheet(from, to, { sinceIso, untilIso, rows: given } = {}) {
+  const rows = given ? given : sinceIso
     ? db.prepare(`SELECT o.*, c.angle, c.headline, c.kind, p.name product_name FROM shopify_orders o
         LEFT JOIN creatives c ON c.id=o.creative_id LEFT JOIN products p ON p.id=c.product_id
         WHERE o.created_at > ? AND o.created_at <= ? ORDER BY o.created_at`).all(sinceIso, untilIso)
@@ -219,4 +219,4 @@ async function sendNewOrders(sinceIso, untilIso) {
   return { orders: rows.length };
 }
 
-module.exports = { buildReport, sendReport, sendNewOrders };
+module.exports = { buildReport, sendReport, sendNewOrders, ordersSheet };
