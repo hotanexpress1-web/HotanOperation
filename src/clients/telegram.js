@@ -35,8 +35,8 @@ async function send(text, extra = {}) {
   return last;
 }
 
-async function sendPhoto(photoUrl, caption) {
-  return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000) });
+async function sendPhoto(photoUrl, caption, extra = {}) {
+  return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000), ...extra });
 }
 
 module.exports = { call, send, sendPhoto };

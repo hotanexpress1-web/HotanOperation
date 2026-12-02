@@ -112,4 +112,79 @@ async function ordersSince(sinceIso) {
   return out;
 }
 
-module.exports = { gql, shopInfo, ordersSince, cfg };
+// ───── المنتجات ─────
+function userErrors(where, errs) {
+  if (errs && errs.length) throw new Error(`Shopify ${where}: ${errs.map((e) => e.message).join(' | ')}`);
+}
+
+const PRODUCT_FIELDS = 'id handle status variants(first: 100) { nodes { id } }';
+
+// بيعمل المنتج كمسودة (DRAFT) — مش بيظهر في المتجر لحد الموافقة
+async function createDraftProduct({ title, descriptionHtml, vendor, productType, tags, imageUrls, sizes, colors, price, compareAtPrice }) {
+  const productOptions = [];
+  if (sizes.length) productOptions.push({ name: 'المقاس', values: sizes.map((name) => ({ name })) });
+  if (colors.length) productOptions.push({ name: 'اللون', values: colors.map((name) => ({ name })) });
+  const d = await gql(`mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
+    productCreate(product: $product, media: $media) { product { ${PRODUCT_FIELDS} } userErrors { field message } }
+  }`, {
+    product: { title, descriptionHtml, vendor: vendor || undefined, productType: productType || undefined, tags, status: 'DRAFT', ...(productOptions.length ? { productOptions } : {}) },
+    media: imageUrls.map((u) => ({ originalSource: u, mediaContentType: 'IMAGE', alt: title })),
+  });
+  userErrors('productCreate', d.productCreate.userErrors);
+  const product = d.productCreate.product;
+
+  const money = (n) => (n ? String(n) : undefined);
+  const base = { price: money(price), compareAtPrice: money(compareAtPrice), inventoryItem: { tracked: false } };
+  const combos = [];
+  if (sizes.length || colors.length) {
+    for (const sz of sizes.length ? sizes : [null]) {
+      for (const co of colors.length ? colors : [null]) {
+        const optionValues = [];
+        if (sz) optionValues.push({ optionName: 'المقاس', name: sz });
+        if (co) optionValues.push({ optionName: 'اللون', name: co });
+        combos.push({ ...base, optionValues });
+      }
+    }
+    const v = await gql(`mutation($id: ID!, $variants: [ProductVariantsBulkInput!]!) {
+      productVariantsBulkCreate(productId: $id, variants: $variants, strategy: REMOVE_STANDALONE_VARIANT) { userErrors { field message } }
+    }`, { id: product.id, variants: combos.slice(0, 100) });
+    userErrors('variants', v.productVariantsBulkCreate.userErrors);
+  } else {
+    const v = await gql(`mutation($id: ID!, $variants: [ProductVariantsBulkInput!]!) {
+      productVariantsBulkUpdate(productId: $id, variants: $variants) { userErrors { field message } }
+    }`, { id: product.id, variants: [{ id: product.variants.nodes[0].id, ...base }] });
+    userErrors('price', v.productVariantsBulkUpdate.userErrors);
+  }
+  return { id: product.id, handle: product.handle, variants: combos.length || 1 };
+}
+
+async function onlineStorePublicationId() {
+  let nodes = [];
+  try {
+    nodes = (await gql('{ publications(first: 30) { nodes { id catalog { title } } } }')).publications.nodes.map((n) => ({ id: n.id, title: n.catalog?.title || '' }));
+  } catch {
+    nodes = (await gql('{ publications(first: 30) { nodes { id name } } }')).publications.nodes.map((n) => ({ id: n.id, title: n.name || '' }));
+  }
+  const hit = nodes.find((n) => /online store/i.test(n.title));
+  if (!hit) throw new Error('Shopify: قناة Online Store مش موجودة في المتجر');
+  return hit.id;
+}
+
+// بينشر المنتج في المتجر (بعد الموافقة) ويرجّع لينكه
+async function publishProduct(productId) {
+  const u = await gql(`mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { handle } userErrors { field message } } }`,
+    { product: { id: productId, status: 'ACTIVE' } });
+  userErrors('productUpdate', u.productUpdate.userErrors);
+  const pub = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { field message } } }`,
+    { id: productId, input: [{ publicationId: await onlineStorePublicationId() }] });
+  userErrors('publish', pub.publishablePublish.userErrors);
+  const shop = await gql('{ shop { primaryDomain { url } } }');
+  return `${shop.shop.primaryDomain.url.replace(/\/$/, '')}/products/${u.productUpdate.product.handle}`;
+}
+
+async function deleteProduct(productId) {
+  const d = await gql('mutation($input: ProductDeleteInput!) { productDelete(input: $input) { userErrors { field message } } }', { input: { id: productId } });
+  userErrors('productDelete', d.productDelete.userErrors);
+}
+
+module.exports = { gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct };

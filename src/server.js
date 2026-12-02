@@ -12,6 +12,7 @@ const meta = require('./clients/meta');
 const claude = require('./clients/claude');
 const shopify = require('./clients/shopify');
 const { runDaily, committedBudget } = require('./jobs/generate');
+const shopifyProduct = require('./jobs/shopifyProduct');
 const { publishCreative } = require('./jobs/publish');
 const { dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus, syncInsights } = require('./jobs/analyze');
 const { cairoDate, creativeStats } = require('./jobs/util');
@@ -110,7 +111,8 @@ function pick(body) {
 function checkGoal(o) {
   if ('ad_goal' in o && !['messages', 'website'].includes(o.ad_goal)) throw new Error('هدف إعلان غير معروف');
   if ('shop_url' in o) o.shop_url = String(o.shop_url || '').trim();
-  if (o.ad_goal === 'website' && !/^https?:\/\/\S+$/.test(o.shop_url || '')) throw new Error('حط لينك المنتج على Shopify (يبدأ بـ https://)');
+  if (o.shop_url && !/^https?:\/\/\S+$/.test(o.shop_url)) throw new Error('لينك المنتج لازم يبدأ بـ https://');
+  if (o.ad_goal === 'website' && !o.shop_url && !settings.get('shopify_client_id')) throw new Error('حط لينك المنتج على Shopify، أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده');
 }
 
 app.post('/api/products', wrap((req) => {
@@ -154,6 +156,14 @@ app.post('/api/products/:id/pause-all', wrap(async (req) => {
   for (const c of list) await setCreativeStatus(c, false).catch((e) => errors.push(`C${c.id}: ${e.message}`));
   return { paused: list.length - errors.length, errors };
 }));
+
+// صفحة Shopify للمنتج
+app.post('/api/products/:id/shopify', wrap(async (req) => {
+  const r = await shopifyProduct.createForProduct(Number(req.params.id));
+  return { ...r, message: r.active ? 'الصفحة موجودة ومنشورة بالفعل' : 'اتعملت مسودة على Shopify — وافق عليها من هنا أو من تليجرام' };
+}));
+app.post('/api/products/:id/shopify/approve', wrap(async (req) => ({ message: await shopifyProduct.approve(Number(req.params.id)) })));
+app.post('/api/products/:id/shopify/reject', wrap(async (req) => ({ message: await shopifyProduct.reject(Number(req.params.id)) })));
 
 app.post('/api/products/:id/generate', background('توليد يدوي', (req) => runDaily({ productId: Number(req.params.id), force: true })));
 
@@ -236,6 +246,10 @@ app.post('/api/settings/test', wrap(async () => {
     if (!r.ok) throw new Error(d.error?.message || r.status);
     return d.displayName || d.name;
   });
+  if (settings.get('meta_pixel_id')) await run('pixel', async () => {
+    const px = await meta.graph('GET', settings.get('meta_pixel_id'), { fields: 'name,last_fired_time' });
+    return `${px.name} — ${px.last_fired_time ? 'آخر حدث: ' + px.last_fired_time.slice(0, 16).replace('T', ' ') : '⚠️ لسه مستقبلش أي حدث من المتجر'}`;
+  });
   await run('shopify', async () => {
     const sh = await shopify.shopInfo();
     return `الستور: ${sh.name} (${sh.currencyCode})`;
@@ -270,7 +284,7 @@ async function handleTelegram(u) {
     const q = u.callback_query;
     if (String(q.message?.chat?.id) !== allowed) return;
     const [kind, id, ans] = String(q.data).split(':');
-    if (kind !== 'dec') return;
+    if (!['dec', 'shp'].includes(kind)) return;
     // في التشانل أي مشترك يقدر يدوس الزرار — فبنقبل الموافقة من أدمن التشانل بس
     const member = await telegram.call('getChatMember', { chat_id: q.message.chat.id, user_id: q.from.id }).catch(() => null);
     if (!member || !['creator', 'administrator'].includes(member.status)) {
@@ -280,6 +294,11 @@ async function handleTelegram(u) {
     await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
     await telegram.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
     const who = q.from?.first_name || '';
+    if (kind === 'shp') {
+      const msg = ans === 'yes' ? await shopifyProduct.approve(Number(id)).catch((e) => '❌ ' + e.message) : await shopifyProduct.reject(Number(id)).catch((e) => '❌ ' + e.message);
+      await telegram.send(`${ans === 'yes' ? '👌' : '🚫'} ${who}: ${msg}`);
+      return;
+    }
     if (ans === 'yes') {
       const result = await executeDecision(Number(id));
       await telegram.send(`👌 ${who} وافق على القرار #${id}\n${result}`);

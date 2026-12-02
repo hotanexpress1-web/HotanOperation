@@ -29,6 +29,7 @@
 | الاستضافة | **سيرفر DigitalOcean** (Supabase المجاني وصل لحد المشروعين) |
 | الكود | GitHub: `hotanexpress1-web/HotanOperation` (Public). الكود **لسه اترفعش** عليه |
 | هدف الإعلانات | *اختيار لكل منتج:* 💬 رسايل (Messenger أو WhatsApp) أو 🛒 موقع Shopify |
+| صفحات Shopify | السيستم بيعمل صفحة واحدة لكل منتج (مسودة) ويستنى موافقة على تليجرام قبل النشر في المتجر |
 | نتايج Shopify | الطلبات بتتسحب من *Shopify نفسه* وتتربط بالكريتف عن طريق UTM (utm_content=C123). الطلبات الملغية مش محسوبة |
 | الريبو | اتغير لـ *hotanexpress1-web/HotanOperation* (الكود اترفع عليه) |
 | السيرفر | DigitalOcean Frankfurt، Ubuntu 24.04، IP 64.226.107.192، الدومين ads.hotanoperation.xyz (Namecheap، A record) |

@@ -125,6 +125,8 @@ function CREATE_EXTRA() {
   add('products', 'meta_web_campaign_kind', 'TEXT');                 // sales | traffic
   add('products', 'interest_keywords', 'TEXT');                      // أسماء الاهتمامات (بتتكتب أو Claude بيختارها)
   add('products', 'interests', 'TEXT');                              // JSON: الاهتمامات الحقيقية من فيسبوك {id,name,size}
+  add('products', 'shopify_product_id', 'TEXT');                    // gid://shopify/Product/...
+  add('products', 'shopify_status', 'TEXT');                        // pending (مستني موافقة) | active | rejected
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
 }
 

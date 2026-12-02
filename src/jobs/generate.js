@@ -92,7 +92,11 @@ async function generateForProduct(product, { force = false } = {}) {
     if (done > 0) return { skipped: 'اتعمل كريتف النهارده بالفعل' };
   }
   if (goalOf(product) === 'website' && !/^https?:\/\//.test(String(product.shop_url || '').trim())) {
-    throw new Error(`«${product.name}» هدفه موقع Shopify بس مفيش لينك منتج — حطه من «تعديل»`);
+    // مفيش صفحة على Shopify — نعملها (مسودة) ونستنى الموافقة قبل أي إعلان
+    if (!settings.get('shopify_client_id')) throw new Error(`«${product.name}» هدفه موقع Shopify بس مفيش لينك منتج ولا Shopify متوصل`);
+    if (product.shopify_status === 'pending') return { skipped: 'مستني موافقتك على صفحة Shopify' };
+    const r = await require('./shopifyProduct').createForProduct(product.id);
+    return { skipped: r.pending ? 'عملت صفحة Shopify كمسودة — وافق عليها على تليجرام وبعدها دوس «اعمل كريتف» تاني' : 'Shopify' };
   }
   const refs = loadRefImages(product.id);
   if (!refs.length) throw new Error(`«${product.name}» مفيهوش صور أساسية`);
@@ -118,6 +122,11 @@ async function generateForProduct(product, { force = false } = {}) {
     let warn = '';
     if (settings.get('advantage_audience') !== '1' && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';
     if (est && est.upper && est.upper < 100000) warn += '\n⚠️ الجمهور صغير — ممكن الإعلانات تبقى غالية. وسّع السن أو الاهتمامات من «تعديل».';
+    if (goalOf(product) === 'website') {
+      warn += settings.get('meta_pixel_id')
+        ? '\n🛒 الهدف: Conversion — بيدوّر على الناس اللي هتشتري (بالبيكسل).'
+        : '\n⚠️ الهدف: Traffic (ضغطات) لأن مفيش بيكسل في الإعدادات. حطه عشان يبقى Conversion.';
+    }
     await tg(`🎯 الاستهداف لـ «${product.name}»\n${targeting.describe(product, est)}${warn}`);
   } catch (e) {
     log('error', `الاستهداف «${product.name}»: ${e.message}`);

@@ -101,7 +101,10 @@ function renderProducts() {
           ? `<div><b>${num(p.week_orders)}</b><span>طلبات</span></div><div><b>${p.week_cpo ? num(p.week_cpo) : '—'}</b><span>ج/طلب</span></div>`
           : `<div><b>${num(p.week_messages)}</b><span>رسايل</span></div><div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>`}
       </div>
+      ${p.ad_goal === 'website' ? `<div class="mode-hint">🛒 ${p.shopify_status === 'pending' ? '⏳ صفحة Shopify مستنية موافقتك' : p.shop_url ? `<a href="${esc(p.shop_url)}" target="_blank" dir="ltr">${esc(p.shop_url.replace(/^https?:\/\//, ''))}</a>` : 'مفيش صفحة على Shopify لسه'}</div>` : ''}
       <div class="p-actions">
+        ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>'
+          : !p.shop_url ? '<button class="btn small" data-shp="create">🛒 اعمل صفحة Shopify</button>' : ''}
         <button class="btn small" data-gen>🎨 اعمل كريتف دلوقتي</button>
         <button class="btn small" data-view>الكريتفات</button>
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
@@ -122,6 +125,12 @@ $('#products').addEventListener('click', async (e) => {
   } else if (b.dataset.delimg) {
     if (!confirm('تمسح الصورة دي؟')) return;
     await act(b, () => api(`/images/${b.dataset.delimg}`, { method: 'DELETE' }));
+    loadHome();
+  } else if (b.dataset.shp) {
+    const a = b.dataset.shp;
+    if (a === 'create' && !confirm(`هعمل صفحة لـ «${p.name}» على Shopify كمسودة (مش هتظهر في المتجر لحد ما توافق). تكمل؟`)) return;
+    if (a === 'reject' && !confirm('تمسح المسودة من Shopify؟')) return;
+    await act(b, () => api(`/products/${id}/shopify${a === 'create' ? '' : '/' + a}`, { body: {} }));
     loadHome();
   } else if ('edit' in b.dataset) openProduct(p);
   else if ('gen' in b.dataset) {
@@ -283,7 +292,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#testBtn').addEventListener('click', async (e) => {
   const r = await act(e.target, () => api('/settings/test', { body: {} }));
   if (!r) return;
-  const names = { meta: 'فيسبوك', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
+  const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
 $('#logoutBtn').addEventListener('click', async () => { await api('/logout', { body: {} }); showLogin(); });
