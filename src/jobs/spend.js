@@ -22,7 +22,7 @@ function summary(date) {
 
 // الربح المتوقع لكل كريتف (إعلانات الموقع): الربح = نسبة التسليم × (قيمة المنتجات − القطع × تكلفة القطعة) − صرف الإعلان
 // قيمة المنتجات من غير الشحن (الشحن بيدفعه العميل للشركة)، والأوردرات الملغية مش محسوبة
-const RATES = [0.5, 0.6, 0.7];
+const RATES = [0.4, 0.5, 0.6, 0.7];
 function profit(date) {
   const cr = db.prepare(`SELECT c.id, c.product_id, p.name, p.unit_cost, COALESCE(i.spend,0) spend
     FROM creatives c JOIN products p ON p.id=c.product_id LEFT JOIN insights i ON i.creative_id=c.id AND i.date=?
