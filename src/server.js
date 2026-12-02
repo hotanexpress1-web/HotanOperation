@@ -281,16 +281,20 @@ async function handleTelegram(u) {
     return;
   }
   const m = u.message;
-  if (!m || String(m.chat.id) !== allowed || !m.text) return;
+  if (!m || !m.text) return;
   const cmd = m.text.split(/[\s@]/)[0];
+  // /id بيشتغل في أي جروب عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
+  if (cmd === '/id') {
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم الجروب ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
+    return;
+  }
+  if (String(m.chat.id) !== allowed) return;
   if (cmd === '/report') { await telegram.send('⏳ بجهز التقرير...'); await dailyReport(); }
   else if (cmd === '/decide') { await telegram.send('⏳ بحلل وبجهز القرار...'); await decide(); }
   else if (cmd === '/status') {
     const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n;
     const prods = db.prepare('SELECT name, mode FROM products').all().map((p) => `• ${p.name}: ${{ active: '🟢 نشط', analyze_only: '🟡 تحليل بس', off: '🔴 مقفول' }[p.mode]}`);
     await telegram.send(`📌 الحالة\nإعلانات شغالة: ${live}\nإجمالي الميزانية اليومية: ${Math.round(committedBudget())} ج\n\n${prods.join('\n')}`);
-  } else if (cmd === '/id') {
-    await telegram.send(`chat id: ${m.chat.id}`);
   }
 }
 
