@@ -9,6 +9,14 @@ const MODES = {
   off: { label: '🔴 مقفول', hint: 'مفيش كريتف جديد ولا تحليل' },
 };
 const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر' };
+// حالة الإعلان على فيسبوك نفسه
+const FB = {
+  ACTIVE: ['Active', 'شغال على فيسبوك', 'ok'], PENDING_REVIEW: ['In review', 'قيد المراجعة', 'wait'], IN_PROCESS: ['Processing', 'بيتجهز', 'wait'],
+  PREAPPROVED: ['Pre-approved', 'متوافق عليه مبدئيًا', 'wait'], DISAPPROVED: ['Rejected', 'مرفوض', 'bad'], WITH_ISSUES: ['With issues', 'فيه مشكلة', 'bad'],
+  PENDING_BILLING_INFO: ['Pending billing', 'مستني بيانات الدفع', 'bad'], PAUSED: ['Paused', 'متوقف', 'off'], ADSET_PAUSED: ['Ad set paused', 'المجموعة متوقفة', 'off'],
+  CAMPAIGN_PAUSED: ['Campaign paused', 'الحملة متوقفة', 'off'], ARCHIVED: ['Archived', 'متأرشف', 'off'], DELETED: ['Deleted', 'اتمسح', 'off'],
+};
+const fbPill = (c) => { if (!c.meta_status) return ''; const f = FB[c.meta_status] || [c.meta_status, c.meta_status, 'off']; return `<span class="fb-pill ${f[2]}" title="${esc(f[1])}${c.meta_review ? ' — ' + esc(c.meta_review) : ''}">FB: ${f[0]}</span>`; };
 
 let products = [];
 
@@ -135,7 +143,8 @@ function adsTable(p) {
     <div class="ad-row ${a.status}" data-cid="${a.id}">
       <div class="ad-img">${a.files[0] ? `<img src="/media/creatives/${esc(a.files[0])}" loading="lazy">` : ''}${a.kind === 'video' ? '<span>▶</span>' : ''}</div>
       <div class="ad-main">
-        <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${esc(a.headline || a.angle || '')}</div>
+        <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
+        ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
         <div class="ad-nums">
           <span>النهارده: <b>${num(a.today.spend)} ج</b> · ${num(res(a.today, a))} ${unit(a)}</span>
           <span>الإجمالي: <b>${num(a.total.spend)} ج</b> · ${num(res(a.total, a))} ${unit(a)}${cost(a.total, a) ? ` · <b>${num(cost(a.total, a))} ج</b>/${unit(a)}` : ''}${web(a) && a.total.roas ? ` · ROAS ${num(a.total.roas)}` : ''}</span>
@@ -240,10 +249,12 @@ $('#products').addEventListener('change', async (e) => {
 });
 
 // ───── المحافظات ─────
+// القايمة جوه الصفحة نفسها (مش محتاجة السيرفر) — نفس اللي في src/geo.js
+const GOVS_LOCAL = [{"id": "cairo", "ar": "القاهرة"}, {"id": "giza", "ar": "الجيزة"}, {"id": "alexandria", "ar": "الإسكندرية"}, {"id": "qalyubia", "ar": "القليوبية"}, {"id": "sharqia", "ar": "الشرقية"}, {"id": "dakahlia", "ar": "الدقهلية"}, {"id": "gharbia", "ar": "الغربية"}, {"id": "monufia", "ar": "المنوفية"}, {"id": "beheira", "ar": "البحيرة"}, {"id": "kafr_el_sheikh", "ar": "كفر الشيخ"}, {"id": "damietta", "ar": "دمياط"}, {"id": "port_said", "ar": "بورسعيد"}, {"id": "ismailia", "ar": "الإسماعيلية"}, {"id": "suez", "ar": "السويس"}, {"id": "faiyum", "ar": "الفيوم"}, {"id": "beni_suef", "ar": "بني سويف"}, {"id": "minya", "ar": "المنيا"}, {"id": "asyut", "ar": "أسيوط"}, {"id": "sohag", "ar": "سوهاج"}, {"id": "qena", "ar": "قنا"}, {"id": "luxor", "ar": "الأقصر"}, {"id": "aswan", "ar": "أسوان"}, {"id": "red_sea", "ar": "البحر الأحمر"}, {"id": "new_valley", "ar": "الوادي الجديد"}, {"id": "matruh", "ar": "مطروح"}, {"id": "north_sinai", "ar": "شمال سيناء"}, {"id": "south_sinai", "ar": "جنوب سيناء"}];
 let GOVS = [];
 async function loadGovs() {
   if (GOVS.length) return GOVS;
-  try { GOVS = await api('/governorates'); } catch { GOVS = []; }
+  GOVS = GOVS_LOCAL;
   $('#geoList').innerHTML = GOVS.map((g) => `<label><input type="checkbox" name="geo" value="${g.id}"> ${esc(g.ar)}</label>`).join('');
   return GOVS;
 }
@@ -306,7 +317,7 @@ $('#productForm').addEventListener('submit', async (e) => {
 });
 
 $('#masterSwitch').addEventListener('change', (e) => act(null, () => api('/settings', { body: { automation_enabled: e.target.checked ? '1' : '0' } }), e.target.checked ? 'الأتمتة اشتغلت' : 'الأتمتة اتوقفت — مفيش أي حاجة هتتعمل لوحدها'));
-$('#syncBtn').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/run/sync', { body: {} })); if (r) { toast(`اتحدث ${r.rows} سطر`); loadHome(); } });
+$('#syncBtn').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/run/sync', { body: {} })); if (r) { toast(`اتحدثت الأرقام وحالة الإعلانات (${r.rows} سطر)`); loadHome(); } });
 
 // ───── creatives ─────
 async function loadCreatives() {
@@ -327,6 +338,7 @@ async function loadCreatives() {
         ${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}
         <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span>
         <span class="kind">${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · ${c.ad_goal === 'website' ? '🛒' : '💬'} · C${c.id}</span>
+        ${c.meta_status ? `<span class="fb-on-media">${fbPill(c)}</span>` : ''}
       </div>
       <div class="body">
         <div class="title">${esc(c.headline || '')}</div>
@@ -346,6 +358,7 @@ async function loadCreatives() {
           <div><b>${r.cost_per_message ? num(r.cost_per_message) : '—'}</b>آخر ٤٨س</div>`}
         </div>
         ${c.error ? `<div class="errtxt">${esc(c.error)}</div>` : ''}
+        ${c.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(c.meta_status) ? `<div class="errtxt">سبب الرفض من فيسبوك: ${esc(c.meta_review)}</div>` : ''}
         <details><summary>نص البوست</summary>${esc(c.post_text)}</details>
         <div class="p-actions">
           ${c.status === 'live' ? '<button class="btn small" data-a="pause">⏸ إيقاف</button><button class="btn small" data-a="budget">💰 ميزانية</button>' : ''}

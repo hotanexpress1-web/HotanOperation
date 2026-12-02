@@ -25,6 +25,8 @@ async function syncInsights(days = 3) {
   }
   // الطلبات من Shopify — لو فشلت منوقفش التقرير
   try { await syncOrders(days); } catch (e) { log('error', `Shopify: ${e.message}`); }
+  // حالة كل إعلان على فيسبوك (مراجعة/شغال/مرفوض)
+  try { await require('./adstatus').sync(); } catch (e) { log('warn', `حالة الإعلانات: ${e.message}`); }
   return n;
 }
 

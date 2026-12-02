@@ -307,6 +307,22 @@ async function adBreakdown(since, until, breakdowns) {
   }));
 }
 
+// حالة كل إعلان من فيسبوك (مراجعة/شغال/مرفوض...) — 50 إعلان في الطلب الواحد
+async function adStatuses(adIds) {
+  const out = {};
+  for (let i = 0; i < adIds.length; i += 50) {
+    const ids = adIds.slice(i, i + 50);
+    const d = await graph('GET', '', { ids: ids.join(','), fields: 'effective_status,ad_review_feedback' });
+    for (const id of ids) {
+      const a = d[id];
+      if (!a) continue;
+      const fb = a.ad_review_feedback?.global || a.ad_review_feedback || null;
+      out[id] = { status: a.effective_status || null, review: fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null };
+    }
+  }
+  return out;
+}
+
 // حالة الحساب الإعلاني: 1 شغال، 2 متقفل، 3 عليه فلوس متدفعتش (UNSETTLED)، 9 فترة سماح
 async function accountStatus() {
   const { act } = cfg();
@@ -320,6 +336,6 @@ async function adsetBudget(adsetId) {
 
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
-  publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adsetBudget, accountStatus,
+  publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,
 };

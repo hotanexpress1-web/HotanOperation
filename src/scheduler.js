@@ -46,7 +46,10 @@ function start() {
     }
 
     // الرصيد كل ربع ساعة (حتى لو الأتمتة مقفولة)
-    if (m % 15 === 0 && settings.get('meta_token')) require('./jobs/balance').check().catch(() => {});
+    if (m % 15 === 0 && settings.get('meta_token')) {
+      require('./jobs/balance').check().catch(() => {});
+      require('./jobs/adstatus').sync().catch((e) => log('warn', 'حالة الإعلانات: ' + e.message));
+    }
 
     if (settings.get('automation_enabled') !== '1') return;
     const hm = cairoHM();

@@ -101,7 +101,7 @@ app.get('/api/products', wrap(() => {
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
       week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
       // كل إعلانات المنتج (شغالة ومتوقفة) — صرف النهارده والإجمالي والنتيجة
-      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
+      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error, meta_status, meta_review FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
         .map((c) => {
           const st = creativeStats(c.id, cairoDate(0));
           return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime };
@@ -275,6 +275,7 @@ app.post('/api/run/generate', background('توليد يومي', () => runDaily({
 app.post('/api/run/report', background('تقرير', () => dailyReport()));
 app.post('/api/run/decide', background('قرار', () => decide()));
 app.post('/api/run/sync', wrap(async () => ({ rows: await syncInsights(7) })));
+app.post('/api/run/adstatus', wrap(async () => ({ n: await require('./jobs/adstatus').sync() })));
 // ملف الإكسيل: تحميل من اللوحة أو إرسال للتشانل
 app.get('/api/export.xlsx', async (req, res) => {
   try {
