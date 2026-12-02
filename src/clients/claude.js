@@ -15,7 +15,11 @@ async function ask({ system, messages, maxTokens = 4000 }) {
     body: JSON.stringify({ model: settings.get('claude_model'), max_tokens: maxTokens, system, messages }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error('Claude API: ' + (data.error?.message || res.status));
+  if (!res.ok) {
+    const msg = data.error?.message || String(res.status);
+    require('../alerts').check('claude', res.status, msg);
+    throw new Error('Claude API: ' + msg);
+  }
   return data.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
 }
 

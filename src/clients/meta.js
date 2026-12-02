@@ -26,6 +26,7 @@ async function graph(method, path, params = {}, tokenOverride) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) {
     const e = data.error || {};
+    require('../alerts').check('meta', res.status, `${e.message || ''} ${e.error_user_msg || ''} ${e.error_user_title || ''}`);
     throw new Error(`Meta: ${e.error_user_msg || e.message || res.status}${e.error_user_title ? ' — ' + e.error_user_title : ''}`);
   }
   return data;
@@ -212,6 +213,12 @@ async function adInsights(since, until) {
   });
 }
 
+// حالة الحساب الإعلاني: 1 شغال، 2 متقفل، 3 عليه فلوس متدفعتش (UNSETTLED)، 9 فترة سماح
+async function accountStatus() {
+  const { act } = cfg();
+  return graph('GET', act, { fields: 'account_status,disable_reason,amount_spent,spend_cap,balance,currency' });
+}
+
 async function adsetBudget(adsetId) {
   const d = await graph('GET', adsetId, { fields: 'daily_budget' });
   return fromMinor(d.daily_budget);
@@ -219,5 +226,5 @@ async function adsetBudget(adsetId) {
 
 module.exports = {
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
-  publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget,
+  publishCreativePost, setStatus, setDailyBudget, adInsights, adsetBudget, accountStatus,
 };

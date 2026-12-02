@@ -19,7 +19,11 @@ async function generateImage({ prompt, refImages, aspectRatio = '4:5' }) {
     }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error('Gemini API: ' + (data.error?.message || res.status));
+  if (!res.ok) {
+    const msg = (data.error?.status ? data.error.status + ': ' : '') + (data.error?.message || res.status);
+    require('../alerts').check('gemini', res.status, msg);
+    throw new Error('Gemini API: ' + msg);
+  }
   const out = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inline_data || p.inlineData);
   if (!out) throw new Error('Gemini مرجعش صورة (ممكن يكون رفض المشهد)');
   const d = out.inline_data || out.inlineData;

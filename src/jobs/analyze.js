@@ -69,8 +69,22 @@ const SYSTEM = `انت ميديا باير محترف مسؤول عن إعلان
 - frequency فوق 3 مع ارتفاع التكلفة = الجمهور زهق من الكريتف.
 - الأرقام بالجنيه المصري. اكتب بالعامية المصرية، مختصر وواضح، من غير جداول ماركداون (تليجرام).`;
 
+// بنشيك على حالة الدفع في الحساب الإعلاني كل تقرير
+async function checkMetaAccount() {
+  try {
+    const a = await meta.accountStatus();
+    const st = Number(a.account_status);
+    if (st === 3 || st === 9) await require('../alerts').balanceAlert('meta', `حالة الحساب: ${st === 3 ? 'عليه مبلغ متدفعش (UNSETTLED)' : 'في فترة سماح (IN_GRACE_PERIOD)'}`);
+    else if (st === 2) await require('../alerts').balanceAlert('meta', `الحساب متقفل (disable_reason=${a.disable_reason})`);
+    // سقف الصرف للحساب (لو متحدد) قرب يخلص
+    const cap = Number(a.spend_cap || 0), spent = Number(a.amount_spent || 0);
+    if (cap > 0 && spent / cap >= 0.9) await require('../alerts').balanceAlert('meta', `سقف صرف الحساب قرب يخلص: اتصرف ${Math.round(spent / 100)} من ${Math.round(cap / 100)}`);
+  } catch (e) { log('error', 'حالة الحساب الإعلاني: ' + e.message); }
+}
+
 async function dailyReport() {
   return withLock('report', async () => {
+    await checkMetaAccount();
     await syncInsights(3);
     const data = snapshot(1);
     if (!data.length) return { skipped: 'مفيش إعلانات' };
@@ -174,4 +188,4 @@ function rejectDecision(reportId) {
   db.prepare("UPDATE reports SET status='rejected' WHERE id=? AND status='pending'").run(reportId);
 }
 
-module.exports = { syncOrders, shopifyReady, syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };
+module.exports = { checkMetaAccount, syncOrders, shopifyReady, syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };
