@@ -36,6 +36,13 @@ deploy() {
   return 1
 }
 
+# لو فيه نشر أو توليد شغال دلوقتي، منعملش restart — نستنى الدورة الجاية (كل دقيقتين)
+BUSY="$APP_DIR/data/busy"
+if [ -f "$BUSY" ] && [ -n "$(find "$BUSY" -mmin -5 2>/dev/null)" ]; then
+  echo "⏳ فيه شغل ماشي ($(tr '\n' ' ' < "$BUSY")) — التحديث مستني"
+  exit 0
+fi
+
 echo "تحديث: ${OLD:0:7} -> ${NEW:0:7}"
 if deploy "$NEW"; then
   echo "✅ اتحدث لـ $(cat $APP_DIR/VERSION)"

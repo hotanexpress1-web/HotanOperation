@@ -19,10 +19,23 @@ function setState(key, value) {
 
 // يمنع إن نفس المهمة تشتغل مرتين في نفس الوقت
 const running = new Set();
+// ملف data/busy بيقول للتحديث الأوتوماتيك «استنى» — عشان ميعملش restart في نص نشر ويقطعه
+const BUSY = () => require('path').join(require('../db').DATA_DIR, 'busy');
+function markBusy() {
+  const fs = require('fs');
+  try {
+    if (running.size) fs.writeFileSync(BUSY(), [...running].join('\n'));
+    else fs.rmSync(BUSY(), { force: true });
+  } catch {}
+}
+try { require('fs').rmSync(BUSY(), { force: true }); } catch {} // بعد أي restart مفيش حاجة شغالة
+
 async function withLock(name, fn) {
   if (running.has(name)) throw new Error('المهمة دي شغالة دلوقتي بالفعل');
   running.add(name);
-  try { return await fn(); } finally { running.delete(name); }
+  markBusy();
+  const beat = setInterval(markBusy, 60000); // يجدّد وقت الملف طول ما الشغل ماشي
+  try { return await fn(); } finally { clearInterval(beat); running.delete(name); markBusy(); }
 }
 
 const publicUrl = (p) => `${(process.env.PUBLIC_URL || '').replace(/\/$/, '')}/media/${p}`;

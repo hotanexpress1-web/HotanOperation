@@ -1,7 +1,7 @@
 // بيصحى كل دقيقة ويشوف لو جه وقت مهمة (بتوقيت القاهرة)
 const cron = require('node-cron');
 const settings = require('./settings');
-const { log } = require('./db');
+const { db, log } = require('./db');
 const { cairoDate, cairoHM, getState, setState } = require('./jobs/util');
 const { runDaily } = require('./jobs/generate');
 const { dailyReport, decide } = require('./jobs/analyze');
@@ -13,7 +13,21 @@ async function once(key, fn) {
   try { await fn(); } catch (e) { log('error', `${key}: ${e.message}`); }
 }
 
+// بعد أي restart: الكريتفات اللي كانت «بتتنشر» واتقطعت — نوقف الـ ad set لو اتعمل ونعلّمها فاشلة عشان تتعاد
+async function recoverInterrupted() {
+  const rows = db.prepare("SELECT id, meta_adset_id FROM creatives WHERE status='publishing'").all();
+  if (!rows.length) return;
+  const meta = require('./clients/meta');
+  for (const r of rows) {
+    if (r.meta_adset_id) await meta.setStatus(r.meta_adset_id, 'PAUSED').catch(() => {});
+    db.prepare("UPDATE creatives SET status='failed', error=? WHERE id=?").run('النشر اتقطع (السيرفر اتعمله restart) — دوس «انشر تاني»', r.id);
+  }
+  log('warn', `${rows.length} كريتف كان بيتنشر واتقطع — اتعلّم فاشل`);
+  require('./clients/telegram').send(`⚠️ ${rows.length} كريتف كان بيتنشر لما السيرفر اتعمله restart — اتعلّموا «فشل» وتقدر تعيد نشرهم من صفحة الكريتفات (C${rows.map((r) => r.id).join('، C')})`).catch(() => {});
+}
+
 function start() {
+  recoverInterrupted().catch((e) => log('warn', 'استرجاع بعد restart: ' + e.message));
   cron.schedule('* * * * *', async () => {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة
     const every = Number(settings.get('orders_every_hours')) || 0;
