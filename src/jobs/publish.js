@@ -60,7 +60,7 @@ async function publishCreative(creativeId) {
       catch (e) { log('warn', `C${c.id}: النشر على صفحة الفيس هيتعاد كمان شوية — ${e.message}`); }
     }
 
-    db.prepare(`UPDATE creatives SET status='live', daily_budget=?, meta_adset_id=?, meta_ad_id=?, meta_creative_id=?, meta_post_id=?, meta_status='PENDING_REVIEW', meta_status_at=datetime('now') WHERE id=?`)
+    db.prepare(`UPDATE creatives SET status='live', daily_budget=?, meta_adset_id=?, meta_ad_id=?, meta_creative_id=?, meta_post_id=?, meta_status='PENDING_REVIEW', meta_status_at=datetime('now'), published_at=COALESCE(published_at, datetime('now')) WHERE id=?`)
       .run(budget, adsetId, adId, creativeMetaId, postId, c.id);
     log('info', `C${c.id} اتنشر (${product.name}) بميزانية ${budget} ج/يوم`);
     return true;

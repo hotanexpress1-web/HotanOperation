@@ -443,6 +443,11 @@ async function handleTelegram(u) {
     await require('./jobs/analyze').syncOrders(back + 2).catch(() => {});
     if (back) await require('./jobs/spend').sendDay(back); else await require('./jobs/spend').sendSoFar();
   }
+  else if (cmd === '/losers' || cmd === '/check') {
+    // /losers = راجع ووقّف الخسرانين دلوقتي · /check = وريني مين هيتوقف من غير ما توقف
+    await telegram.send('⏳ بحسب ربح كل كريتف...');
+    await require('./jobs/losers').run({ dry: cmd === '/check' });
+  }
   else if (cmd === '/excel' || cmd === '/orders') {
     // /excel 30 = آخر ٣٠ يوم · /orders = أوردرات النهارده
     const days = cmd === '/orders' ? 0 : Math.min(90, Math.max(1, Number(m.text.split(/\s+/)[1]) || 7));

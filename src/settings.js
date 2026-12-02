@@ -25,6 +25,11 @@ const DEFAULTS = {
   generate_time: '09:00',
   report_time: '10:00',
   decision_every_hours: '48',
+  auto_pause_losers: '1',     // وقف الكريتفات الخسرانة أوتوماتيك
+  loss_check_hours: '12',     // كل كام ساعة (من 10 الصبح)
+  loss_rate: '50',            // نسبة التسليم اللي بنحكم عليها (%)
+  loss_min_hours: '24',       // أقل مدة تشغيل قبل الحكم
+  loss_min_spend_x: '1',      // أقل صرف قبل الحكم = كام مرة من ميزانية يومه
   max_budget_increase_pct: '50',
   brand_name: '',
   brand_notes: '',            // ملاحظات للهجة البوستات (مثلاً: الدفع عند الاستلام، شحن لكل المحافظات)

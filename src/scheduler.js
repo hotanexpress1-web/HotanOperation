@@ -65,6 +65,12 @@ function start() {
       });
     }
 
+    // وقف الخسرانين كل N ساعة من 10 الصبح (حتى لو الأتمتة مقفولة — بيحمي الفلوس)
+    const lh = Number(settings.get('loss_check_hours')) || 0;
+    if (settings.get('auto_pause_losers') === '1' && lh > 0 && m === 0 && (((h - 10) % lh) + lh) % lh === 0) {
+      once(`losers_${h}`, () => require('./jobs/losers').run());
+    }
+
     // الرصيد كل ربع ساعة (حتى لو الأتمتة مقفولة)
     if (m % 15 === 0 && settings.get('meta_token')) {
       require('./jobs/balance').check().catch(() => {});
