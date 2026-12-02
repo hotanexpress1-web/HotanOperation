@@ -243,6 +243,7 @@ const dlg = $('#productDialog');
 function openProduct(p) {
   const f = $('#productForm');
   f.reset();
+  $('#productErr').textContent = '';
   $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
@@ -257,8 +258,17 @@ $('#productForm').addEventListener('submit', async (e) => {
   const body = Object.fromEntries(new FormData(f));
   const id = body.id; delete body.id;
   for (const k of ['creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max']) body[k] = Number(body[k]);
-  const r = await act(null, () => api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body }), 'اتحفظ ✅');
-  if (r) { dlg.close(); loadHome(); }
+  // الأخطاء بتظهر جوه النافذة (التوست بيبقى ورا النافذة ومش باين)
+  const err = $('#productErr');
+  err.textContent = '';
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    const r = await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
+    dlg.close(); toast(r?.message || 'اتحفظ ✅'); loadHome();
+  } catch (x) {
+    err.textContent = '⚠️ ' + x.message;
+    err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } finally { if (btn) btn.disabled = false; }
 });
 
 $('#masterSwitch').addEventListener('change', (e) => act(null, () => api('/settings', { body: { automation_enabled: e.target.checked ? '1' : '0' } }), e.target.checked ? 'الأتمتة اشتغلت' : 'الأتمتة اتوقفت — مفيش أي حاجة هتتعمل لوحدها'));

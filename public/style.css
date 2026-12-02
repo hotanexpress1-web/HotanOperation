@@ -177,3 +177,6 @@ dialog h3 { margin-bottom: 16px; }
 .pipe input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .pipe .btn { margin-inline-start: auto; }
 .tag.draft { background: var(--yellow); color: #3a2800; }
+
+.form-err { color: var(--red); font-size: 14px; font-weight: 700; margin: 8px 0 0; min-height: 0; }
+.form-err:empty { display: none; }
