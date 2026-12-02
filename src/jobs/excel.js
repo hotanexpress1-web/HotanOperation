@@ -21,7 +21,7 @@ function ordersSheet(from, to) {
     columns: [
       { header: 'التاريخ والوقت' }, { header: 'رقم الأوردر' }, { header: 'ملغي؟' }, { header: 'الدفع' }, { header: 'الشحن' },
       { header: 'العميل' }, { header: 'التليفون' }, { header: 'المحافظة' }, { header: 'المدينة' }, { header: 'العنوان', width: 40 },
-      { header: 'المنتجات', width: 45 }, { header: 'عدد القطع' }, { header: 'الإجمالي', money: true }, { header: 'الشحن (ج)', money: true },
+      { header: 'المنتجات', width: 45 }, { header: 'الوزن (كجم)' }, { header: 'عدد القطع' }, { header: 'الإجمالي', money: true }, { header: 'الشحن (ج)', money: true },
       { header: 'الخصم', money: true }, { header: 'كود الخصم' }, { header: 'طريقة الدفع' }, { header: 'عميل' },
       { header: 'جاي من إعلان؟' }, { header: 'الكريتف' }, { header: 'المنتج المعلَن' }, { header: 'زاوية الكريتف' }, { header: 'ملاحظة العميل', width: 30 },
     ],
@@ -34,6 +34,7 @@ function ordersSheet(from, to) {
         FIN[d.financial] || d.financial || '', FUL[d.fulfillment] || d.fulfillment || '',
         d.customer || '', d.phone || '', d.province || o.province || '', d.city || '', d.address || '',
         items.map((i) => `${i.title}${i.variant ? ' (' + i.variant + ')' : ''} × ${i.qty}`).join(' | '),
+        [...new Set(items.map((i) => i.weight).filter(Boolean))].join(' / '),
         n(items.reduce((s, i) => s + (i.qty || 0), 0)), n(o.amount), n(d.shipping), n(d.discounts), (d.discount_codes || []).join(', '),
         d.payment || '', d.customer_orders == null ? '' : d.customer_orders > 1 ? `متكرر (${d.customer_orders})` : 'جديد',
         o.creative_id ? 'أيوه' : o.utm_source ? `لأ (${o.utm_source})` : 'لأ', o.creative_id ? `C${o.creative_id}` : '',

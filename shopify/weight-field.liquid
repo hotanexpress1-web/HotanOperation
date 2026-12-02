@@ -1,0 +1,29 @@
+{%- comment -%}
+  خانة «الوزن» في صفحة المنتج — بتتحط مرة واحدة في الثيم:
+  Online Store ← Themes ← Customize ← Products ← Default product ← Add block ← Custom liquid ← الصق الكود ده
+  ← اسحب البلوك فوق زرار «أضف للسلة» ← Save.
+  الوزن بيتسجل مع الأوردر (line item property اسمها «الوزن») وبيظهر في الأوردر على Shopify وفي ملف الإكسيل.
+{%- endcomment -%}
+<div class="hotan-weight" style="margin: 1rem 0;">
+  <label for="hotan-weight-{{ section.id }}" style="display:block; font-weight:600; margin-bottom:.4rem;">
+    وزنك بالكيلو — عشان نتأكد إن المقاس مظبوط عليك
+  </label>
+  <input
+    id="hotan-weight-{{ section.id }}"
+    type="number" inputmode="numeric" min="30" max="200" step="1" required
+    name="properties[الوزن]"
+    placeholder="مثلاً 75"
+    style="width:100%; max-width:220px; padding:.7rem .9rem; border:1px solid #bbb; border-radius:6px; font-size:16px;">
+</div>
+<script>
+  // بيربط الخانة بفورم «أضف للسلة» في أي ثيم (Dawn وغيره)
+  (function () {
+    var input = document.getElementById('hotan-weight-{{ section.id }}');
+    if (!input) return;
+    var section = input.closest('section, .shopify-section') || document;
+    var form = section.querySelector('form[action*="/cart/add"]') || document.querySelector('form[action*="/cart/add"]');
+    if (!form) return;
+    if (!form.id) form.id = 'hotan-product-form-{{ section.id }}';
+    input.setAttribute('form', form.id);
+  })();
+</script>

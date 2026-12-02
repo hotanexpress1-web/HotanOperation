@@ -59,7 +59,7 @@ const ORDER_BASE = `id name createdAt cancelledAt cancelReason displayFinancialS
       currentSubtotalPriceSet { shopMoney { amount } }
       totalShippingPriceSet { shopMoney { amount } }
       totalDiscountsSet { shopMoney { amount } }
-      lineItems(first: 30) { nodes { title variantTitle quantity sku originalUnitPriceSet { shopMoney { amount } } } }
+      lineItems(first: 30) { nodes { title variantTitle quantity sku originalUnitPriceSet { shopMoney { amount } } customAttributes { key value } } }
       customerJourneySummary {
         firstVisit { landingPage source utmParameters { source medium campaign content } }
         lastVisit { landingPage source utmParameters { source medium campaign content } }
@@ -94,6 +94,11 @@ function utmOf(o) {
 }
 
 const amt = (m) => Number(m?.shopMoney?.amount || 0);
+// الوزن اللي العميل كتبه في صفحة المنتج (line item property اسمها «الوزن»)
+const weightOf = (attrs) => {
+  const a = (attrs || []).find((x) => /الوزن|weight/i.test(x.key));
+  return a ? String(a.value).trim() : null;
+};
 
 // كل الطلبات من تاريخ معين (ISO) — بالتفاصيل الكاملة
 async function ordersSince(sinceIso) {
@@ -132,7 +137,8 @@ async function ordersSince(sinceIso) {
           financial: o.displayFinancialStatus, fulfillment: o.displayFulfillmentStatus, cancel_reason: o.cancelReason || null,
           payment: (o.paymentGatewayNames || []).join(', '), discount_codes: o.discountCodes || [],
           subtotal: amt(o.currentSubtotalPriceSet), shipping: amt(o.totalShippingPriceSet), discounts: amt(o.totalDiscountsSet),
-          items: (o.lineItems?.nodes || []).map((i) => ({ title: i.title, variant: i.variantTitle, qty: i.quantity, sku: i.sku, price: amt(i.originalUnitPriceSet) })),
+          items: (o.lineItems?.nodes || []).map((i) => ({ title: i.title, variant: i.variantTitle, qty: i.quantity, sku: i.sku, price: amt(i.originalUnitPriceSet),
+            weight: weightOf(i.customAttributes) })),
           customer: o.customer?.displayName || addr.name || null,
           customer_orders: o.customer?.numberOfOrders != null ? Number(o.customer.numberOfOrders) : null,
           phone: addr.phone || o.phone || null, email: o.email || null,
