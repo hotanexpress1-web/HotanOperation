@@ -308,7 +308,9 @@ async function handleTelegram(u) {
 app.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(__dirname, '..', 'public', 'index.html')) : res.sendStatus(404)));
 
 app.listen(PORT, '127.0.0.1', () => {
-  log('info', `اللوحة شغالة على ${PORT}`);
+  let version = '';
+  try { version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim(); } catch { /* أول تشغيل */ }
+  log('info', `اللوحة شغالة على ${PORT}${version ? ` — النسخة: ${version}` : ''}`);
   if (process.env.NO_SCHEDULER !== '1') require('./scheduler').start();
   if (settings.get('telegram_token') && process.env.PUBLIC_URL) registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message));
 });

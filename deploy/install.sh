@@ -27,6 +27,7 @@ mkdir -p "$APP_DIR"
 if [ "$SRC_DIR" != "$APP_DIR" ]; then
   cp -r "$SRC_DIR"/src "$SRC_DIR"/public "$SRC_DIR"/deploy "$SRC_DIR"/package.json "$SRC_DIR"/package-lock.json "$APP_DIR"/
 fi
+git -C "$SRC_DIR" log -1 --format='%h %s' > "$APP_DIR/VERSION" 2>/dev/null || true
 cd "$APP_DIR"
 npm ci --omit=dev
 
@@ -65,6 +66,32 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now ads-manager
 systemctl restart ads-manager
+
+echo "==> التحديث الأوتوماتيك من GitHub (كل دقيقتين)"
+if [ -d "$SRC_DIR/.git" ] && [ "$SRC_DIR" != "$APP_DIR" ]; then
+  cat > /etc/systemd/system/ads-autoupdate.service <<UNIT
+[Unit]
+Description=Ads Manager auto-update from GitHub
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $SRC_DIR/deploy/update.sh
+UNIT
+  cat > /etc/systemd/system/ads-autoupdate.timer <<UNIT
+[Unit]
+Description=Check GitHub for Ads Manager updates every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now ads-autoupdate.timer
+fi
 
 echo "==> HTTPS (Caddy)"
 cat > /etc/caddy/Caddyfile <<CADDY

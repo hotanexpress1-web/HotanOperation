@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# تحديث أوتوماتيك: بيشتغل كل دقيقتين (systemd timer)، ولو فيه نسخة جديدة على GitHub بينزلها ويعيد التشغيل.
+# لو النسخة الجديدة مشتغلتش، بيرجع للنسخة اللي قبلها لوحده.
+set -uo pipefail
+SRC_DIR=/opt/src-ads
+APP_DIR=/opt/ads-manager
+BRANCH=main
+exec 9>/run/ads-autoupdate.lock
+flock -n 9 || exit 0
+
+cd "$SRC_DIR" || exit 1
+git fetch -q origin "$BRANCH" || { echo "fetch failed"; exit 0; }
+OLD=$(git rev-parse HEAD)
+NEW=$(git rev-parse "origin/$BRANCH")
+[ "$OLD" = "$NEW" ] && exit 0
+BAD=$(git rev-parse -q --verify refs/ads/bad 2>/dev/null || true)
+[ "$NEW" = "$BAD" ] && exit 0   # النسخة دي اتجربت وفشلت — مستنيين تصليح
+
+deploy() {
+  local rev=$1
+  git -C "$SRC_DIR" reset -q --hard "$rev" || return 1
+  local lock_changed=1
+  cmp -s "$SRC_DIR/package-lock.json" "$APP_DIR/package-lock.json" && lock_changed=0
+  rm -rf "$APP_DIR/src" "$APP_DIR/public" "$APP_DIR/deploy"
+  cp -r "$SRC_DIR"/src "$SRC_DIR"/public "$SRC_DIR"/deploy "$SRC_DIR"/package.json "$SRC_DIR"/package-lock.json "$APP_DIR"/
+  git -C "$SRC_DIR" log -1 --format='%h %s' > "$APP_DIR/VERSION"
+  if [ "$lock_changed" = 1 ]; then (cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund) || return 1; fi
+  chown -R adsmgr:adsmgr "$APP_DIR"
+  systemctl restart ads-manager
+  # نستنى ونتأكد إن اللوحة بترد
+  for i in $(seq 1 15); do
+    sleep 2
+    code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/overview || true)
+    [ "$code" = "401" ] || [ "$code" = "200" ] && return 0
+  done
+  return 1
+}
+
+echo "تحديث: ${OLD:0:7} -> ${NEW:0:7}"
+if deploy "$NEW"; then
+  echo "✅ اتحدث لـ $(cat $APP_DIR/VERSION)"
+else
+  echo "❌ النسخة ${NEW:0:7} مشتغلتش — راجعين لـ ${OLD:0:7}"
+  deploy "$OLD" && echo "↩️ رجعنا للنسخة القديمة" || echo "⚠️ الرجوع فشل كمان"
+  # منحاولش ننزل نفس النسخة البايظة تاني لحد ما ييجي commit جديد
+  git -C "$SRC_DIR" update-ref refs/ads/bad "$NEW"
+fi
