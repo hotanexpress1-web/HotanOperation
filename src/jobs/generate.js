@@ -34,9 +34,29 @@ function loadRefImages(productId) {
 }
 
 // ملخص أداء الكريتفات القديمة عشان Claude يتعلم منها
+// كل كريتف: الزاوية، والمشهد، والهوك، وأداؤه، وحكمه (كسبان / خسران / لسه بيتعلم) — مترتبين الأحسن الأول
 function pastPerformance(productId) {
-  const rows = db.prepare("SELECT id, angle, headline, kind, status FROM creatives WHERE product_id = ? AND status IN ('live','paused') ORDER BY id DESC LIMIT 40").all(productId);
-  return rows.map((r) => ({ ...r, ...creativeStats(r.id, cairoDate(-30)).lifetime })).filter((r) => r.spend > 0);
+  const rows = db.prepare(`SELECT c.id, c.angle, c.headline, c.kind, c.status, c.image_prompt, c.post_text, c.daily_budget, c.based_on, p.unit_cost
+    FROM creatives c JOIN products p ON p.id=c.product_id WHERE c.product_id = ? AND c.status IN ('live','paused') ORDER BY c.id DESC LIMIT 40`).all(productId);
+  const { lifetime } = require('./losers');
+  const out = rows.map((r) => {
+    const s = creativeStats(r.id, cairoDate(-30)).lifetime;
+    if (!(s.spend > 0)) return null;
+    const L = lifetime(r);
+    const cost = Number(r.unit_cost) || 0;
+    const profit50 = cost ? Math.round(L.at(0.5)) : null;
+    const enough = s.spend >= (Number(r.daily_budget) || 0) * 0.5; // صرف نص ميزانية يوم على الأقل عشان نحكم
+    const verdict = !enough ? 'لسه بيتعلم' : cost ? (profit50 > 0 ? 'كسبان' : 'خسران') : (s.orders ? 'جاب أوردرات' : 'مجابش');
+    return {
+      id: `C${r.id}`, verdict, status: r.status, kind: r.kind, angle: r.angle, headline: r.headline,
+      scene: (r.image_prompt || '').slice(0, 300), hook: String(r.post_text || '').split('\n')[0].slice(0, 120),
+      based_on: r.based_on ? `C${r.based_on}` : null,
+      spend: Math.round(s.spend), orders: s.orders, cost_per_order: s.cost_per_order, messages: s.messages,
+      ctr: s.impressions ? +(100 * s.link_clicks / s.impressions).toFixed(2) : null, profit_if_50pct_delivered: profit50,
+    };
+  }).filter(Boolean);
+  const rank = { 'كسبان': 0, 'جاب أوردرات': 1, 'لسه بيتعلم': 2, 'مجابش': 3, 'خسران': 4 };
+  return out.sort((a, b) => (rank[a.verdict] - rank[b.verdict]) || ((b.profit_if_50pct_delivered ?? -1e9) - (a.profit_if_50pct_delivered ?? -1e9)) || ((a.cost_per_order ?? 1e9) - (b.cost_per_order ?? 1e9)));
 }
 
 async function planConcepts(product, count, withVideo) {
@@ -63,7 +83,15 @@ ${notes ? 'ملاحظات صاحب البراند: ' + notes : ''}`;
 ${history.length ? JSON.stringify(history) : 'لسه مفيش بيانات'}
 
 المطلوب: ${imageCount} فكرة صورة إعلان مختلفين تمامًا عن بعض${withVideo ? ' + فكرة واحدة لفيديو slideshow (هيتعمل من نفس الصور)' : ''}.
-- كرّر وطوّر الزوايا اللي نجحت، وجرّب زوايا جديدة بدل اللي فشلت.
+${(() => {
+  const win = history.filter((h) => h.verdict === 'كسبان' || (h.verdict === 'جاب أوردرات' && h.cost_per_order));
+  if (!win.length) return '- لسه مفيش كسبان واضح: جرّب زوايا متنوعة ومختلفة عن اللي اتعملت قبل كده، وابعد عن زوايا اللي حكمهم «خسران» أو «مجابش».';
+  const nIter = Math.max(1, Math.round(imageCount * 0.6));
+  return `- الكسبانين (مترتبين الأحسن الأول): ${win.slice(0, 3).map((h) => h.id).join('، ')}.
+- اعمل ${nIter} من الـ${imageCount} أفكار «تطوير» لزاوية كسبان: نفس الطريقة اللي نجحت (نوع المشهد وطريقة عرض المنتج والألوان ونوع الهوك والنبرة)، بس بتنفيذ جديد — مكان أو خلفية أو موديلز أو تكوين أو إضاءة مختلفة، وعنوان وهوك ونص بوست جداد. ممنوع تكرر نفس المشهد أو نفس العنوان أو نفس الهوك بتاع الكسبان أو أي كريتف قبله.
+- والباقي (${imageCount - nIter}) زوايا جديدة تمامًا للتجربة، مختلفة عن الكسبانين وعن الخسرانين.
+- في كل فكرة اكتب based_on: رقم الكريتف الكسبان اللي بتطوّره (مثلاً "C2")، أو "new" لو زاوية جديدة.`;
+})()}
 ${colorList(product).length > 1
     ? `- شرط أساسي: كل صورة لازم يظهر فيها كل ألوان المنتج مع بعض (${colorList(product).join('، ')}) — ولا صورة بلون واحد.
 - نوّع في طريقة عرض الألوان كلها: مجموعة موديلز كل واحد لابس لون في الشارع / فلات لاي للألوان جنب بعض / رصّة متطبّقة / على شماعات في رف / كلوز أب على الخامة والألوان ورا / عرض «اختار لونك»...`
@@ -81,7 +109,7 @@ ${colorList(product).length > 1
   ممنوع (سياسات فيسبوك وإلا الإعلان هيترفض): متكلمش العميل عن صفاته الشخصية أو جسمه أو وزنه أو حالته («إنت تخين؟»، «لو جسمك…»)، ومتقولش «أرخص سعر في مصر» أو أرقام مبيعات أو شهادات مش موجودة، ومتعملش إلحاح كداب («آخر قطعة») إلا لو مذكور في العرض.
 
 رجّع JSON بس بالشكل ده:
-{"images":[{"angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
+{"images":[{"based_on":"C2 أو new","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
 
   const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 6000 });
   const plan = claude.extractJson(text);
@@ -170,8 +198,9 @@ async function generateForProduct(product, { force = false, publish = true, skip
       const file = `p${product.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
       fs.writeFileSync(path.join(DATA_DIR, 'media', 'creatives', file), img.buffer);
       imageFiles.push(file);
-      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget, ad_goal)
-        VALUES (?, ?, 'image', ?, ?, ?, ?, ?, ?, ?)`).run(product.id, today, concept.angle, concept.headline, concept.post_text, concept.image_prompt, JSON.stringify([file]), product.budget_per_creative, goalOf(product));
+      const basedOn = Number(String(concept.based_on || '').replace(/\D/g, '')) || null;
+      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget, ad_goal, based_on)
+        VALUES (?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?)`).run(product.id, today, concept.angle, concept.headline, concept.post_text, concept.image_prompt, JSON.stringify([file]), product.budget_per_creative, goalOf(product), basedOn);
       created.push(r.lastInsertRowid);
     } catch (e) {
       log('error', `«${product.name}» صورة فشلت: ${e.message}`);
@@ -221,7 +250,7 @@ async function publishWithReport(product, created) {
     const n = `${i + 1} من ${created.length}`;
     if (good) {
       ok++;
-      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}`;
+      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
       const file = JSON.parse(c.files || '[]')[0];
       if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap).catch(() => tg(cap));
       else await tg(cap);
