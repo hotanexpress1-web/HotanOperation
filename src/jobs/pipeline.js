@@ -68,6 +68,10 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
     if (!settings.get('anthropic_key')) errors.push('مفتاح Claude مش متحط في الإعدادات');
     if (!settings.get('gemini_key')) errors.push('مفتاح Gemini مش متحط في الإعدادات');
     if (perDay < 1) errors.push('عدد الكريتفات في اليوم لازم يكون 1 على الأقل');
+    // صور كتير ومفيش ألوان مكتوبة = غالبًا ألوان/تصميمات مختلفة والنظام هيفتكرها زوايا لقطعة واحدة
+    const colorsN = String(p.colors || '').split(/[-–,،\/|\n]+/).map((x) => x.trim()).filter(Boolean).length;
+    if (imgs > 1 && colorsN < 2) warnings.push(`المنتج فيه ${imgs} صور وخانة الألوان ${colorsN ? 'فيها لون واحد' : 'فاضية'} — لو الصور دي ألوان أو تصميمات مختلفة اكتبها في «الألوان المتاحة» (بنفس ترتيب الصور)، وإلا الكريتفات مش هتجمعها في صورة واحدة وصفحة Shopify مش هيبقى فيها اختيار لون`);
+    if (!String(p.sizes || '').trim() && (String(p.ask_weight) === '1' || /هودي|سويت|تيشيرت|بنطلون|جاكيت|قميص|تريكو|بلوفر/.test(p.name))) warnings.push('خانة المقاسات فاضية — صفحة Shopify مش هيبقى فيها اختيار مقاس');
   }
   if (!/^https:\/\//.test(process.env.PUBLIC_URL || '')) errors.push('PUBLIC_URL على السيرفر مش https — Shopify وتليجرام مش هيعرفوا يجيبوا الصور');
   if ((shopify || creative) && !price) errors.push('سعر المنتج مش مظبوط');
