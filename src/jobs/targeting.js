@@ -12,14 +12,15 @@ async function suggestKeywords(product) {
     system: 'انت خبير استهداف إعلانات فيسبوك في السوق المصري. بترجّع JSON بس.',
     messages: [{ role: 'user', content: `منتج ملابس مصري:
 الاسم: ${product.name}
-الوصف: ${product.description || '-'}
+الوصف: ${product.description || '-'}${product.creative_notes ? `\nتعليمات صاحب البراند عن المنتج: ${product.creative_notes}` : ''}
 السعر: ${product.price || '-'}
 السن: ${product.age_min || 18}-${product.age_max || 45} · النوع: ${product.genders || 'all'}
 الهدف: ${goal}
 
 اقترح 10 اهتمامات (Interests) من اللي موجودة فعلًا في Meta Ads، بالإنجليزي وبنفس أسمائها في فيسبوك، تجيب ناس هتشتري المنتج ده في مصر.
 نوّع بين: نوع اللبس (مثلاً Hoodie, Streetwear)، الموضة والبراندات المشابهة (مثلاً Fashion, Zara, H&M, Nike)، والتسوق (Online shopping).
-متحطش اهتمامات واسعة جدًا بس ولا ضيقة جدًا. رجّع: {"interests":["...", "..."]}` }],
+متحطش اهتمامات واسعة جدًا بس ولا ضيقة جدًا.
+خد بالك: ده منتج لبس، وكلمات في الاسم زي «غطس» و«ليكرا» و«بوليستر» و«ميلتون» و«فيسكوز» و«قطن» و«تريكو» و«جبردين» أسماء خامات في السوق المصري مش نشاط — «بنطلون غطس» يعني بنطلون بقماش غطس (ستريتش)، مش لبس سباحة أو غوص. استهدف ناس هتلبس المنتج ده مش هواة النشاط. رجّع: {"interests":["...", "..."]}` }],
   });
   return (claude.extractJson(text).interests || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 12);
 }

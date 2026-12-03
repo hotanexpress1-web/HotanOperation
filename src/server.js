@@ -334,6 +334,10 @@ app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC 
 app.get('/api/settings', wrap(() => ({ ...settings.publicView(), public_url: process.env.PUBLIC_URL || '' })));
 app.post('/api/settings', wrap(async (req) => {
   settings.setMany(req.body);
+  // توكن فيسبوك جديد → نعيد محاولة نشر بوستات الإعلانات على الصفحة
+  if (req.body.meta_token && !String(req.body.meta_token).startsWith('••')) {
+    db.prepare("UPDATE creatives SET feed_tries=0 WHERE meta_post_id IS NULL AND status IN ('live','paused') AND meta_creative_id IS NOT NULL").run();
+  }
   if (req.body.telegram_token && !String(req.body.telegram_token).startsWith('••') && process.env.PUBLIC_URL) {
     await registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message));
   }

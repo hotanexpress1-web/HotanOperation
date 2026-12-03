@@ -49,6 +49,17 @@ async function feedPosts() {
       }
       db.prepare('UPDATE creatives SET feed_tries=?, feed_error=? WHERE id=?').run(tries, 'البوست لسه متجهّزش من فيسبوك', r.id);
     } catch (e) {
+      // مشكلة صلاحية = هتفشل مع كل البوستات: نوقف المحاولات كلها ونبعت رسالة واحدة بالحل
+      if (/permission|\(#10\)|\(#100\)|\(#200\)|pages_manage_posts/i.test(e.message)) {
+        db.prepare("UPDATE creatives SET feed_tries=6, feed_error=? WHERE meta_post_id IS NULL AND feed_tries < 6").run(e.message.slice(0, 300));
+        const { getState, setState } = require('./util');
+        const last = Number(getState('feed_perm_alert') || 0);
+        if (Date.now() - last > 24 * 3600000) {
+          setState('feed_perm_alert', String(Date.now()));
+          await telegram.send(`⚠️ بوستات الإعلانات مش بتتنشر على صفحة الفيس لأن التطبيق ناقصه صلاحية النشر (pages_manage_posts).\nالإعلانات نفسها شغالة عادي.\n\nالحل: Meta for Developers ← تطبيقك ← Use cases / Permissions ← ضيف pages_manage_posts و pages_read_engagement، وبعدها Business settings ← System users ← hotan-ads ← Generate new token واختار الصلاحيتين دول، وحط التوكن الجديد في الإعدادات.\n\n(مش هبعت الرسالة دي تاني قبل 24 ساعة، والمحاولات اتوقفت لحد ما التوكن يتغيّر)`).catch(() => {});
+        }
+        break;
+      }
       db.prepare('UPDATE creatives SET feed_tries=?, feed_error=? WHERE id=?').run(tries, e.message.slice(0, 300), r.id);
       if (tries >= 6) {
         await telegram.send(`⚠️ C${r.id} («${r.name}»): الإعلان شغال عادي، بس البوست متنشرش على صفحة الفيس.\nالسبب من فيسبوك: ${e.message.slice(0, 300)}`).catch(() => {});

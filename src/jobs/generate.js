@@ -137,8 +137,16 @@ ${(() => {
 رجّع JSON بس بالشكل ده:
 {"images":[{"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
 
-  const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 6000 });
-  const plan = claude.extractJson(text);
+  const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 10000 });
+  let plan;
+  try { plan = claude.extractJson(text); }
+  catch (e) {
+    // Claude ساعات بيحط علامة تنصيص جوه نص البوست فالـ JSON يبوظ — نطلب منه يصلّحه مرة واحدة
+    log('warn', `«${product.name}»: خطة الكريتفات رجعت JSON مكسور (${e.message}) — بطلب تصليحها`);
+    const fixed = await claude.ask({ system: 'بترجّع JSON صالح بس، من غير أي كلام قبله أو بعده.', maxTokens: 8000,
+      messages: [{ role: 'user', content: `الـ JSON ده مكسور (${e.message}). صلّحه من غير ما تغيّر المحتوى: حوّل أي علامة " جوه النصوص لـ «» أو اعملها escape، ورجّعه كامل:\n${text}` }] });
+    plan = claude.extractJson(fixed);
+  }
   plan.images = (plan.images || []).slice(0, imageCount);
   return plan;
 }
