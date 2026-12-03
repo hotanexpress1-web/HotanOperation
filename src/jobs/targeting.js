@@ -127,4 +127,18 @@ function snapshot(product) {
   };
 }
 
-module.exports = { ensureInterests, ensureGeo, describe, suggestKeywords, applyToLive, snapshot };
+// فيسبوك بيلغي/يدمج اهتمامات (زي Pull&Bear) — الإعلان بيترفض برسالة فيها deprecated_interest_id
+// بنشيل الاهتمامات دي من المنتج ونرجّع عددهم (0 = الخطأ مش بسببها)
+function dropDeprecated(product, message) {
+  const ids = [...String(message || '').matchAll(/deprecated_interest_id"?\s*:\s*"?(\d+)/g)].map((x) => x[1]);
+  if (!ids.length) return [];
+  const list = meta.parseInterests(product.interests);
+  const removed = list.filter((i) => ids.includes(String(i.id)));
+  const keep = list.filter((i) => !ids.includes(String(i.id)));
+  db.prepare('UPDATE products SET interests=? WHERE id=?').run(JSON.stringify(keep), product.id);
+  product.interests = JSON.stringify(keep);
+  log('warn', `«${product.name}»: شلت اهتمامات فيسبوك لغاها: ${removed.map((i) => i.name).join('، ') || ids.join('، ')}`);
+  return removed.length ? removed.map((i) => i.name) : ids;
+}
+
+module.exports = { ensureInterests, ensureGeo, describe, suggestKeywords, applyToLive, snapshot, dropDeprecated };

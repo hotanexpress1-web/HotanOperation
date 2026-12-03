@@ -198,7 +198,15 @@ async function generateForProduct(product, { force = false, publish = true, skip
     const ints = await targeting.ensureInterests(product);
     const g = await targeting.ensureGeo(product);
     let est = null;
-    try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e) { log('warn', 'حجم الجمهور: ' + e.message); }
+    try { est = await meta.audienceEstimate(meta.targetingFor(product)); }
+    catch (e) {
+      // لو السبب اهتمام فيسبوك لغاه: نشيله قبل ما نعمل الإعلانات ونحسب تاني
+      const dropped = targeting.dropDeprecated(product, e.message);
+      if (dropped.length) {
+        await tg(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف`);
+        try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e2) { log('warn', 'حجم الجمهور: ' + e2.message); }
+      } else log('warn', 'حجم الجمهور: ' + e.message);
+    }
     let warn = '';
     if (g.missing.length) warn += `\n⚠️ محافظات ملقتهاش في فيسبوك واتشالت: ${g.missing.join('، ')}${g.keys.length ? '' : ' — الإعلانات هتشتغل على مصر كلها'}`;
     if (!meta.advantageOn(product) && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';

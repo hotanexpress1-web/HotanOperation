@@ -50,7 +50,15 @@ async function publishCreative(creativeId) {
 
     await require('./targeting').ensureGeo(product).catch((e) => log('warn', 'المحافظات: ' + e.message));
     const label = `C${c.id} · ${product.name} · ${c.batch_date} · ${c.angle || c.kind}`.slice(0, 200);
-    adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
+    try {
+      adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
+    } catch (e) {
+      // اهتمام فيسبوك لغاه → نشيله من المنتج ونحاول تاني مرة واحدة
+      const dropped = require('./targeting').dropDeprecated(product, e.message);
+      if (!dropped.length) throw e;
+      require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`).catch(() => {});
+      adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
+    }
     const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link });
     const adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
 
