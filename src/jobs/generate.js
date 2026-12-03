@@ -157,7 +157,7 @@ HERO RULE: the advertised product ("${product.name}") must be the dominant, clea
 })()}
 Add bold, clean Arabic text, exactly as written, correctly connected right-to-left Arabic letters, no spelling changes:
 1) Headline: "${concept.headline}"
-2) A clear price badge: "${concept.price_badge}"
+2) ONE clear price badge, exactly once in the whole image (never repeat the price): "${concept.price_badge}"
 No other text, no watermarks, no fake logos. Photorealistic professional commercial photography, sharp, well lit, mobile-feed friendly composition with the product as the hero.`;
 }
 
