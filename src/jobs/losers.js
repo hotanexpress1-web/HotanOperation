@@ -97,4 +97,21 @@ async function run({ dry = false } = {}) {
   });
 }
 
-module.exports = { evaluate, run };
+// اقتصاديات كل كريتف شغال (للتقرير والقرار): الربح المتوقع عند كل نسبة تسليم + أقصى تكلفة أوردر من غير خسارة
+function economics() {
+  const rows = db.prepare(`SELECT c.*, p.name, p.unit_cost, p.price FROM creatives c JOIN products p ON p.id=c.product_id
+    WHERE c.status IN ('live','paused') AND c.ad_goal='website' ORDER BY c.id`).all();
+  return rows.map((c) => {
+    const L = lifetime(c);
+    const cost = Number(c.unit_cost) || 0;
+    const perOrder = L.orders ? (L.value - L.pieces * cost) / L.orders : null; // هامش الأوردر الواحد لو اتسلّم
+    return {
+      creative_id: c.id, product: c.name, status: c.status, unit_cost: cost || null,
+      lifetime_spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, cpa: L.orders ? Math.round(L.spend / L.orders) : null,
+      expected_profit: cost ? Object.fromEntries(RATES.map((r) => [`${r * 100}%`, Math.round(L.at(r))])) : 'تكلفة القطعة مش متحطوطة',
+      breakeven_cpa_at_50: cost && perOrder != null ? Math.round(perOrder * 0.5) : null,
+    };
+  });
+}
+
+module.exports = { evaluate, run, economics, lifetime };
