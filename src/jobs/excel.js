@@ -199,13 +199,13 @@ function summarySheet(rows) {
   };
 }
 
-async function sendNewOrders(sinceIso, untilIso) {
+async function sendNewOrders(sinceIso, untilIso, { title = '🛒 الأوردرات الجديدة', mark = true, full = false } = {}) {
   const sheet = ordersSheet(null, null, { sinceIso, untilIso });
   const rows = ordersSheet.last;
-  const fmt = (iso) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const fmt = (iso) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'short', ...(full ? { day: 'numeric', month: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
   const period = `${fmt(sinceIso)} ← ${fmt(untilIso)}`;
   if (!rows.length) {
-    await telegram.send(`🛒 مفيش أوردرات جديدة (${period})`);
+    await telegram.send(`🛒 مفيش أوردرات ${mark ? 'جديدة ' : ''}(${period})`);
     return { orders: 0 };
   }
   const ok = rows.filter((o) => !o.cancelled);
@@ -214,8 +214,8 @@ async function sendNewOrders(sinceIso, untilIso) {
   const pieces = ok.reduce((s, o) => s + (JSON.parse(o.details || '{}').items || []).reduce((n, i) => n + (i.qty || 0), 0), 0);
   const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).format(new Date(untilIso)).replace(/[^\d]+/g, '-');
   await telegram.sendDocument(xlsx.build([sheet, summarySheet(rows)]), `orders_${stamp}.xlsx`,
-    `🛒 الأوردرات الجديدة (${period})\n📦 ${ok.length} أوردر · ${pieces} قطعة · ${revenue.toLocaleString('en')} ج\n📣 منهم من الإعلانات: ${fromAds}${rows.length - ok.length ? `\n❌ ملغي: ${rows.length - ok.length}` : ''}`);
-  db.prepare(`UPDATE shopify_orders SET notified=1 WHERE created_at > ? AND created_at <= ?`).run(sinceIso, untilIso);
+    `${title} (${period})\n📦 ${ok.length} أوردر · ${pieces} قطعة · ${revenue.toLocaleString('en')} ج\n📣 منهم من الإعلانات: ${fromAds}${rows.length - ok.length ? `\n❌ ملغي: ${rows.length - ok.length}` : ''}`);
+  if (mark) db.prepare(`UPDATE shopify_orders SET notified=1 WHERE created_at > ? AND created_at <= ?`).run(sinceIso, untilIso);
   return { orders: rows.length };
 }
 

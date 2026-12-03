@@ -425,7 +425,10 @@ async function handleTelegram(u) {
   // كلمات من غير «/» كمان: top up / شحن / رصيد / امبارح …
   const ALIAS = { 'top up': '/topup', topup: '/topup', 'شحن': '/topup', 'اشحن': '/topup', 'رصيد': '/balance', 'الرصيد': '/balance', 'امبارح': '/yesterday', 'تقرير امبارح': '/yesterday', 'الخسرانين': '/check' };
   const plain = m.text.trim().toLowerCase().replace(/\s+/g, ' ');
-  const cmd = ALIAS[plain] || m.text.trim().split(/[\s@]/)[0].toLowerCase();
+  const first = m.text.trim().split(/[\s@]/)[0].toLowerCase();
+  const WORDS = { 'اوردرات': '/orders', 'أوردرات': '/orders', 'الاوردرات': '/orders', 'الأوردرات': '/orders', 'طلبات': '/orders', 'الطلبات': '/orders' };
+  const cmd = ALIAS[plain] || WORDS[first] || first;
+  const args = m.text.trim().split(/\s+/).slice(1).join(' ').replace(/^@\S+\s*/, '');
   // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
     await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
@@ -451,6 +454,19 @@ async function handleTelegram(u) {
     // /losers = راجع ووقّف الخسرانين دلوقتي · /check = وريني مين هيتوقف من غير ما توقف
     await telegram.send('⏳ بحسب ربح كل كريتف...');
     await require('./jobs/losers').run({ dry: cmd === '/check' });
+  }
+  else if (cmd === '/orders' && args) {
+    // /orders <بداية> <نهاية> — أوردرات فترة بالظبط في ملف إكسيل
+    const tr = require('./jobs/timerange');
+    const r = tr.parse(args);
+    if (r.error) {
+      await telegram.send(`❌ ${r.error}\n\nأمثلة:\n/orders 10 14 ← النهارده من 10 الصبح لـ 2 الضهر\n/orders امبارح 8 النهارده 8\n/orders 2/12 10:00 3/12 9:00\n/orders 1/12 2/12 ← يومين كاملين\n/orders 10م 2ص ← من 10 بالليل لـ 2 الصبح\nوممكن تكتب «اوردرات» بدل /orders`);
+      return;
+    }
+    await telegram.send(`⏳ بسحب الأوردرات من Shopify (${tr.show(r.since)} ← ${tr.show(r.until)})...`);
+    const days = Math.min(60, Math.ceil((Date.now() - r.since.getTime()) / 86400000) + 1);
+    await require('./jobs/analyze').syncOrders(days).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
+    await require('./jobs/excel').sendNewOrders(r.since.toISOString(), r.until.toISOString(), { title: '🛒 أوردرات الفترة', mark: false, full: true });
   }
   else if (cmd === '/excel' || cmd === '/orders') {
     // /excel 30 = آخر ٣٠ يوم · /orders = أوردرات النهارده
