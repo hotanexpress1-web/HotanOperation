@@ -499,5 +499,6 @@ app.listen(PORT, '127.0.0.1', () => {
   try { version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim(); } catch { /* أول تشغيل */ }
   log('info', `اللوحة شغالة على ${PORT}${version ? ` — النسخة: ${version}` : ''}`);
   if (process.env.NO_SCHEDULER !== '1') require('./scheduler').start();
-  if (settings.get('telegram_token') && process.env.PUBLIC_URL) registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message));
+  // لو النت لسه مقامش بعد الـ restart نحاول تاني بعد دقيقة (الـ webhook القديم بيفضل شغال لأن السر ثابت)
+  if (settings.get('telegram_token') && process.env.PUBLIC_URL) registerWebhook().catch(() => setTimeout(() => registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message)), 60000));
 });
