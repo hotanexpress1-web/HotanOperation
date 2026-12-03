@@ -395,11 +395,16 @@ async function handleTelegram(u) {
     const q = u.callback_query;
     if (String(q.message?.chat?.id) !== allowed) return;
     const [kind, id, ans] = String(q.data).split(':');
-    if (!['dec', 'shp'].includes(kind)) return;
+    if (!['dec', 'shp', 'os'].includes(kind)) return;
     // في التشانل أي مشترك يقدر يدوس الزرار — فبنقبل الموافقة من أدمن التشانل بس
     const member = await telegram.call('getChatMember', { chat_id: q.message.chat.id, user_id: q.from.id }).catch(() => null);
     if (!member || !['creator', 'administrator'].includes(member.status)) {
       await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'الموافقة للأدمن بس', show_alert: true }).catch(() => {});
+      return;
+    }
+    if (kind === 'os') { // شيت الأوردرات: اختيار الوقت بالزراير
+      await telegram.call('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {});
+      await require('./jobs/ordersPicker').handle(q);
       return;
     }
     await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
@@ -423,7 +428,7 @@ async function handleTelegram(u) {
   const m = u.message || u.channel_post;
   if (!m || !m.text) return;
   // كلمات من غير «/» كمان: top up / شحن / رصيد / امبارح …
-  const ALIAS = { 'top up': '/topup', topup: '/topup', 'شحن': '/topup', 'اشحن': '/topup', 'رصيد': '/balance', 'الرصيد': '/balance', 'امبارح': '/yesterday', 'تقرير امبارح': '/yesterday', 'الخسرانين': '/check' };
+  const ALIAS = { 'top up': '/topup', topup: '/topup', 'شحن': '/topup', 'اشحن': '/topup', 'رصيد': '/balance', 'الرصيد': '/balance', 'امبارح': '/yesterday', 'تقرير امبارح': '/yesterday', 'الخسرانين': '/check', 'شيت': '/sheet', 'الشيت': '/sheet', 'شيت الاوردرات': '/sheet', 'شيت الأوردرات': '/sheet', 'شيت اوردرات': '/sheet', 'sheet': '/sheet' };
   const plain = m.text.trim().toLowerCase().replace(/\s+/g, ' ');
   const first = m.text.trim().split(/[\s@]/)[0].toLowerCase();
   const WORDS = { 'اوردرات': '/orders', 'أوردرات': '/orders', 'الاوردرات': '/orders', 'الأوردرات': '/orders', 'طلبات': '/orders', 'الطلبات': '/orders' };
@@ -455,6 +460,7 @@ async function handleTelegram(u) {
     await telegram.send('⏳ بحسب ربح كل كريتف...');
     await require('./jobs/losers').run({ dry: cmd === '/check' });
   }
+  else if (cmd === '/sheet') await require('./jobs/ordersPicker').start();
   else if (cmd === '/orders' && args) {
     // /orders <بداية> <نهاية> — أوردرات فترة بالظبط في ملف إكسيل
     const tr = require('./jobs/timerange');
