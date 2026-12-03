@@ -21,6 +21,25 @@ function committedBudget() {
 // ألوان المنتج (اسود - رمادي - بيج …) — لو أكتر من لون، كل كريتف لازم يعرضهم كلهم مع بعض
 const colorList = (p) => String(p.colors || '').split(/[-–,،\/|\n]+/).map((x) => x.trim()).filter(Boolean);
 
+// يعمل صورة، ولو المنتج ليه أكتر من لون Claude يراجع إن كلهم ظاهرين — لو ناقص يعيد (لحد 3 محاولات)
+async function makeImage(product, concept, refs) {
+  const cols = colorList(product);
+  const check = cols.length > 1 && settings.get('color_check') !== '0';
+  let missing = null, best = null;
+  for (let attempt = 1; attempt <= (check ? 3 : 1); attempt++) {
+    const img = await gemini.generateImage({ prompt: buildImagePrompt(product, concept, { refCount: refs.length, missing }), refImages: refs });
+    if (!check) return img;
+    let r;
+    try { r = await require('../clients/claude').checkColors({ image: img.buffer, mime: img.mime, colors: cols, refs }); }
+    catch (e) { log('warn', 'مراجعة الألوان: ' + e.message); return img; } // المراجعة وقعت — منوقفش الشغل
+    if (r.ok) { if (attempt > 1) log('info', `«${product.name}»: الصورة اتعادت ${attempt - 1} مرة لحد ما كل الألوان ظهرت`); return img; }
+    if (!best || r.missing.length < best.missing.length) best = { img, missing: r.missing };
+    missing = r.missing;
+    log('warn', `«${product.name}»: محاولة ${attempt} ناقصها ${r.missing.join('، ')} — بعيد`);
+  }
+  throw new Error(`بعد 3 محاولات الصورة لسه ناقصها: ${best.missing.join('، ')} — اتلغت عشان متتنشرش من غير كل الألوان`);
+}
+
 function loadRefImages(productId) {
   const rows = db.prepare('SELECT file FROM product_images WHERE product_id = ? ORDER BY id LIMIT 8').all(productId);
   return rows.map((r) => {
@@ -93,7 +112,8 @@ ${(() => {
 - في كل فكرة اكتب based_on: رقم الكريتف الكسبان اللي بتطوّره (مثلاً "C2")، أو "new" لو زاوية جديدة.`;
 })()}
 ${colorList(product).length > 1
-    ? `- شرط أساسي: كل صورة لازم يظهر فيها كل ألوان المنتج مع بعض (${colorList(product).join('، ')}) — ولا صورة بلون واحد.
+    ? `- شرط أساسي: كل صورة لازم يظهر فيها كل ألوان المنتج مع بعض (${colorList(product).join('، ')}) — ولا صورة بلون واحد. يعني كل مشهد فيه ${colorList(product).length} قطع على الأقل، كل قطعة بلون مختلف من الألوان دي، وممنوع مشهد فيه موديل واحد لابس قطعة واحدة.
+- في image_prompt اكتب بالإنجليزي عدد القطع ولون كل واحدة بالاسم (مثلاً: four models, one wearing black, one white, one grey, one beige).
 - نوّع في طريقة عرض الألوان كلها: مجموعة موديلز كل واحد لابس لون في الشارع / فلات لاي للألوان جنب بعض / رصّة متطبّقة / على شماعات في رف / كلوز أب على الخامة والألوان ورا / عرض «اختار لونك»...`
     : '- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...'}
 - headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
@@ -117,13 +137,13 @@ ${colorList(product).length > 1
   return plan;
 }
 
-function buildImagePrompt(product, concept) {
+function buildImagePrompt(product, concept, { refCount = 0, missing = null } = {}) {
   return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
 The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
 Scene: ${concept.image_prompt}${(() => {
   const cols = colorList(product);
   return cols.length > 1
-    ? `\nIMPORTANT: Show ALL ${cols.length} color variants of the product together in this one image: ${cols.join(', ')} (color names in Arabic). Each attached photo shows one color variant — every one of them must appear, clearly visible and equally prominent, with the same design. Do not drop or merge any color and do not add colors that are not listed.`
+    ? `\nIMPORTANT — ALL COLORS IN ONE IMAGE: the image must contain at least ${cols.length} pieces of this exact product, one in EACH of these ${cols.length} color variants: ${cols.map((c, i) => `(${i + 1}) ${c}`).join(' ')} (color names in Arabic). The attached product photos show the color variants${refCount === cols.length ? ' in this same order (photo 1 = variant 1, and so on)' : ''}. Every variant must be clearly visible, fully recognizable and equally prominent, with the same design. Do not drop, merge or repeat a variant, and do not add colors that are not listed. Before finishing, count the pieces and their colors.${missing && missing.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED BECAUSE THESE VARIANTS WERE MISSING: ${missing.join(', ')}. Make sure they are clearly included this time.` : ''}`
     : '';
 })()}
 Add bold, clean Arabic text, exactly as written, correctly connected right-to-left Arabic letters, no spelling changes:
@@ -193,7 +213,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
   const imageFiles = [];
   for (const concept of plan.images) {
     try {
-      const img = await gemini.generateImage({ prompt: buildImagePrompt(product, concept), refImages: refs });
+      const img = await makeImage(product, concept, refs);
       const ext = img.mime.includes('jpeg') ? 'jpg' : 'png';
       const file = `p${product.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
       fs.writeFileSync(path.join(DATA_DIR, 'media', 'creatives', file), img.buffer);

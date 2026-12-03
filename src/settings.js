@@ -25,6 +25,7 @@ const DEFAULTS = {
   generate_time: '09:00',
   report_time: '10:00',
   decision_every_hours: '48',
+  color_check: '1',           // Claude يراجع إن كل الألوان في كل كريتف ويعيد الصورة لو ناقصة
   auto_pause_losers: '1',     // وقف الكريتفات الخسرانة أوتوماتيك
   loss_check_hours: '20',     // كل كام ساعة (من آخر مراجعة)
   loss_rate: '50',            // نسبة التسليم اللي بنحكم عليها (%)

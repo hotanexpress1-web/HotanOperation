@@ -30,4 +30,23 @@ function extractJson(text) {
   return JSON.parse(raw);
 }
 
-module.exports = { ask, extractJson };
+// مراجعة صورة الكريتف: كل ألوان المنتج ظاهرة فيها؟ (Claude بيشوف الصورة + صور المنتج الأصلية)
+async function checkColors({ image, mime, colors, refs = [] }) {
+  const img = (buf, type) => ({ type: 'image', source: { type: 'base64', media_type: type, data: buf.toString('base64') } });
+  const content = [];
+  const small = refs.filter((r) => r.data.length < 4.5 * 1024 * 1024 && /png|jpeg|webp/.test(r.mime)).slice(0, 6);
+  if (small.length) {
+    content.push({ type: 'text', text: 'صور المنتج الأصلية (كل صورة لون):' });
+    for (const r of small) content.push(img(r.data, r.mime));
+  }
+  content.push({ type: 'text', text: 'وده الإعلان اللي اتعمل:' });
+  content.push(img(image, mime));
+  content.push({ type: 'text', text: `الألوان المطلوبة (${colors.length}): ${colors.join('، ')}.
+بص على الإعلان بس: كل لون من دول ظاهر فيه كقطعة من نفس المنتج بشكل واضح؟ عدّ القطع.
+رجّع JSON بس: {"present":["..."],"missing":["..."],"ok":true/false}` });
+  const text = await ask({ system: 'انت مراجع جودة إعلانات. دقيق وصريح، ومتعتبرش اللون موجود إلا لو القطعة نفسها باينة بوضوح.', messages: [{ role: 'user', content }], maxTokens: 400 });
+  const j = extractJson(text);
+  return { ok: !!j.ok && !(j.missing || []).length, present: j.present || [], missing: j.missing || [] };
+}
+
+module.exports = { ask, extractJson, checkColors };
