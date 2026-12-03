@@ -121,6 +121,7 @@ ${(() => {
   const people = Math.max(1, Math.round(imageCount * 0.4)), prod = imageCount - people;
   return `- التنويع في الناس (إجباري): ${people} ${people === 1 ? 'فكرة بس' : 'أفكار بس'} فيها موديلز لابسين المنتج (style: "model")، و${prod} ${prod === 1 ? 'فكرة' : 'أفكار'} للمنتج لوحده من غير أي ناس (style: "product"): فلات لاي على خلفية حلوة، أو متعلّق على شماعات، أو رصّة متطبّقة، أو على مانيكان في محل شيك، أو كلوز أب على الخامة والطبعة، أو المنتج طاير في الهوا بستايل ستوديو. صور المنتج الأصلية ممكن تكون على مانيكان — ده مش معناه إن الكريتف لازم يبقى فيه ناس.`;
 })()}
+- المنتج اللي بنبيعه لازم يكون البطل الواضح في كل صورة وواخد أغلب المساحة — أي لبس تاني ميغطيهوش ولا يخطف العين منه، واللي يشوف الإعلان يفهم في ثانية إحنا بنبيع إيه.
 - headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
 - price_badge: السعر زي ما هيتكتب على الصورة (مثلاً "٤٥٠ جنيه").
 - image_prompt: وصف المشهد بالإنجليزي للمصمم (المكان، الموديل، الإضاءة، الزاوية) — من غير أي نص.${colorList(product).length > 1 ? ' ولازم يذكر صراحة إن كل الألوان ظاهرة مع بعض.' : ''}
@@ -145,7 +146,8 @@ ${(() => {
 function buildImagePrompt(product, concept, { refCount = 0, missing = null } = {}) {
   return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
 The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
-${String(product.creative_notes || '').trim() ? `MANDATORY PRODUCT RULES from the brand owner (Arabic) — follow them strictly in this image: ${String(product.creative_notes).trim()}\n` : ''}Scene: ${concept.image_prompt}${String(concept.style || '').toLowerCase() === 'product'
+${String(product.creative_notes || '').trim() ? `MANDATORY PRODUCT RULES from the brand owner (Arabic) — follow them strictly in this image: ${String(product.creative_notes).trim()}\n` : ''}Scene: ${concept.image_prompt}
+HERO RULE: the advertised product ("${product.name}") must be the dominant, clearly visible subject of the image — it should take most of the visual attention. Any other clothing or props must not cover it, hide it or compete with it; a viewer must instantly understand that THIS garment is what is being sold.${String(concept.style || '').toLowerCase() === 'product'
   ? '\nPRODUCT-ONLY SHOT: no people, no models, no hands, no faces in this image. Show the garment(s) by themselves (flat lay, hanging, folded, on a mannequin or floating in a studio), styled like a premium fashion product photo.'
   : ''}${(() => {
   const cols = colorList(product);
