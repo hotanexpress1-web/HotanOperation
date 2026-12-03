@@ -116,6 +116,10 @@ ${colorList(product).length > 1
 - في image_prompt اكتب بالإنجليزي عدد القطع ولون كل واحدة بالاسم (مثلاً: four models, one wearing black, one white, one grey, one beige).
 - نوّع في طريقة عرض الألوان كلها: مجموعة موديلز كل واحد لابس لون في الشارع / فلات لاي للألوان جنب بعض / رصّة متطبّقة / على شماعات في رف / كلوز أب على الخامة والألوان ورا / عرض «اختار لونك»...`
     : '- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...'}
+${(() => {
+  const people = Math.max(1, Math.round(imageCount * 0.4)), prod = imageCount - people;
+  return `- التنويع في الناس (إجباري): ${people} ${people === 1 ? 'فكرة بس' : 'أفكار بس'} فيها موديلز لابسين المنتج (style: "model")، و${prod} ${prod === 1 ? 'فكرة' : 'أفكار'} للمنتج لوحده من غير أي ناس (style: "product"): فلات لاي على خلفية حلوة، أو متعلّق على شماعات، أو رصّة متطبّقة، أو على مانيكان في محل شيك، أو كلوز أب على الخامة والطبعة، أو المنتج طاير في الهوا بستايل ستوديو. صور المنتج الأصلية ممكن تكون على مانيكان — ده مش معناه إن الكريتف لازم يبقى فيه ناس.`;
+})()}
 - headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
 - price_badge: السعر زي ما هيتكتب على الصورة (مثلاً "٤٥٠ جنيه").
 - image_prompt: وصف المشهد بالإنجليزي للمصمم (المكان، الموديل، الإضاءة، الزاوية) — من غير أي نص.${colorList(product).length > 1 ? ' ولازم يذكر صراحة إن كل الألوان ظاهرة مع بعض.' : ''}
@@ -129,7 +133,7 @@ ${colorList(product).length > 1
   ممنوع (سياسات فيسبوك وإلا الإعلان هيترفض): متكلمش العميل عن صفاته الشخصية أو جسمه أو وزنه أو حالته («إنت تخين؟»، «لو جسمك…»)، ومتقولش «أرخص سعر في مصر» أو أرقام مبيعات أو شهادات مش موجودة، ومتعملش إلحاح كداب («آخر قطعة») إلا لو مذكور في العرض.
 
 رجّع JSON بس بالشكل ده:
-{"images":[{"based_on":"C2 أو new","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
+{"images":[{"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
 
   const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 6000 });
   const plan = claude.extractJson(text);
@@ -140,7 +144,9 @@ ${colorList(product).length > 1
 function buildImagePrompt(product, concept, { refCount = 0, missing = null } = {}) {
   return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
 The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
-Scene: ${concept.image_prompt}${(() => {
+Scene: ${concept.image_prompt}${String(concept.style || '').toLowerCase() === 'product'
+  ? '\nPRODUCT-ONLY SHOT: no people, no models, no hands, no faces in this image. Show the garment(s) by themselves (flat lay, hanging, folded, on a mannequin or floating in a studio), styled like a premium fashion product photo.'
+  : ''}${(() => {
   const cols = colorList(product);
   return cols.length > 1
     ? `\nIMPORTANT — ALL COLORS IN ONE IMAGE: the image must contain at least ${cols.length} pieces of this exact product, one in EACH of these ${cols.length} color variants: ${cols.map((c, i) => `(${i + 1}) ${c}`).join(' ')} (color names in Arabic). The attached product photos show the color variants (match each color name to its photo by the garment's color — the photo order may differ from this list). Keep each variant's own print/graphic exactly as in its photo. Every variant must be clearly visible, fully recognizable and equally prominent, with the same design. Do not drop, merge or repeat a variant, and do not add colors that are not listed. Before finishing, count the pieces and their colors.${missing && missing.length ? `\nA PREVIOUS ATTEMPT WAS REJECTED BECAUSE THESE VARIANTS WERE MISSING: ${missing.join(', ')}. Make sure they are clearly included this time.` : ''}`
