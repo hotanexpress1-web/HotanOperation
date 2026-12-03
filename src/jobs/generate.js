@@ -91,7 +91,8 @@ ${goalOf(product) === 'website'
 اكتب بالعامية المصرية، قريب من الناس، من غير مبالغة أو وعود كدابة، ومن غير ما تذكر أي حاجة مش موجودة في بيانات المنتج.
 ${notes ? 'ملاحظات صاحب البراند: ' + notes : ''}`;
 
-  const user = `المنتج: ${product.name}
+  const notes_ = String(product.creative_notes || '').trim();
+  const user = `${notes_ ? `⚠️ تعليمات صاحب البراند للمنتج ده — التزم بيها حرفيًا في كل فكرة وكل مشهد وكل بوست، وهي أهم من أي قاعدة تانية تحت:\n${notes_}\n\n` : ''}المنتج: ${product.name}
 السعر: ${product.price || 'غير محدد'}${product.old_price ? ` (بدل ${product.old_price})` : ''}
 الوصف: ${product.description || '-'}
 العرض: ${product.offer || '-'}
@@ -144,7 +145,7 @@ ${(() => {
 function buildImagePrompt(product, concept, { refCount = 0, missing = null } = {}) {
   return `Create a high-converting Facebook/Instagram ad image, 4:5 portrait, for an Egyptian clothing brand.
 The attached photos show the EXACT product "${product.name}". Keep the garment identical: same design, color, print/logo, fabric and details. Do not invent a different product.
-Scene: ${concept.image_prompt}${String(concept.style || '').toLowerCase() === 'product'
+${String(product.creative_notes || '').trim() ? `MANDATORY PRODUCT RULES from the brand owner (Arabic) — follow them strictly in this image: ${String(product.creative_notes).trim()}\n` : ''}Scene: ${concept.image_prompt}${String(concept.style || '').toLowerCase() === 'product'
   ? '\nPRODUCT-ONLY SHOT: no people, no models, no hands, no faces in this image. Show the garment(s) by themselves (flat lay, hanging, folded, on a mannequin or floating in a studio), styled like a premium fashion product photo.'
   : ''}${(() => {
   const cols = colorList(product);
