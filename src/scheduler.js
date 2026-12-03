@@ -40,7 +40,7 @@ function start() {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة
     const every = Number(settings.get('orders_every_hours')) || 0;
     const [h, m] = cairoHM().split(':').map(Number);
-    if (every > 0 && m === 0 && (((h - 8) % every) + every) % every === 0) {
+    if (every > 0 && m < 10 && (((h - 8) % every) + every) % every === 0) {
       once(`orders_${h}`, async () => {
         const until = new Date().toISOString();
         const since = getState('orders_last_sent') || new Date(Date.now() - every * 3600000).toISOString();
@@ -54,11 +54,12 @@ function start() {
     const sp = Number(settings.get('spend_every_hours')) || 0;
     const hmNow = cairoHM();
     const endAt = settings.get('day_end_time');
-    if (sp > 0 && h >= 8 && m === 0 && (((h - 8) % sp) + sp) % sp === 0 && hmNow !== endAt) {
+    if (sp > 0 && h >= 8 && m < 10 && (((h - 8) % sp) + sp) % sp === 0 && hmNow !== endAt) {
       once(`spend_${h}`, async () => {
         await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
         await require('./jobs/analyze').syncOrders(1).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
         await require('./jobs/spend').sendSoFar();
+        log('info', `تقرير السحب والربح (الساعة ${h}) اتبعت على تليجرام`);
       });
     }
     if (hmNow === endAt) {
