@@ -330,6 +330,86 @@ app.post('/api/orders/sync', wrap(async (req) => {
 }));
 app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
 
+// ───── الإعلانات الحالية: كل منتج ← حملاته (موقع / رسايل) ← المجموعات الإعلانية (كل كريتف = مجموعة) ─────
+app.get('/api/live-ads', wrap((req) => {
+  const all = req.query.all === '1';
+  const today = cairoDate(0);
+  const rate = (Number(settings.get('loss_rate')) || 50) / 100;
+  const { lifetime } = require('./jobs/losers');
+  const account = String(settings.get('meta_ad_account') || '').replace(/^act_/, '');
+  const rows = db.prepare(`SELECT c.*, p.name pname, p.unit_cost, p.meta_campaign_id, p.meta_web_campaign_id, p.meta_web_campaign_kind
+    FROM creatives c JOIN products p ON p.id=c.product_id
+    WHERE c.status IN (${all ? "'live','paused','publishing'" : "'live','publishing'"}) AND c.meta_adset_id IS NOT NULL
+    ORDER BY p.id, c.ad_goal, c.status='live' DESC, c.id DESC`).all();
+  const tIns = db.prepare('SELECT spend, messages, clicks, impressions FROM insights WHERE creative_id=? AND date=?');
+  const tOrd = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM shopify_orders WHERE creative_id=? AND date=? AND cancelled=0');
+  const lMsg = db.prepare('SELECT COALESCE(SUM(messages),0) m FROM insights WHERE creative_id=?');
+  const pImg = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1');
+  const products = new Map();
+  for (const c of rows) {
+    if (!products.has(c.product_id)) {
+      products.set(c.product_id, { id: c.product_id, name: c.pname, image: pImg.get(c.product_id)?.file || null, unit_cost: Number(c.unit_cost) || 0, campaigns: {} });
+    }
+    const P = products.get(c.product_id);
+    const goal = c.ad_goal === 'website' ? 'website' : 'messages';
+    const camp = P.campaigns[goal] ||= {
+      goal, campaign_id: goal === 'website' ? c.meta_web_campaign_id : c.meta_campaign_id, kind: goal === 'website' ? c.meta_web_campaign_kind : 'engagement',
+      live: 0, paused: 0, publishing: 0, budget: 0, today: { spend: 0, orders: 0, value: 0, msgs: 0 }, life: { spend: 0, orders: 0, msgs: 0, profit: 0, hasCost: P.unit_cost > 0 }, adsets: [],
+    };
+    const t = tIns.get(c.id, today) || {};
+    const o = tOrd.get(c.id, today);
+    const L = lifetime(c);
+    let file = null; try { file = JSON.parse(c.files || '[]')[0] || null; } catch {}
+    const since = c.published_at || c.created_at;
+    const a = {
+      id: c.id, kind: c.kind, angle: c.angle, headline: c.headline, status: c.status, meta_status: c.meta_status, meta_review: c.meta_review,
+      budget: Number(c.daily_budget) || 0, file, adset_id: c.meta_adset_id, since,
+      hours: since ? Math.max(0, Math.round((Date.now() - new Date(since.replace(' ', 'T') + 'Z')) / 3600000)) : null,
+      today: { spend: Math.round(t.spend || 0), msgs: t.messages || 0, clicks: t.clicks || 0, imp: t.impressions || 0, orders: o.n, value: Math.round(o.v) },
+      life: { spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, msgs: lMsg.get(c.id).m, profit: P.unit_cost ? Math.round(L.at(rate)) : null },
+    };
+    camp.adsets.push(a);
+    camp[c.status === 'live' ? 'live' : c.status === 'paused' ? 'paused' : 'publishing']++;
+    if (c.status === 'live') camp.budget += a.budget;
+    for (const k of ['spend', 'orders', 'value', 'msgs']) camp.today[k] += a.today[k];
+    camp.life.spend += a.life.spend; camp.life.orders += a.life.orders; camp.life.msgs += a.life.msgs; camp.life.profit += a.life.profit || 0;
+  }
+  const list = [...products.values()].map((p) => ({ ...p, campaigns: ['website', 'messages'].map((g) => p.campaigns[g]).filter(Boolean) }));
+  const camps = list.flatMap((p) => p.campaigns);
+  const sum = (f) => camps.reduce((n, c) => n + f(c), 0);
+  return {
+    today, rate: Math.round(rate * 100), account, all,
+    totals: { products: list.length, campaigns: camps.length, live: sum((c) => c.live), paused: sum((c) => c.paused), budget: sum((c) => c.budget),
+      spend: sum((c) => c.today.spend), orders: sum((c) => c.today.orders), msgs: sum((c) => c.today.msgs) },
+    products: list,
+  };
+}));
+
+// وقف حملة كاملة (منتج + هدف) أو كل إعلانات المنتج مرة واحدة — كل مجموعة إعلانية بتتوقف على فيسبوك وتتعلّم «متوقف» هنا
+app.post('/api/live-ads/pause', wrap(async (req) => {
+  const pid = Number(req.body.product_id);
+  const goal = ['website', 'messages'].includes(req.body.goal) ? req.body.goal : null;
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean) : null;
+  if (!pid && !ids?.length) throw new Error('اختار منتج أو حملة');
+  let list;
+  if (ids?.length) list = db.prepare(`SELECT * FROM creatives WHERE status='live' AND id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+  else list = db.prepare(`SELECT * FROM creatives WHERE product_id=? AND status='live'${goal ? (goal === 'website' ? " AND ad_goal='website'" : " AND ad_goal<>'website'") : ''}`).all(pid);
+  const errors = [];
+  for (const c of list) await setCreativeStatus(c, false).catch((e) => errors.push(`C${c.id}: ${e.message}`));
+  const done = list.length - errors.length;
+  const name = pid ? db.prepare('SELECT name FROM products WHERE id=?').get(pid)?.name : '';
+  log('info', `وقف جماعي من «الإعلانات الحالية»: ${done} مجموعة إعلانية${name ? ` — «${name}»` : ''}${goal ? (goal === 'website' ? ' (حملة الموقع)' : ' (حملة الرسايل)') : ''}${errors.length ? ` · فشل ${errors.length}` : ''}`);
+  return { paused: done, errors, message: errors.length ? `اتوقف ${done} وفشل ${errors.length}: ${errors.join(' · ')}` : `اتوقف ${done} مجموعة إعلانية ⏸` };
+}));
+
+// تحديث الأرقام والحالات من فيسبوك وShopify
+app.post('/api/live-ads/sync', wrap(async () => {
+  await syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
+  await require('./jobs/analyze').syncOrders(1).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
+  await require('./jobs/adstatus').sync().catch((e) => log('warn', 'حالة الإعلانات: ' + e.message));
+  return { message: 'الأرقام اتحدّثت ✅' };
+}));
+
 // ───── تقرير الساعة (السحب والربح) ─────
 const snapRow = (r) => r && { id: r.id, kind: r.kind, date: r.date, sent: !!r.sent, created_at: r.created_at, data: JSON.parse(r.data) };
 app.get('/api/hourly', wrap((req) => {

@@ -25,6 +25,7 @@
     <div class="brand"><span class="logo">◆</span> مدير الإعلانات</div>
     <nav>
       <button data-tab="home" class="active">الرئيسية</button>
+      <button data-tab="live">الإعلانات الحالية</button>
       <button data-tab="hourly">تقرير الساعة</button>
       <button data-tab="creatives">الكريتفات</button>
       <button data-tab="orders">الطلبات</button>
@@ -50,6 +51,37 @@
         </div>
       </div>
       <div id="products" class="products"></div>
+    </section>
+
+    <!-- الإعلانات الحالية: كل منتج ← حملاته ← المجموعات الإعلانية -->
+    <section data-page="live" class="hidden">
+      <div class="row-head">
+        <div>
+          <h2>الإعلانات الحالية</h2>
+          <div class="muted">كل حملة فيها مجموعات إعلانية، وكل مجموعة = كريتف واحد بميزانيته. أرقام «النهارده» من آخر تحديث.</div>
+        </div>
+        <div class="actions">
+          <button class="btn ghost" id="laSync">⟳ حدّث الأرقام</button>
+        </div>
+      </div>
+      <div class="la-bar">
+        <div class="seg" id="laShow">
+          <button data-v="live" class="on">الشغالة بس</button>
+          <button data-v="all">الشغالة + الموقوفة</button>
+        </div>
+        <div class="seg" id="laView">
+          <button data-v="product" class="on">حسب المنتج</button>
+          <button data-v="flat">كل مجموعة لوحدها</button>
+        </div>
+        <input id="laSearch" type="search" placeholder="دوّر باسم المنتج أو رقم C…">
+      </div>
+      <div id="laStats"></div>
+      <div id="liveAds"></div>
+      <div id="laSel" class="la-sel hidden">
+        <span id="laSelN"></span>
+        <button class="btn small ghost" id="laSelClear">إلغاء التحديد</button>
+        <button class="btn small danger" id="laSelPause">⏸ وقّف المختارين</button>
+      </div>
     </section>
 
     <!-- تقرير الساعة: السحب والربح المتوقع -->

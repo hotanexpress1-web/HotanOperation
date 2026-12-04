@@ -224,7 +224,8 @@ async function setCreativeStatus(c, live) {
   const st = live ? 'ACTIVE' : 'PAUSED';
   await meta.setStatus(c.meta_adset_id, st);
   if (c.meta_ad_id) await meta.setStatus(c.meta_ad_id, st);
-  db.prepare('UPDATE creatives SET status=? WHERE id=?').run(live ? 'live' : 'paused', c.id);
+  // meta_status بيتحدّث هنا على طول عشان اللوحة متفضلش تقول «Active» لحد المزامنة الجاية (adstatus.sync بيصححها بعدين)
+  db.prepare('UPDATE creatives SET status=?, meta_status=? WHERE id=?').run(live ? 'live' : 'paused', st, c.id);
 }
 
 async function executeDecision(reportId) {

@@ -62,7 +62,7 @@ $$('nav button').forEach((b) => b.addEventListener('click', () => openTab(b.data
 function openTab(tab) {
   $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
-  ({ home: loadHome, hourly: () => loadHourly(), orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
+  ({ home: loadHome, live: () => loadLiveAds(), hourly: () => loadHourly(), orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
   history.replaceState(null, '', '#' + tab);
 }
 
@@ -478,6 +478,147 @@ $$('[data-run]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.run === 'generate' && !confirm('هيتعمل كريتفات النهارده لكل المنتجات النشطة ويتنشروا. تكمل؟')) return;
   act(b, () => api('/run/' + b.dataset.run, { body: {} }));
 }));
+
+// ───── الإعلانات الحالية ─────
+const LA = { show: 'live', view: 'product', q: '', data: null, sel: new Set() };
+const GOAL = { website: { t: 'حملة الموقع', i: '🛒' }, messages: { t: 'حملة الرسايل', i: '💬' } };
+const amLink = (acc, type, id) => acc && id ? `https://adsmanager.facebook.com/adsmanager/manage/${type}?act=${encodeURIComponent(acc)}&selected_${type === 'campaigns' ? 'campaign' : 'adset'}_ids=${encodeURIComponent(id)}` : '';
+const hoursTxt = (h) => h == null ? '' : h < 48 ? `${num(h)} ساعة` : `${num(Math.round(h / 24))} يوم`;
+
+async function loadLiveAds() {
+  LA.data = await api('/live-ads' + (LA.show === 'all' ? '?all=1' : ''));
+  // شيل من التحديد أي حاجة مبقتش شغالة
+  const liveIds = new Set(LA.data.products.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.filter((a) => a.status === 'live').map((a) => a.id))));
+  for (const id of [...LA.sel]) if (!liveIds.has(id)) LA.sel.delete(id);
+  renderLiveAds();
+}
+
+function laMatch(p, a) {
+  const q = LA.q.trim().toLowerCase().replace(/^c/, '');
+  if (!q) return true;
+  return p.name.toLowerCase().includes(LA.q.trim().toLowerCase()) || String(a.id) === q || (a.angle || '').toLowerCase().includes(LA.q.trim().toLowerCase());
+}
+
+function laRow(p, c, a, flat) {
+  const live = a.status === 'live';
+  const web = c.goal === 'website';
+  const res = (o) => web ? `${num(o.orders)} أوردر` : `${num(o.msgs)} رسالة`;
+  const cost = (o) => { const n = web ? o.orders : o.msgs; return n && o.spend ? `${money(o.spend / n)}/${web ? 'أوردر' : 'رسالة'}` : ''; };
+  const am = amLink(LA.data.account, 'adsets', a.adset_id);
+  return `
+    <div class="la-row ${live ? '' : 'off'}" data-id="${a.id}">
+      <label class="la-check" title="${live ? 'اختار عشان توقفه مع غيره' : ''}">${live ? `<input type="checkbox" data-la-sel="${a.id}" ${LA.sel.has(a.id) ? 'checked' : ''}>` : ''}</label>
+      <div class="ad-img la-img">${a.file ? `<img src="/media/creatives/${esc(a.file)}" loading="lazy">` : ''}${a.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="la-name">
+        <div><b>C${a.id}</b>${flat ? ` · ${esc(p.name)} ${GOAL[c.goal].i}` : ''} <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)}</div>
+        <div class="muted la-angle">${esc(a.angle || a.headline || '')}</div>
+        ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="la-err">📝 ${esc(a.meta_review)}</div>` : ''}
+      </div>
+      <div class="la-num"><small>الميزانية</small><b>${money(a.budget)}</b><small>/يوم</small></div>
+      <div class="la-num"><small>النهارده</small><b>${money(a.today.spend)}</b><small>${res(a.today)}${cost(a.today) ? ' · ' + cost(a.today) : ''}</small></div>
+      <div class="la-num"><small>من أول ما اشتغل${a.hours != null ? ` (${hoursTxt(a.hours)})` : ''}</small><b>${money(a.life.spend)}</b><small>${res(a.life)}${cost(a.life) ? ' · ' + cost(a.life) : ''}</small></div>
+      <div class="la-num">${web && a.life.profit != null ? `<small>الربح لو اتسلّم ${LA.data.rate}%</small><b>${pl(a.life.profit)}</b>` : web ? '<small>الربح</small><b class="muted">—</b><small>مفيش تكلفة قطعة</small>' : ''}</div>
+      <div class="la-act">
+        ${live ? `<button class="btn small ghost" data-la-one="pause" data-id="${a.id}">⏸ وقّف</button>` : a.status === 'paused' ? `<button class="btn small ghost" data-la-one="activate" data-id="${a.id}">▶️ شغّل</button>` : ''}
+        ${am ? `<a class="btn small ghost" href="${am}" target="_blank" rel="noopener" title="افتحها في Ads Manager">↗</a>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderLiveAds() {
+  const d = LA.data; if (!d) return;
+  const t = d.totals;
+  $('#laStats').innerHTML = `<div class="stats">
+    <div class="stat"><div class="k">المجموعات الشغالة</div><div class="v">${num(t.live)}</div><div class="s">في ${num(t.campaigns)} حملة · ${num(t.products)} منتج${t.paused ? ` · ${num(t.paused)} موقوفة` : ''}</div></div>
+    <div class="stat"><div class="k">ميزانية الشغال في اليوم</div><div class="v">${money(t.budget)}</div><div class="s">مجموع ميزانيات المجموعات الشغالة</div></div>
+    <div class="stat"><div class="k">صرف النهارده</div><div class="v">${money(t.spend)}</div><div class="s">${num(t.orders)} أوردر · ${num(t.msgs)} رسالة</div></div>
+  </div>`;
+  const prods = d.products.map((p) => ({ ...p, campaigns: p.campaigns.map((c) => ({ ...c, adsets: c.adsets.filter((a) => laMatch(p, a)) })).filter((c) => c.adsets.length) })).filter((p) => p.campaigns.length);
+  const box = $('#liveAds');
+  if (!prods.length) {
+    box.innerHTML = `<div class="empty">${LA.q ? 'مفيش نتايج للبحث ده' : LA.show === 'live' ? 'مفيش إعلانات شغالة دلوقتي' : 'مفيش إعلانات'}</div>`;
+  } else if (LA.view === 'flat') {
+    const rows = prods.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.map((a) => ({ p, c, a })))).sort((x, y) => (y.a.status === 'live') - (x.a.status === 'live') || y.a.today.spend - x.a.today.spend);
+    box.innerHTML = `<div class="la-camp"><div class="la-list">${rows.map(({ p, c, a }) => laRow(p, c, a, true)).join('')}</div></div>`;
+  } else {
+    box.innerHTML = prods.map((p) => {
+      const pLive = p.campaigns.reduce((n, c) => n + c.live, 0);
+      return `
+      <section class="la-prod">
+        <div class="la-phead">
+          <div class="la-pimg">${p.image ? `<img src="/media/products/${esc(p.image)}" loading="lazy">` : '📦'}</div>
+          <div class="la-ptitle"><h3>${esc(p.name)}</h3><div class="muted">${num(pLive)} مجموعة شغالة · ${money(p.campaigns.reduce((n, c) => n + c.budget, 0))}/يوم · صرف النهارده ${money(p.campaigns.reduce((n, c) => n + c.today.spend, 0))}</div></div>
+          ${pLive ? `<button class="btn small danger" data-la-pause-prod="${p.id}">⏸ وقّف كل إعلانات المنتج</button>` : ''}
+        </div>
+        ${p.campaigns.map((c) => {
+          const am = amLink(d.account, 'campaigns', c.campaign_id);
+          const web = c.goal === 'website';
+          return `
+          <div class="la-camp">
+            <div class="la-chead">
+              <div>
+                <b>${GOAL[c.goal].i} ${GOAL[c.goal].t}</b>${web && c.kind ? ` <span class="muted">(${c.kind === 'sales' ? 'مبيعات' : 'زيارات'})</span>` : ''}
+                <div class="muted la-csub">${num(c.live)} شغالة${c.paused ? ` · ${num(c.paused)} موقوفة` : ''}${c.publishing ? ` · ${num(c.publishing)} بتتنشر` : ''} · ميزانية ${money(c.budget)}/يوم ·
+                  النهارده ${money(c.today.spend)} ← ${web ? `${num(c.today.orders)} أوردر` : `${num(c.today.msgs)} رسالة`}
+                  ${web && c.life.hasCost ? ` · الربح من الأول لو اتسلّم ${d.rate}%: ${pl(c.life.profit)}` : ''}</div>
+              </div>
+              <div class="la-cact">
+                ${am ? `<a class="btn small ghost" href="${am}" target="_blank" rel="noopener">Ads Manager ↗</a>` : ''}
+                ${c.live ? `<button class="btn small danger" data-la-pause-camp="${p.id}" data-goal="${c.goal}">⏸ وقّف الحملة دي كلها (${num(c.live)})</button>` : ''}
+              </div>
+            </div>
+            <div class="la-list">${c.adsets.map((a) => laRow(p, c, a, false)).join('')}</div>
+          </div>`;
+        }).join('')}
+      </section>`;
+    }).join('');
+  }
+  $('#laSel').classList.toggle('hidden', !LA.sel.size);
+  $('#laSelN').textContent = `${num(LA.sel.size)} مجموعة مختارة`;
+}
+
+function laFind(pid) { return LA.data.products.find((p) => p.id === Number(pid)); }
+$('#laShow').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; LA.show = b.dataset.v; $$('#laShow button').forEach((x) => x.classList.toggle('on', x === b)); loadLiveAds().catch((er) => toast(er.message, true)); });
+$('#laView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; LA.view = b.dataset.v; $$('#laView button').forEach((x) => x.classList.toggle('on', x === b)); renderLiveAds(); });
+$('#laSearch').addEventListener('input', (e) => { LA.q = e.target.value; renderLiveAds(); });
+$('#laSync').addEventListener('click', async (e) => { if (await act(e.target, () => api('/live-ads/sync', { body: {} }))) loadLiveAds(); });
+$('#laSelClear').addEventListener('click', () => { LA.sel.clear(); renderLiveAds(); });
+$('#laSelPause').addEventListener('click', async (e) => {
+  const ids = [...LA.sel];
+  if (!ids.length || !confirm(`توقف ${ids.length} مجموعة إعلانية على فيسبوك؟\n\nC${ids.join('، C')}`)) return;
+  const r = await act(e.target, () => api('/live-ads/pause', { body: { ids } }));
+  if (r) { LA.sel.clear(); loadLiveAds(); }
+});
+$('#liveAds').addEventListener('change', (e) => {
+  const x = e.target.closest('[data-la-sel]'); if (!x) return;
+  const id = Number(x.dataset.laSel);
+  if (x.checked) LA.sel.add(id); else LA.sel.delete(id);
+  $('#laSel').classList.toggle('hidden', !LA.sel.size);
+  $('#laSelN').textContent = `${num(LA.sel.size)} مجموعة مختارة`;
+});
+$('#liveAds').addEventListener('click', async (e) => {
+  const one = e.target.closest('[data-la-one]');
+  if (one) {
+    const id = one.dataset.id, a = one.dataset.laOne;
+    if (a === 'pause' && !confirm(`توقف المجموعة الإعلانية C${id} على فيسبوك؟`)) return;
+    if (a === 'activate' && !confirm(`تشغّل C${id} تاني؟ هتبدأ تصرف من ميزانيتها على طول.`)) return;
+    if (await act(one, () => api(`/creatives/${id}/${a}`, { body: {} }), a === 'pause' ? `C${id} اتوقف ⏸` : `C${id} اشتغل ▶️`)) loadLiveAds();
+    return;
+  }
+  const camp = e.target.closest('[data-la-pause-camp]');
+  if (camp) {
+    const p = laFind(camp.dataset.laPauseCamp); const c = p.campaigns.find((x) => x.goal === camp.dataset.goal);
+    if (!confirm(`توقف ${GOAL[c.goal].t} لـ «${p.name}» كلها؟\n\nهيتوقف ${c.live} مجموعة إعلانية على فيسبوك (ميزانيتهم ${money(c.budget)}/يوم).\nتقدر تشغّل أي واحدة تاني من هنا بعدين.`)) return;
+    if (await act(camp, () => api('/live-ads/pause', { body: { product_id: p.id, goal: c.goal } }))) loadLiveAds();
+    return;
+  }
+  const prod = e.target.closest('[data-la-pause-prod]');
+  if (prod) {
+    const p = laFind(prod.dataset.laPauseProd); const n = p.campaigns.reduce((s, c) => s + c.live, 0);
+    if (!confirm(`توقف كل إعلانات «${p.name}»؟\n\nهيتوقف ${n} مجموعة إعلانية في كل الحملات بتاعته.`)) return;
+    if (await act(prod, () => api('/live-ads/pause', { body: { product_id: p.id } }))) loadLiveAds();
+  }
+});
 
 // ───── تقرير الساعة ─────
 const VERDICT = {
