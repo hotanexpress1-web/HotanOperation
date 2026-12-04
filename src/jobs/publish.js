@@ -42,7 +42,10 @@ async function publishCreative(creativeId) {
 
     let imageHash, videoId, thumbUrl;
     if (c.kind === 'video') {
-      videoId = await meta.createSlideshow(files.map((f) => publicUrl('creatives/' + f)));
+      videoId = await meta.createSlideshow(files.map((f) => publicUrl('creatives/' + f)), {
+        existingId: c.meta_video_id,
+        onCreated: (id) => db.prepare('UPDATE creatives SET meta_video_id=? WHERE id=?').run(id, c.id),
+      });
       thumbUrl = publicUrl('creatives/' + files[0]);
     } else {
       imageHash = await meta.uploadImage(fs.readFileSync(path.join(DATA_DIR, 'media', 'creatives', files[0])));

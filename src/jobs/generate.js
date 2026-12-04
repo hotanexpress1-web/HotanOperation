@@ -297,7 +297,10 @@ async function publishWithReport(product, created) {
       ok++;
       const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
       const file = JSON.parse(c.files || '[]')[0];
-      if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }).catch(() => tg(cap));
+      // الفيديو: نبعته نفسه لو فيسبوك ادّانا لينكه، وإلا أول صورة منه
+      const vsrc = c.kind === 'video' && c.meta_video_id ? await require('../clients/meta').videoSource(c.meta_video_id) : null;
+      if (vsrc) await telegram.sendVideo(vsrc, cap, { cat: 'publishing' }).catch(() => (file ? telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }) : tg(cap)).catch(() => tg(cap)));
+      else if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }).catch(() => tg(cap));
       else await tg(cap);
     } else {
       await tg(`❌ الإعلان ${n} فشل — C${c.id}\n${(c.error || '').slice(0, 300)}`);

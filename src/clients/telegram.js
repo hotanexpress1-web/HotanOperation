@@ -54,6 +54,12 @@ async function sendPhoto(photoUrl, caption, extra = {}) {
   return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000), ...extra });
 }
 
+async function sendVideo(videoUrl, caption, extra = {}) {
+  if (blocked(extra)) return null;
+  extra = clean(extra);
+  return call('sendVideo', { chat_id: settings.get('telegram_chat_id'), video: videoUrl, caption: caption?.slice(0, 1000), supports_streaming: true, ...extra });
+}
+
 // إرسال ملف (Excel مثلاً) للتشانل
 async function sendDocument(buffer, filename, caption, extra = {}) {
   if (blocked(extra)) return null;
@@ -69,4 +75,4 @@ async function sendDocument(buffer, filename, caption, extra = {}) {
   return data.result;
 }
 
-module.exports = { call, send, sendPhoto, sendDocument };
+module.exports = { call, send, sendPhoto, sendDocument, sendVideo };

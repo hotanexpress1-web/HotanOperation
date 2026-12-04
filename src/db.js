@@ -148,7 +148,8 @@ function CREATE_EXTRA() {
   add('creatives', 'meta_review', 'TEXT');                         // سبب الرفض لو اترفض
   add('creatives', 'meta_status_at', 'TEXT');
   add('creatives', 'published_at', 'TEXT');
-  add('creatives', 'based_on', 'INTEGER');                           // الكريتف الكسبان اللي اتبنى عليه (لو تطوير)                         // وقت ما الإعلان اشتغل
+  add('creatives', 'based_on', 'INTEGER');
+  add('creatives', 'meta_video_id', 'TEXT');                        // فيديو السلايدشو على فيسبوك (نستخدمه تاني لو التجهيز اتأخر)                           // الكريتف الكسبان اللي اتبنى عليه (لو تطوير)                         // وقت ما الإعلان اشتغل
   add('creatives', 'feed_tries', 'INTEGER NOT NULL DEFAULT 0');      // محاولات نشر البوست على صفحة الفيس
   add('creatives', 'feed_error', 'TEXT');
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");

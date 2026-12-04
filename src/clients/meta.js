@@ -44,20 +44,30 @@ async function uploadImage(buffer) {
 }
 
 // فيديو slideshow من صور (Meta بتعمله على سيرفراتها)
-async function createSlideshow(imageUrls) {
+// لينك ملف الفيديو الجاهز على فيسبوك (عشان نبعته على تليجرام) — null لو مش متاح
+async function videoSource(id) {
+  try { return (await graph('GET', id, { fields: 'source' })).source || null; } catch { return null; }
+}
+
+// onCreated(id) بيتنده أول ما الفيديو يتعمل، عشان لو التجهيز اتأخر نستخدم نفس الفيديو بعدين بدل ما نعمل واحد جديد
+async function createSlideshow(imageUrls, { onCreated, existingId } = {}) {
   const { act } = cfg();
-  const data = await graph('POST', `${act}/advideos`, {
-    slideshow_spec: { images_urls: imageUrls, duration_ms: 1800, transition_ms: 250 },
-  });
-  const id = data.id;
-  for (let i = 0; i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 6000));
+  let id = existingId;
+  if (!id) {
+    const data = await graph('POST', `${act}/advideos`, {
+      slideshow_spec: { images_urls: imageUrls, duration_ms: 1800, transition_ms: 250 },
+    });
+    id = data.id;
+    if (onCreated) onCreated(id);
+  }
+  for (let i = 0; i < 60; i++) { // لحد 6 دقايق
     const st = await graph('GET', id, { fields: 'status' });
     const s = st.status?.video_status;
     if (s === 'ready') return id;
     if (s === 'error') throw new Error('Meta: فشل تجهيز الفيديو');
+    await new Promise((r) => setTimeout(r, 6000));
   }
-  throw new Error('Meta: الفيديو اتأخر في التجهيز');
+  throw new Error('Meta: الفيديو اتأخر في التجهيز — هحاول أنشره تاني لوحدي بعد ربع ساعة');
 }
 
 // حملة لكل منتج لكل هدف: رسايل (ENGAGEMENT) أو موقع Shopify (SALES بالبيكسل / TRAFFIC من غيره)
@@ -341,7 +351,7 @@ async function adsetBudget(adsetId) {
   return fromMinor(d.daily_budget);
 }
 
-module.exports = {
+module.exports = { videoSource,
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,

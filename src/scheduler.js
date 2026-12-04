@@ -86,6 +86,7 @@ function start() {
       require('./jobs/balance').check().catch(() => {});
       require('./jobs/adstatus').sync().catch((e) => log('warn', 'حالة الإعلانات: ' + e.message));
       require('./jobs/adstatus').feedPosts().catch((e) => log('warn', 'بوستات الصفحة: ' + e.message));
+      require('./jobs/adstatus').retryVideos().catch((e) => log('warn', 'إعادة الفيديوهات: ' + e.message));
     }
 
     if (settings.get('automation_enabled') !== '1') return;
