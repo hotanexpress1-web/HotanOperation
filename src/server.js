@@ -270,7 +270,8 @@ app.post('/api/creatives/:id/budget', wrap(async (req) => {
   db.prepare('UPDATE creatives SET daily_budget=? WHERE id=?').run(b, c.id);
   return { ok: true };
 }));
-app.post('/api/creatives/:id/retry', background('إعادة نشر', (req) => publishCreative(Number(req.params.id))));
+// withLock: عشان التحديث الأوتوماتيك يستنى إعادة النشر تخلص وميقطعهاش
+app.post('/api/creatives/:id/retry', background('إعادة نشر', (req) => require('./jobs/util').withLock(`retry_${req.params.id}`, () => publishCreative(Number(req.params.id)))));
 
 // ───── التقارير والقرارات ─────
 app.get('/api/reports', wrap(() => db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 60').all()));
