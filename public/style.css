@@ -268,3 +268,43 @@ dialog h3 { margin-bottom: 16px; }
 .switch input { display: none; }
 .switch input:checked + .slider { background: var(--green); }
 .switch input:checked + .slider::after { right: 23px; }
+
+/* زرار «!» جنب كل إشعار */
+.notify-text { flex: 1; min-width: 0; }
+.notify-info { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font-weight: 800; font-size: 14px; line-height: 1; cursor: pointer; padding: 0; margin-top: 1px; transition: background .15s, color .15s; }
+.notify-info:hover, .notify-info:focus-visible { background: var(--accent); color: #fff; outline: none; }
+
+/* بوب أب الشرح والمثال */
+dialog.nd { width: min(620px, 94vw); max-height: 90vh; overflow-y: auto; padding: 0; }
+.nd-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.nd-head h3 { margin: 0; font-size: 18px; }
+.nd-x { background: var(--panel2); border: 0; color: var(--text); width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 14px; flex: none; }
+.nd-x:hover { background: var(--line); }
+#ndBody { padding: 16px 20px 20px; }
+.nd-state { display: inline-block; border-radius: 20px; padding: 3px 12px; font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+.nd-state.on { background: rgba(46,204,143,.15); color: var(--green); }
+.nd-state.off { background: rgba(255,93,108,.12); color: var(--red); }
+.nd-sec { margin-bottom: 14px; }
+.nd-sec p { margin: 4px 0; line-height: 1.8; font-size: 14px; }
+.nd-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.nd-label small { font-weight: 400; }
+
+/* شكل تليجرام */
+.tg-chat { background: #0e1621; border-radius: 14px; overflow: hidden; border: 1px solid #1f2c3a; margin-top: 6px; }
+.tg-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #17212b; color: #fff; }
+.tg-bar b { display: block; font-size: 14px; }
+.tg-bar small { color: #7f91a4; font-size: 12px; }
+.tg-ava { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #5b8def, #2ecc8f); display: grid; place-items: center; font-weight: 800; color: #fff; flex: none; }
+.tg-list { padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; background-image: radial-gradient(rgba(255,255,255,.03) 1px, transparent 1px); background-size: 18px 18px; }
+.tg-msg { max-width: 92%; align-self: flex-start; }
+.tg-bubble { background: #182533; color: #f5f5f5; border-radius: 12px 12px 12px 4px; padding: 7px 10px 5px; box-shadow: 0 1px 1px rgba(0,0,0,.3); }
+.tg-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; direction: rtl; text-align: right; word-break: break-word; }
+.tg-time { text-align: left; font-size: 11px; color: #6d7f8f; margin-top: 2px; }
+.tg-photo { height: 150px; margin: -3px -6px 8px; border-radius: 8px; background: linear-gradient(135deg, #2a3a4c, #1d2a38); display: grid; place-items: center; color: #8aa0b5; font-size: 14px; }
+.tg-file { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.tg-file-ic { width: 42px; height: 42px; border-radius: 50%; background: #3d8bd9; display: grid; place-items: center; font-size: 20px; flex: none; }
+.tg-file b { display: block; font-size: 13px; color: #fff; direction: ltr; text-align: right; }
+.tg-file small { color: #7f91a4; font-size: 12px; }
+.tg-btns { display: flex; gap: 4px; margin-top: 4px; }
+.tg-btns span { flex: 1; text-align: center; background: rgba(24,37,51,.75); color: #fff; border-radius: 8px; padding: 8px 6px; font-size: 13px; font-weight: 600; }
+.nd-sec .cmd { background: var(--panel2); border-radius: 5px; padding: 0 5px; font-family: ui-monospace, monospace; font-size: 13px; }

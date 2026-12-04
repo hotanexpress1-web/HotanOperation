@@ -346,7 +346,15 @@ app.post('/api/hourly/run', wrap(async () => {
 }));
 
 // ───── أنواع إشعارات تليجرام (للإعدادات) ─────
-app.get('/api/notify', wrap(() => require('./notify').CATEGORIES.map(({ key, group, label, hint }) => ({ key, group, label, hint, name: require('./notify').settingKey(key) }))));
+// كل نوع معاه شرح مفصل ومثال لشكل الرسالة (src/notifyExamples.js) — المواعيد بتتملى من الإعدادات الحالية
+app.get('/api/notify', wrap(() => {
+  const notify = require('./notify'), ex = require('./notifyExamples');
+  const fill = (t) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => settings.get(k) || '—');
+  return notify.CATEGORIES.map(({ key, group, label, hint }) => {
+    const e = ex[key] || {};
+    return { key, group, label, hint, name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
+  });
+}));
 
 // ───── الإعدادات ─────
 app.get('/api/settings', wrap(() => ({ ...settings.publicView(), public_url: process.env.PUBLIC_URL || '' })));

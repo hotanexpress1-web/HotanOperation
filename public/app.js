@@ -599,7 +599,8 @@ async function loadSettings() {
       ${cats.filter((c) => c.group === g).map((c) => `
         <label class="notify-item">
           <span class="switch"><input type="checkbox" name="${esc(c.name)}"><span class="slider"></span></span>
-          <span><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span>
+          <span class="notify-text"><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span>
+          <button type="button" class="notify-info" data-notify-info="${esc(c.key)}" title="شوف شكل الرسالة والشرح">!</button>
         </label>`).join('')}</div>`).join('');
   }
   const f = $('#settingsForm');
@@ -609,7 +610,49 @@ async function loadSettings() {
     else el.value = s[el.name];
   }
 }
+// بوب أب الشرح + مثال الرسالة بشكل تليجرام
+// النصوص في الأمثلة جاية من السيرفر (src/notifyExamples.js) — about وifOff ممكن يبقى فيهم <b> بس
+const safeB = (t) => esc(t).replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/(^|[\s(«])(\/[a-z]+(?: \d+)?)/g, '$1<bdi dir="ltr" class="cmd">$2</bdi>');
+function tgBubble(m) {
+  const media = m.photo ? `<div class="tg-photo">🖼 ${esc(m.photo)}</div>` : '';
+  const file = m.file ? `<div class="tg-file"><span class="tg-file-ic">📄</span><div><b>${esc(m.file)}</b><small>ملف Excel</small></div></div>` : '';
+  const btns = (m.buttons || []).map((row) => `<div class="tg-btns">${row.map((b) => `<span>${esc(b)}</span>`).join('')}</div>`).join('');
+  return `<div class="tg-msg"><div class="tg-bubble">${media}${file}<div class="tg-text">${esc(m.text || '')}</div><div class="tg-time">٤:٠٠ م</div></div>${btns}</div>`;
+}
+function openNotifyInfo(key) {
+  const c = (notifyCats || []).find((x) => x.key === key);
+  if (!c) return;
+  const on = $(`#notifyList input[name="${c.name}"]`)?.checked;
+  $('#ndTitle').textContent = c.label;
+  $('#ndBody').innerHTML = `
+    <div class="nd-state ${on ? 'on' : 'off'}">${on ? '🔔 شغال — بيوصلك على التليجرام' : '🔕 مقفول — مش بيوصلك على التليجرام'}</div>
+    <div class="nd-sec">
+      <div class="nd-label">بيوصل إمتى؟</div>
+      <p>⏰ ${esc(c.when)}</p>
+    </div>
+    <div class="nd-sec">
+      <div class="nd-label">الرسالة دي فيها إيه؟</div>
+      ${c.about.map((p) => `<p>${safeB(p)}</p>`).join('')}
+    </div>
+    <div class="nd-sec">
+      <div class="nd-label">لو قفلته؟</div>
+      <p>${safeB(c.ifOff)}</p>
+    </div>
+    <div class="nd-label">شكل الرسالة على التليجرام ${c.messages.length > 1 ? `<small>(${c.messages.length} رسايل)</small>` : ''}</div>
+    <div class="tg-chat">
+      <div class="tg-bar"><span class="tg-ava">H</span><div><b>التشانل بتاعك</b><small>مثال — الأرقام تجريبية</small></div></div>
+      <div class="tg-list">${c.messages.map(tgBubble).join('')}</div>
+    </div>`;
+  const d = $('#notifyDialog');
+  d.showModal();
+  d.scrollTop = 0;
+}
+$('#ndClose').addEventListener('click', () => $('#notifyDialog').close());
+$('#notifyDialog').addEventListener('click', (e) => { if (e.target.id === 'notifyDialog') e.target.close(); });
+
 $('#settingsForm').addEventListener('click', (e) => {
+  const info = e.target.closest('[data-notify-info]');
+  if (info) { e.preventDefault(); e.stopPropagation(); openNotifyInfo(info.dataset.notifyInfo); return; }
   const b = e.target.closest('[data-notify-all]');
   if (b) $$('#notifyList input[type=checkbox]').forEach((x) => { x.checked = b.dataset.notifyAll === '1'; });
 });
