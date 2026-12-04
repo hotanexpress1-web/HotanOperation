@@ -58,9 +58,9 @@ async function notifyPaused(r, pct) {
   let file = null; try { file = JSON.parse(r.c.files || '[]')[0]; } catch {}
   if (file) {
     const { publicUrl } = require('./util');
-    return telegram.sendPhoto(publicUrl('creatives/' + file), cap).catch(() => telegram.send(cap));
+    return telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'losers_paused' }).catch(() => telegram.send(cap, { cat: 'losers_paused' }));
   }
-  return telegram.send(cap);
+  return telegram.send(cap, { cat: 'losers_paused' });
 }
 
 async function run({ dry = false } = {}) {
@@ -91,7 +91,7 @@ async function run({ dry = false } = {}) {
       ev.noCost.size ? `💰 مش محكوم عليهم لأن مفيش تكلفة قطعة: ${[...ev.noCost].join('، ')}` : null,
       paused.length && !dry ? 'تقدر ترجّع أي واحد من صفحة الكريتفات في اللوحة ▶️' : null,
     ].filter(Boolean).join('\n\n');
-    await telegram.send(`${head}\n\n${body}`);
+    await telegram.send(`${head}\n\n${body}`, { cat: 'losers_summary' });
     log('info', `مراجعة الخسرانين: ${paused.length} اتوقفوا`);
     return { paused: paused.map((r) => r.c.id), winners: ev.winners.length, learning: ev.learning.length };
   });

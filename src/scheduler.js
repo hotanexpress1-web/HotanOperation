@@ -23,7 +23,7 @@ async function recoverInterrupted() {
     db.prepare("UPDATE creatives SET status='failed', error=? WHERE id=?").run('النشر اتقطع (السيرفر اتعمله restart) — دوس «انشر تاني»', r.id);
   }
   log('warn', `${rows.length} كريتف كان بيتنشر واتقطع — اتعلّم فاشل`);
-  require('./clients/telegram').send(`⚠️ ${rows.length} كريتف كان بيتنشر لما السيرفر اتعمله restart — اتعلّموا «فشل» وتقدر تعيد نشرهم من صفحة الكريتفات (C${rows.map((r) => r.id).join('، C')})`).catch(() => {});
+  require('./clients/telegram').send(`⚠️ ${rows.length} كريتف كان بيتنشر لما السيرفر اتعمله restart — اتعلّموا «فشل» وتقدر تعيد نشرهم من صفحة الكريتفات (C${rows.map((r) => r.id).join('، C')})`, { cat: 'system' }).catch(() => {});
 }
 
 function start() {
@@ -46,7 +46,7 @@ function start() {
         const since = getState('orders_last_sent') || new Date(Date.now() - every * 3600000).toISOString();
         const { syncOrders } = require('./jobs/analyze');
         await syncOrders(2);
-        await require('./jobs/excel').sendNewOrders(since, until);
+        await require('./jobs/excel').sendNewOrders(since, until, { cat: 'orders_file' });
         setState('orders_last_sent', until);
       });
     }
@@ -59,7 +59,7 @@ function start() {
         await require('./jobs/analyze').syncInsights(0).catch((e) => log('warn', 'سحب الأرقام: ' + e.message));
         await require('./jobs/analyze').syncOrders(1).catch((e) => log('warn', 'سحب الطلبات: ' + e.message));
         await require('./jobs/spend').sendSoFar();
-        log('info', `تقرير السحب والربح (الساعة ${h}) اتبعت على تليجرام`);
+        log('info', `تقرير السحب والربح (الساعة ${h}) اتحفظ في اللوحة${settings.get('notify_spend_hourly') === '0' ? ' (تليجرام مقفول)' : ' واتبعت على تليجرام'}`);
       });
     }
     if (hmNow === endAt) {

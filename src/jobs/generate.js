@@ -195,11 +195,11 @@ async function generateForProduct(product, { force = false, publish = true, skip
   let count = Math.min(product.creatives_per_day, Math.floor(room / product.budget_per_creative));
   if (count <= 0) {
     const msg = `⚠️ «${product.name}»: مفيش كريتف جديد النهارده عشان إجمالي ميزانيات الإعلانات الشغالة وصل للسقف (${cap} ج/يوم). وقّف إعلانات خسرانة أو ارفع السقف من الإعدادات.`;
-    await telegram.send(msg).catch(() => {});
+    await telegram.send(msg, { cat: 'publishing' }).catch(() => {});
     return { skipped: 'السقف' };
   }
   const withVideo = !!product.video_enabled && count >= 3;
-  const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
+  const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
   await tg(publish
     ? `🎨 بدأت أشتغل على «${product.name}»\nهعمل ${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''} — كل واحد إعلان لوحده بميزانية ${product.budget_per_creative} ج/يوم.\nالإجمالي: ${count * product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳`
     : `🎨 بدأت أعمل ${count} كريتف لـ «${product.name}»${withVideo ? ' (منهم فيديو واحد)' : ''} — من غير إعلانات (هيفضلوا مسودة).`);
@@ -286,7 +286,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
 
 // بينشر كريتفات كإعلانات ويبعت «✅ تم الإعلان X من N» مع كل واحد
 async function publishWithReport(product, created) {
-  const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
+  const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
   let ok = 0;
   for (let i = 0; i < created.length; i++) {
     const id = created[i];
@@ -297,7 +297,7 @@ async function publishWithReport(product, created) {
       ok++;
       const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
       const file = JSON.parse(c.files || '[]')[0];
-      if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap).catch(() => tg(cap));
+      if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }).catch(() => tg(cap));
       else await tg(cap);
     } else {
       await tg(`❌ الإعلان ${n} فشل — C${c.id}\n${(c.error || '').slice(0, 300)}`);
@@ -328,7 +328,7 @@ async function runDaily({ productId, force = false } = {}) {
     }
     if (lines.length) {
       const total = committedBudget();
-      await telegram.send(`🎨 كريتفات النهارده (${cairoDate()})\n${lines.join('\n')}\n\n💰 إجمالي ميزانيات الإعلانات الشغالة: ${Math.round(total)} ج/يوم`).catch((e) => log('error', e.message));
+      await telegram.send(`🎨 كريتفات النهارده (${cairoDate()})\n${lines.join('\n')}\n\n💰 إجمالي ميزانيات الإعلانات الشغالة: ${Math.round(total)} ج/يوم`, { cat: 'publishing' }).catch((e) => log('error', e.message));
     }
     return { lines };
   });

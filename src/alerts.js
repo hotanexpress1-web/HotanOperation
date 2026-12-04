@@ -27,7 +27,7 @@ async function balanceAlert(service, detail) {
   const i = INFO[service];
   const text = `💳 تنبيه رصيد — ${i.name}\n\nالرصيد خلص أو وصل للحد، و${i.effect} لحد ما تتصرف.\n\n👈 ${i.fix}\n\nالتفاصيل: ${String(detail).slice(0, 300)}`;
   log('warn', `تنبيه رصيد ${service}: ${detail}`);
-  await telegram.send(text).catch((e) => log('error', 'تنبيه الرصيد مبعتش: ' + e.message));
+  await telegram.send(text, { cat: 'service_balance' }).catch((e) => log('error', 'تنبيه الرصيد مبعتش: ' + e.message));
   return true;
 }
 

@@ -152,6 +152,16 @@ function CREATE_EXTRA() {
   add('creatives', 'feed_tries', 'INTEGER NOT NULL DEFAULT 0');      // محاولات نشر البوست على صفحة الفيس
   add('creatives', 'feed_error', 'TEXT');
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
+  // تقرير السحب والربح كل ساعة — نسخة محفوظة من كل تقرير عشان يتعرض في اللوحة (صفحة «تقرير الساعة»)
+  db.exec(`CREATE TABLE IF NOT EXISTS spend_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,                      -- hourly | day_end | manual
+    date TEXT NOT NULL,                      -- اليوم بتوقيت القاهرة
+    data TEXT NOT NULL,                      -- JSON: الحملات والكريتفات والإجماليات والربح المتوقع
+    sent INTEGER DEFAULT 0,                  -- اتبعت على تليجرام ولا لأ
+    created_at TEXT DEFAULT (datetime('now'))
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_snap_date ON spend_snapshots (date, id)');
 }
 
 function log(level, msg) {

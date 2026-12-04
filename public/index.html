@@ -25,6 +25,7 @@
     <div class="brand"><span class="logo">◆</span> مدير الإعلانات</div>
     <nav>
       <button data-tab="home" class="active">الرئيسية</button>
+      <button data-tab="hourly">تقرير الساعة</button>
       <button data-tab="creatives">الكريتفات</button>
       <button data-tab="orders">الطلبات</button>
       <button data-tab="reports">التقارير <span id="pendingBadge" class="badge hidden"></span></button>
@@ -49,6 +50,22 @@
         </div>
       </div>
       <div id="products" class="products"></div>
+    </section>
+
+    <!-- تقرير الساعة: السحب والربح المتوقع -->
+    <section data-page="hourly" class="hidden">
+      <div class="row-head">
+        <div>
+          <h2>تقرير السحب والربح</h2>
+          <div class="muted" id="hSub"></div>
+        </div>
+        <div class="actions">
+          <select id="hDate" title="اليوم"></select>
+          <select id="hTime" title="وقت التقرير"></select>
+          <button class="btn primary" id="hRun">⟳ حدّث دلوقتي</button>
+        </div>
+      </div>
+      <div id="hourly"></div>
     </section>
 
     <!-- الكريتفات -->
@@ -151,12 +168,21 @@
           <label>Chat ID للتشانل أو الجروب<input name="telegram_chat_id" placeholder="-100..."></label>
           <p class="hint">احفظ التوكن الأول، وبعدين ضيف البوت <b>أدمن</b> في التشانل (بصلاحية نشر الرسايل) واكتب فيها <b>/id</b>، هيرد بالرقم. أزرار الموافقة بتقبل من أدمن التشانل بس.</p>
         </fieldset>
+        <fieldset class="notify-box">
+          <legend>🔔 إشعارات تليجرام</legend>
+          <p class="hint">اقفل أي نوع مش عايزه يوصلك على التشانل. التقارير بتتحفظ في اللوحة برضو حتى لو مقفولة. <b>الأوامر اللي بتكتبها في التشانل</b> (/spend، /report، /orders…) بترد دايمًا.</p>
+          <div class="actions notify-all">
+            <button type="button" class="btn small ghost" data-notify-all="1">شغّل الكل</button>
+            <button type="button" class="btn small ghost" data-notify-all="0">اقفل الكل</button>
+          </div>
+          <div id="notifyList" class="notify-list"></div>
+        </fieldset>
         <fieldset>
           <legend>المواعيد والأمان</legend>
           <label>ميعاد عمل الكريتفات كل يوم<input name="generate_time" type="time"></label>
           <label>ميعاد التقرير اليومي<input name="report_time" type="time"></label>
           <label>نبّهني لما رصيد الحساب الإعلاني يوصل لـ (جنيه)<input name="balance_alert_egp" type="number" min="0"></label>
-          <label>تقرير السحب والربح المتوقع كل (ساعة) — 0 يقفله<input name="spend_every_hours" type="number" min="0" max="24"></label>
+          <label>تقرير السحب والربح المتوقع كل (ساعة) — بيتحفظ في «تقرير الساعة» · 0 يقفله<input name="spend_every_hours" type="number" min="0" max="24"></label>
           <label>ميعاد تقرير آخر اليوم<input name="day_end_time" type="time"></label>
           <label>ملف الأوردرات على تليجرام كل (ساعة) — 0 يقفله<input name="orders_every_hours" type="number" min="0" max="24"></label>
           <label>القرار كل (ساعة)<input name="decision_every_hours" type="number" min="24"></label>

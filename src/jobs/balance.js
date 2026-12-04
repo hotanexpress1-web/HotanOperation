@@ -82,10 +82,10 @@ async function check() {
   if (b.remaining <= limit && !alerted) {
     setState('balance_alerted', '1');
     const h = hoursLeft(b.remaining);
-    await telegram.send(`🚨 الرصيد قرب يخلص — اشحن دلوقتي\n\n💳 المتبقي: ${Math.round(b.remaining).toLocaleString('en')} ج (الحد اللي محدده: ${limit} ج)${h != null ? `\n⏳ يكفي حوالي ${Math.max(0, Math.round(h * 10) / 10)} ساعة بالميزانيات الحالية` : ''}\n\n👇 دوس الزرار ← Add funds ← المبلغ ← فوري\nلما الرصيد يخلص الإعلانات كلها هتقف.`, topupButton()).catch((e) => log('error', e.message));
+    await telegram.send(`🚨 الرصيد قرب يخلص — اشحن دلوقتي\n\n💳 المتبقي: ${Math.round(b.remaining).toLocaleString('en')} ج (الحد اللي محدده: ${limit} ج)${h != null ? `\n⏳ يكفي حوالي ${Math.max(0, Math.round(h * 10) / 10)} ساعة بالميزانيات الحالية` : ''}\n\n👇 دوس الزرار ← Add funds ← المبلغ ← فوري\nلما الرصيد يخلص الإعلانات كلها هتقف.`, { ...topupButton(), cat: 'balance' }).catch((e) => log('error', e.message));
   } else if (b.remaining > limit && alerted) {
     setState('balance_alerted', '0');
-    await telegram.send(`✅ الرصيد اتشحن — المتبقي دلوقتي ${Math.round(b.remaining).toLocaleString('en')} ج`).catch(() => {});
+    await telegram.send(`✅ الرصيد اتشحن — المتبقي دلوقتي ${Math.round(b.remaining).toLocaleString('en')} ج`, { cat: 'balance' }).catch(() => {});
   }
   return b;
 }

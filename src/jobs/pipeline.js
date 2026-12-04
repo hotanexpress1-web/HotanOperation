@@ -137,7 +137,7 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
   return withLock(`pipeline_${productId}`, async () => {
     let p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
     if (!p) throw new Error('المنتج مش موجود');
-    const tg = (t) => telegram.send(t).catch((e) => log('error', 'تليجرام: ' + e.message));
+    const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
     const steps = [creative && '🎨 كريتف جديد', shopify && '🛒 صفحة Shopify', ads && (shopify || p.ad_goal === 'website' ? '📣 إعلان Conversion' : '📣 إعلان رسايل')].filter(Boolean);
     if (!steps.length) throw new Error('علّم على خطوة واحدة على الأقل');
     const pf = await preflight(productId, { creative, shopify, ads });

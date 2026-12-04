@@ -176,7 +176,7 @@ async function sendReport(opts = {}) {
   const name = `hotan-ads_${r.oFrom === r.oTo ? r.oFrom : r.oFrom + '_' + r.oTo}.xlsx`;
   const period = r.oFrom === r.oTo ? r.oFrom : `${r.oFrom} ← ${r.oTo}`;
   await telegram.sendDocument(r.buffer, name,
-    `📊 ملف الإكسيل\n🛒 الأوردرات: ${r.orders} (${period})\n📈 أداء الإعلانات: آخر ${opts.days || 7} أيام\n\nالشيتات: الأوردرات · أداء الكريتفات · المنتجات · يوم بيوم · المحافظات · السن والنوع · المنصات`);
+    `📊 ملف الإكسيل\n🛒 الأوردرات: ${r.orders} (${period})\n📈 أداء الإعلانات: آخر ${opts.days || 7} أيام\n\nالشيتات: الأوردرات · أداء الكريتفات · المنتجات · يوم بيوم · المحافظات · السن والنوع · المنصات`, { cat: opts.cat });
   return r;
 }
 
@@ -199,13 +199,13 @@ function summarySheet(rows) {
   };
 }
 
-async function sendNewOrders(sinceIso, untilIso, { title = '🛒 الأوردرات الجديدة', mark = true, full = false } = {}) {
+async function sendNewOrders(sinceIso, untilIso, { title = '🛒 الأوردرات الجديدة', mark = true, full = false, cat } = {}) {
   const sheet = ordersSheet(null, null, { sinceIso, untilIso });
   const rows = ordersSheet.last;
   const fmt = (iso) => new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'short', ...(full ? { day: 'numeric', month: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
   const period = `${fmt(sinceIso)} ← ${fmt(untilIso)}`;
   if (!rows.length) {
-    await telegram.send(`🛒 مفيش أوردرات ${mark ? 'جديدة ' : ''}(${period})`);
+    await telegram.send(`🛒 مفيش أوردرات ${mark ? 'جديدة ' : ''}(${period})`, { cat });
     return { orders: 0 };
   }
   const ok = rows.filter((o) => !o.cancelled);
@@ -214,7 +214,7 @@ async function sendNewOrders(sinceIso, untilIso, { title = '🛒 الأوردر�
   const pieces = ok.reduce((s, o) => s + (JSON.parse(o.details || '{}').items || []).reduce((n, i) => n + (i.qty || 0), 0), 0);
   const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).format(new Date(untilIso)).replace(/[^\d]+/g, '-');
   await telegram.sendDocument(xlsx.build([sheet, summarySheet(rows)]), `orders_${stamp}.xlsx`,
-    `${title} (${period})\n📦 ${ok.length} أوردر · ${pieces} قطعة · ${revenue.toLocaleString('en')} ج\n📣 منهم من الإعلانات: ${fromAds}${rows.length - ok.length ? `\n❌ ملغي: ${rows.length - ok.length}` : ''}`);
+    `${title} (${period})\n📦 ${ok.length} أوردر · ${pieces} قطعة · ${revenue.toLocaleString('en')} ج\n📣 منهم من الإعلانات: ${fromAds}${rows.length - ok.length ? `\n❌ ملغي: ${rows.length - ok.length}` : ''}`, { cat });
   if (mark) db.prepare(`UPDATE shopify_orders SET notified=1 WHERE created_at > ? AND created_at <= ?`).run(sinceIso, untilIso);
   return { orders: rows.length };
 }

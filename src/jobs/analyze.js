@@ -128,7 +128,7 @@ async function dailyReport() {
     await syncInsights(3);
     const data = snapshot(1);
     // ملف الإكسيل بيتبعت حتى لو مفيش إعلانات (عشان الأوردرات)
-    const sendExcel = () => require('./excel').sendReport({ days: 7 }).catch((e) => log('error', 'ملف الإكسيل: ' + e.message));
+    const sendExcel = () => require('./excel').sendReport({ days: 7, cat: 'daily_excel' }).catch((e) => log('error', 'ملف الإكسيل: ' + e.message));
     if (!data.length) { await sendExcel(); return { skipped: 'مفيش إعلانات' }; }
     const audience = await audienceInsights(7);
     const text = await claude.ask({
@@ -141,7 +141,7 @@ async function dailyReport() {
     const pb = require('./spend').profitBlock(cairoDate(-1));
     const body = `📈 تقرير الإعلانات — ${cairoDate()}\n\n${text}${pb ? `\n\n━━━━━━━━━━\n📅 امبارح — ${pb}` : ''}`;
     db.prepare("INSERT INTO reports (kind, body) VALUES ('daily', ?)").run(body);
-    await telegram.send(body);
+    await telegram.send(body, { cat: 'daily_report' });
     await sendExcel();
     return { ok: true };
   });
@@ -165,7 +165,7 @@ async function decide() {
     if (!actions.length) {
       const body = `🧠 قرار الـ ٤٨ ساعة — ${cairoDate()}\n\n${plan.summary || ''}\n\nمفيش تغييرات مطلوبة دلوقتي ✅`;
       db.prepare("INSERT INTO reports (kind, body, actions, status) VALUES ('decision', ?, '[]', 'executed')").run(body);
-      await telegram.send(body);
+      await telegram.send(body, { cat: 'decision' });
       return { actions: 0 };
     }
 
@@ -178,6 +178,7 @@ async function decide() {
     const body = `🧠 قرار الـ ٤٨ ساعة — ${cairoDate()}\n\n${plan.summary || ''}\n\n${lines.join('\n')}`;
     const r = db.prepare("INSERT INTO reports (kind, body, actions, status) VALUES ('decision', ?, ?, 'pending')").run(body, JSON.stringify(actions));
     await telegram.send(body, {
+      cat: 'decision',
       reply_markup: { inline_keyboard: [[
         { text: '✅ نفّذ', callback_data: `dec:${r.lastInsertRowid}:yes` },
         { text: '❌ لأ', callback_data: `dec:${r.lastInsertRowid}:no` },

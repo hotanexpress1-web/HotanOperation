@@ -22,7 +22,7 @@ async function sync() {
     // تنبيه مرة واحدة لما الإعلان يدخل حالة سيئة
     if (BAD.includes(s.status) && s.status !== r.meta_status) {
       const p = db.prepare('SELECT name FROM products WHERE id=?').get(r.product_id);
-      await telegram.send(`🚫 إعلان ${AR[s.status] || s.status} على فيسبوك — C${r.id} («${p?.name || ''}»)${s.review ? `\n📝 السبب: ${s.review.slice(0, 500)}` : ''}\n\n👈 افتح Ads Manager وشوف التفاصيل، أو وقّف الكريتف ده من اللوحة.`).catch((e) => log('error', e.message));
+      await telegram.send(`🚫 إعلان ${AR[s.status] || s.status} على فيسبوك — C${r.id} («${p?.name || ''}»)${s.review ? `\n📝 السبب: ${s.review.slice(0, 500)}` : ''}\n\n👈 افتح Ads Manager وشوف التفاصيل، أو وقّف الكريتف ده من اللوحة.`, { cat: 'ad_status' }).catch((e) => log('error', e.message));
     }
     if (s.status === 'ACTIVE' && ['PENDING_REVIEW', 'IN_PROCESS'].includes(r.meta_status)) log('info', `C${r.id} عدّى المراجعة واشتغل`);
   }
@@ -56,17 +56,17 @@ async function feedPosts() {
         const last = Number(getState('feed_perm_alert') || 0);
         if (Date.now() - last > 24 * 3600000) {
           setState('feed_perm_alert', String(Date.now()));
-          await telegram.send(`⚠️ بوستات الإعلانات مش بتتنشر على صفحة الفيس لأن التطبيق ناقصه صلاحية النشر (pages_manage_posts).\nالإعلانات نفسها شغالة عادي.\n\nالحل: Meta for Developers ← تطبيقك ← Use cases / Permissions ← ضيف pages_manage_posts و pages_read_engagement، وبعدها Business settings ← System users ← hotan-ads ← Generate new token واختار الصلاحيتين دول، وحط التوكن الجديد في الإعدادات.\n\n(مش هبعت الرسالة دي تاني قبل 24 ساعة، والمحاولات اتوقفت لحد ما التوكن يتغيّر)`).catch(() => {});
+          await telegram.send(`⚠️ بوستات الإعلانات مش بتتنشر على صفحة الفيس لأن التطبيق ناقصه صلاحية النشر (pages_manage_posts).\nالإعلانات نفسها شغالة عادي.\n\nالحل: Meta for Developers ← تطبيقك ← Use cases / Permissions ← ضيف pages_manage_posts و pages_read_engagement، وبعدها Business settings ← System users ← hotan-ads ← Generate new token واختار الصلاحيتين دول، وحط التوكن الجديد في الإعدادات.\n\n(مش هبعت الرسالة دي تاني قبل 24 ساعة، والمحاولات اتوقفت لحد ما التوكن يتغيّر)`, { cat: 'feed_posts' }).catch(() => {});
         }
         break;
       }
       db.prepare('UPDATE creatives SET feed_tries=?, feed_error=? WHERE id=?').run(tries, e.message.slice(0, 300), r.id);
       if (tries >= 6) {
-        await telegram.send(`⚠️ C${r.id} («${r.name}»): الإعلان شغال عادي، بس البوست متنشرش على صفحة الفيس.\nالسبب من فيسبوك: ${e.message.slice(0, 300)}`).catch(() => {});
+        await telegram.send(`⚠️ C${r.id} («${r.name}»): الإعلان شغال عادي، بس البوست متنشرش على صفحة الفيس.\nالسبب من فيسبوك: ${e.message.slice(0, 300)}`, { cat: 'feed_posts' }).catch(() => {});
       }
     }
   }
-  if (done) await telegram.send(`📌 اتنشر ${done} بوست من الإعلانات على صفحة الفيس`).catch(() => {});
+  if (done) await telegram.send(`📌 اتنشر ${done} بوست من الإعلانات على صفحة الفيس`, { cat: 'feed_posts' }).catch(() => {});
   return done;
 }
 

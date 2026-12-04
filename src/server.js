@@ -330,6 +330,24 @@ app.post('/api/orders/sync', wrap(async (req) => {
 }));
 app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 200').all()));
 
+// ───── تقرير الساعة (السحب والربح) ─────
+const snapRow = (r) => r && { id: r.id, kind: r.kind, date: r.date, sent: !!r.sent, created_at: r.created_at, data: JSON.parse(r.data) };
+app.get('/api/hourly', wrap((req) => {
+  const dates = db.prepare('SELECT date, COUNT(*) n FROM spend_snapshots GROUP BY date ORDER BY date DESC LIMIT 45').all();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : (dates[0]?.date || cairoDate(0));
+  const list = db.prepare('SELECT id, kind, sent, created_at FROM spend_snapshots WHERE date=? ORDER BY id DESC').all(date);
+  const id = Number(req.query.id) || list[0]?.id;
+  const snap = id ? snapRow(db.prepare('SELECT * FROM spend_snapshots WHERE id=?').get(id)) : null;
+  return { date, today: cairoDate(0), dates, list, snapshot: snap, every: Number(settings.get('spend_every_hours')) || 0, telegram: settings.get('notify_spend_hourly') !== '0' };
+}));
+app.post('/api/hourly/run', wrap(async () => {
+  const id = await require('./jobs/spend').snapshotNow();
+  return { id, message: 'التقرير اتحدّث ✅' };
+}));
+
+// ───── أنواع إشعارات تليجرام (للإعدادات) ─────
+app.get('/api/notify', wrap(() => require('./notify').CATEGORIES.map(({ key, group, label, hint }) => ({ key, group, label, hint, name: require('./notify').settingKey(key) }))));
+
 // ───── الإعدادات ─────
 app.get('/api/settings', wrap(() => ({ ...settings.publicView(), public_url: process.env.PUBLIC_URL || '' })));
 app.post('/api/settings', wrap(async (req) => {
@@ -390,7 +408,8 @@ async function registerWebhook() {
 app.post('/telegram/webhook', (req, res) => {
   if (req.get('X-Telegram-Bot-Api-Secret-Token') !== WEBHOOK_SECRET) return res.sendStatus(403);
   res.sendStatus(200);
-  handleTelegram(req.body).catch((e) => log('error', 'Telegram: ' + e.message));
+  // ردود الأوامر والأزرار بتوصل دايمًا حتى لو نوع الإشعار مقفول من الإعدادات
+  require('./notify').forced(() => handleTelegram(req.body)).catch((e) => log('error', 'Telegram: ' + e.message));
 });
 
 async function handleTelegram(u) {
@@ -457,7 +476,7 @@ async function handleTelegram(u) {
     await telegram.send(back ? '⏳ بجهز تقرير اليوم ده...' : '⏳ بسحب الأرقام...');
     await require('./jobs/analyze').syncInsights(back + 1).catch(() => {});
     await require('./jobs/analyze').syncOrders(back + 2).catch(() => {});
-    if (back) await require('./jobs/spend').sendDay(back); else await require('./jobs/spend').sendSoFar();
+    if (back) await require('./jobs/spend').sendDay(back); else await require('./jobs/spend').sendSoFar({ kind: 'manual' });
   }
   else if (cmd === '/losers' || cmd === '/check') {
     // /losers = راجع ووقّف الخسرانين دلوقتي · /check = وريني مين هيتوقف من غير ما توقف

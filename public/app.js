@@ -62,7 +62,7 @@ $$('nav button').forEach((b) => b.addEventListener('click', () => openTab(b.data
 function openTab(tab) {
   $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
-  ({ home: loadHome, orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
+  ({ home: loadHome, hourly: () => loadHourly(), orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
   history.replaceState(null, '', '#' + tab);
 }
 
@@ -479,15 +479,144 @@ $$('[data-run]').forEach((b) => b.addEventListener('click', () => {
   act(b, () => api('/run/' + b.dataset.run, { body: {} }));
 }));
 
-// ───── settings ─────
-async function loadSettings() {
-  const s = await api('/settings');
-  const f = $('#settingsForm');
-  for (const el of f.elements) if (el.name && s[el.name] !== undefined) el.value = s[el.name];
+// ───── تقرير الساعة ─────
+const VERDICT = {
+  winning: { t: '✅ ناجحة', c: 'win' }, losing: { t: '🔻 خسرانة', c: 'lose' }, early: { t: '⏳ لسه بدري', c: 'early' },
+  nocost: { t: '💰 من غير تكلفة قطعة', c: 'early' }, msgs: { t: '💬 بتجيب رسايل', c: 'msg' },
+};
+const KIND = { hourly: 'كل ساعة', day_end: '🌙 آخر اليوم', manual: 'يدوي' };
+const money = (n) => `${num(Math.round(n || 0))} ج`;
+const pl = (n) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : n > 0 ? '+' : ''}${num(Math.abs(Math.round(n)))} ج</b>`;
+const timeOf = (iso) => new Date(iso.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
+const dayName = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+
+async function loadHourly(q = {}) {
+  const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
+  const r = await api('/hourly' + (params ? '?' + params : ''));
+  const dates = r.dates.some((d) => d.date === r.date) ? r.dates : [{ date: r.date, n: 0 }, ...r.dates];
+  $('#hDate').innerHTML = dates.map((d) => `<option value="${d.date}" ${d.date === r.date ? 'selected' : ''}>${d.date === r.today ? 'النهارده' : esc(dayName(d.date))}</option>`).join('');
+  $('#hTime').innerHTML = r.list.map((s) => `<option value="${s.id}" ${s.id === r.snapshot?.id ? 'selected' : ''}>${timeOf(s.created_at)} · ${KIND[s.kind] || s.kind}</option>`).join('') || '<option value="">—</option>';
+  $('#hSub').innerHTML = `${r.every ? `بيتحدّث أوتوماتيك كل ${r.every === 1 ? 'ساعة' : r.every + ' ساعات'} من ٨ الصبح` : 'التحديث الأوتوماتيك مقفول من الإعدادات'} · تليجرام: ${r.telegram ? '🔔 بيتبعت' : '🔕 مش بيتبعت'} <a href="#settings" data-goto="settings">غيّر</a>`;
+  $('#hRun').classList.toggle('hidden', r.date !== r.today);
+  const box = $('#hourly');
+  if (!r.snapshot) { box.innerHTML = '<div class="empty">لسه مفيش تقرير متحفظ لليوم ده — دوس «حدّث دلوقتي» يسحب الأرقام ويعمل واحد</div>'; return; }
+  box.innerHTML = renderHourly(r.snapshot);
 }
+
+function renderHourly(snap) {
+  const d = snap.data;
+  const t = d.totals;
+  const ri = Math.max(0, d.rates.indexOf(d.rate));
+  const hasWeb = d.creatives.some((c) => c.goal === 'website');
+  const stats = [
+    ['إجمالي الصرف', money(t.spend), `${t.live} كريتف شغال · ميزانيتهم ${money(t.budget)}/يوم`],
+    hasWeb && ['أوردرات من الإعلانات', num(t.orders), t.cpo ? `تكلفة الأوردر ${money(t.cpo)}${t.roas && d.endOfDay ? ` · ROAS ${t.roas}` : ''}` : 'لسه مفيش أوردرات'],
+    hasWeb && [`الربح المتوقع لو اتسلّم ${d.rate}%`, pl(t.profit[ri]), 'بعد الإعلانات وتكلفة القطع', t.profit[ri] < 0 ? 'bad' : 'good'],
+    t.msgs ? ['الرسايل', num(t.msgs), t.cpmsg ? `تكلفة الرسالة ${money(t.cpmsg)}` : ''] : null,
+    ['كل أوردرات المتجر', num(t.storeOrders), t.storeOrders ? money(t.storeRevenue) : '—'],
+    d.balance && d.balance.remaining != null ? ['رصيد الحساب الإعلاني', money(d.balance.remaining), esc(d.balance.line.replace(/^💳\s*/, '').replace(/^الرصيد المتبقي في الحساب الإعلاني: [^(]*/, ''))] : null,
+  ].filter(Boolean);
+  const groups = { winning: [], losing: [], early: [], nocost: [], msgs: [] };
+  for (const c of d.creatives) (groups[c.verdict] || groups.early).push(c);
+  groups.winning.sort((a, b) => b.at[ri] - a.at[ri]);
+  groups.losing.sort((a, b) => (a.at?.[ri] ?? -a.spend) - (b.at?.[ri] ?? -b.spend));
+  const scen = (at) => d.rates.map((r, i) => `<span class="${i === ri ? 'cur' : ''}">${r}%: ${pl(at[i])}</span>`).join('');
+  const card = (c) => `
+    <div class="h-card ${VERDICT[c.verdict]?.c || ''}">
+      <div class="ad-img">${c.file ? `<img src="/media/creatives/${esc(c.file)}" loading="lazy">` : ''}${c.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="h-main">
+        <div class="h-title"><b>C${c.id}</b> · ${esc(c.product)} ${c.goal === 'website' ? '🛒' : '💬'} <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span></div>
+        ${c.angle ? `<div class="muted h-angle">${esc(c.angle)}</div>` : ''}
+        <div class="h-nums">
+          <span>💸 <b>${money(c.spend)}</b>${c.budget ? ` <small>من ${money(c.budget)}</small>` : ''}</span>
+          ${c.goal === 'website'
+            ? `<span>🛒 <b>${num(c.orders)}</b> أوردر${c.pieces ? ` · ${num(c.pieces)} قطعة` : ''}</span>${c.cpo ? `<span>📦 <b>${money(c.cpo)}</b>/أوردر</span>` : ''}`
+            : `<span>💬 <b>${num(c.msgs)}</b> رسالة</span>${c.cpm ? `<span><b>${money(c.cpm)}</b>/رسالة</span>` : ''}`}
+        </div>
+        ${c.goal === 'website' && c.hasCost && (c.orders || c.spend) ? `<div class="h-scen">${scen(c.at)}</div>` : ''}
+      </div>
+    </div>`;
+  const sec = (key, title, note) => groups[key].length ? `
+    <section class="h-sec ${VERDICT[key].c}">
+      <h3>${title} <span class="count">${groups[key].length}</span></h3>
+      ${note ? `<p class="muted">${note}</p>` : ''}
+      <div class="h-grid">${groups[key].map(card).join('')}</div>
+    </section>` : '';
+  const camps = d.campaigns.length ? `
+    <section class="h-sec">
+      <h3>الحملات (المنتج × الهدف)</h3>
+      <div class="h-table-wrap"><table class="h-table">
+        <thead><tr><th>المنتج</th><th>الصرف</th><th>النتيجة</th><th>التكلفة</th>${d.endOfDay ? '<th>الإيراد · ROAS</th>' : ''}<th>شغال</th><th>الميزانية</th></tr></thead>
+        <tbody>${d.campaigns.map((c) => `<tr>
+          <td>${esc(c.product)} ${c.goal === 'website' ? '🛒' : '💬'}</td><td>${money(c.spend)}</td>
+          <td>${c.goal === 'website' ? `${num(c.orders)} أوردر` : `${num(c.msgs)} رسالة`}</td>
+          <td>${c.goal === 'website' ? (c.cpo ? money(c.cpo) + '/أوردر' : '—') : (c.cpmsg ? money(c.cpmsg) + '/رسالة' : '—')}</td>
+          ${d.endOfDay ? `<td>${c.revenue ? `${money(c.revenue)} · ${c.roas}` : '—'}</td>` : ''}
+          <td>${num(c.live)}</td><td>${money(c.budget)}/يوم</td></tr>`).join('')}</tbody>
+      </table></div>
+    </section>` : '';
+  const L = d.lifetime;
+  const chips = (arr, cls) => arr.map((x) => `<span class="chip ${cls}" title="صرف ${money(x.spend)} · ${x.orders} أوردر">C${x.id} · ${esc(x.product)} · ${pl(x.profit)}</span>`).join('');
+  const life = L && (L.winners.length || L.losers.length || L.learning.length) ? `
+    <section class="h-sec">
+      <h3>حكم السيستم من أول ما كل إعلان اشتغل <small class="muted">(نفس قاعدة وقف الخسرانين — تسليم ${d.rate}%)</small></h3>
+      ${L.winners.length ? `<div class="chips"><b>🟢 كسبانين:</b> ${chips(L.winners, 'win')}</div>` : ''}
+      ${L.losers.length ? `<div class="chips"><b>🔴 هيتوقفوا في المراجعة الجاية:</b> ${chips(L.losers, 'lose')}</div>` : ''}
+      ${L.learning.length ? `<div class="chips"><b>⏳ لسه بيتعلموا:</b> ${L.learning.map((x) => `<span class="chip">C${x.id} · ${esc(x.product)}</span>`).join('')}</div>` : ''}
+      ${L.noCost.length ? `<p class="muted">💰 مش محكوم عليهم لأن مفيش تكلفة قطعة: ${L.noCost.map(esc).join('، ')}</p>` : ''}
+    </section>` : '';
+  const empty = !d.creatives.length ? '<div class="empty">مفيش إعلانات شغالة أو صرف في اليوم ده</div>' : '';
+  return `
+    <div class="h-when">${KIND[snap.kind] || ''} · ${esc(dayName(d.date))} الساعة ${timeOf(snap.created_at)}${snap.sent ? ' · اتبعت على تليجرام' : ''}</div>
+    <div class="stats">${stats.map(([k, v, s, cls]) => `<div class="stat ${cls || ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`).join('')}</div>
+    ${hasWeb && t.profit.some(Boolean) ? `<div class="h-scen big">الربح المتوقع حسب نسبة التسليم: ${scen(t.profit)}</div>` : ''}
+    ${empty}
+    ${sec('winning', '✅ الناجحة النهارده', `الربح المتوقع موجب لو اتسلّم ${d.rate}%`)}
+    ${sec('losing', '🔻 مش ناجحة', 'خسرانة عند نسبة التسليم دي، أو صرفت ميزانية يوم ومجابتش نتيجة')}
+    ${sec('early', '⏳ لسه بدري', 'مصرفتش ميزانية يوم ومجابتش أوردرات لسه')}
+    ${sec('nocost', '💰 جابت أوردرات بس مفيش تكلفة قطعة', 'حط تكلفة القطعة من «تعديل» في المنتج عشان يتحسب ربحها')}
+    ${sec('msgs', '💬 حملات الرسايل', '')}
+    ${camps}
+    ${life}`;
+}
+$('#hDate').addEventListener('change', (e) => loadHourly({ date: e.target.value }).catch((er) => toast(er.message, true)));
+$('#hTime').addEventListener('change', (e) => loadHourly({ date: $('#hDate').value, id: e.target.value }).catch((er) => toast(er.message, true)));
+$('#hRun').addEventListener('click', async (e) => {
+  const r = await act(e.target, () => api('/hourly/run', { body: {} }));
+  if (r) loadHourly({ id: r.id });
+});
+$('#hSub').addEventListener('click', (e) => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); openTab(a.dataset.goto); } });
+
+// ───── settings ─────
+let notifyCats = null;
+async function loadSettings() {
+  const [s, cats] = await Promise.all([api('/settings'), notifyCats ? notifyCats : api('/notify')]);
+  if (!notifyCats) {
+    notifyCats = cats;
+    const groups = [...new Set(cats.map((c) => c.group))];
+    $('#notifyList').innerHTML = groups.map((g) => `
+      <div class="notify-group"><div class="notify-gtitle">${esc(g)}</div>
+      ${cats.filter((c) => c.group === g).map((c) => `
+        <label class="notify-item">
+          <span class="switch"><input type="checkbox" name="${esc(c.name)}"><span class="slider"></span></span>
+          <span><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span>
+        </label>`).join('')}</div>`).join('');
+  }
+  const f = $('#settingsForm');
+  for (const el of f.elements) {
+    if (!el.name || s[el.name] === undefined) continue;
+    if (el.type === 'checkbox') el.checked = s[el.name] !== '0';
+    else el.value = s[el.name];
+  }
+}
+$('#settingsForm').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-notify-all]');
+  if (b) $$('#notifyList input[type=checkbox]').forEach((x) => { x.checked = b.dataset.notifyAll === '1'; });
+});
 $('#settingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = Object.fromEntries(new FormData(e.target));
+  $$('#settingsForm input[type=checkbox][name]').forEach((x) => { body[x.name] = x.checked ? '1' : '0'; });
   await act(e.submitter, () => api('/settings', { body }), 'الإعدادات اتحفظت ✅');
   loadSettings();
 });

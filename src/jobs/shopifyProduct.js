@@ -87,14 +87,14 @@ async function createForProduct(productId, opts = {}) {
   if (opts.autoPublish) {
     const msg = await approve(p.id);
     const url = db.prepare('SELECT shop_url FROM products WHERE id=?').get(p.id).shop_url;
-    await telegram.sendPhoto(imageUrls[0], `🛒 صفحة Shopify اتعملت واتنشرت — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''} · ${created.variants} نوع · ${imageUrls.length} صورة\n🔗 ${url}`).catch(() => telegram.send(msg).catch(() => {}));
+    await telegram.sendPhoto(imageUrls[0], `🛒 صفحة Shopify اتعملت واتنشرت — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''} · ${created.variants} نوع · ${imageUrls.length} صورة\n🔗 ${url}`, { cat: 'shopify' }).catch(() => telegram.send(msg, { cat: 'shopify' }).catch(() => {}));
     return { active: true, url };
   }
   const numericId = created.id.split('/').pop();
   const admin = `https://admin.shopify.com/store/${shopify.cfg().store.replace('.myshopify.com', '')}/products/${numericId}`;
   await telegram.sendPhoto(imageUrls[0],
     `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}${offers.list(p.qty_offers).length ? `\n🔥 العروض: ${offers.describe(offers.list(p.qty_offers), price)}` : ''}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
-    { reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
+    { cat: 'shopify', reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
   ).catch((e) => log('error', 'تليجرام: ' + e.message));
   return { pending: true, admin };
 }

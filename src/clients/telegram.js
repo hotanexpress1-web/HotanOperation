@@ -1,4 +1,15 @@
 const settings = require('../settings');
+const notify = require('../notify');
+const { log } = require('../db');
+
+// extra.cat = نوع الإشعار (src/notify.js). لو النوع مقفول من الإعدادات الرسالة مبتتبعتش وبترجع null
+function blocked(extra) {
+  const cat = extra?.cat;
+  if (notify.allowed(cat)) return false;
+  log('info', `إشعار تليجرام «${cat}» مقفول من الإعدادات — متبعتش`);
+  return true;
+}
+const clean = (extra = {}) => { const { cat, ...rest } = extra; return rest; };
 
 const API = process.env.TELEGRAM_BASE_URL || 'https://api.telegram.org';
 
@@ -17,6 +28,8 @@ async function call(method, body) {
 
 // يقسم الرسايل الطويلة (حد تليجرام 4096 حرف)
 async function send(text, extra = {}) {
+  if (blocked(extra)) return null;
+  extra = clean(extra);
   const chat_id = settings.get('telegram_chat_id');
   const chunks = [];
   let rest = String(text);
@@ -36,11 +49,14 @@ async function send(text, extra = {}) {
 }
 
 async function sendPhoto(photoUrl, caption, extra = {}) {
+  if (blocked(extra)) return null;
+  extra = clean(extra);
   return call('sendPhoto', { chat_id: settings.get('telegram_chat_id'), photo: photoUrl, caption: caption?.slice(0, 1000), ...extra });
 }
 
 // إرسال ملف (Excel مثلاً) للتشانل
-async function sendDocument(buffer, filename, caption) {
+async function sendDocument(buffer, filename, caption, extra = {}) {
+  if (blocked(extra)) return null;
   const token = settings.get('telegram_token');
   if (!token) throw new Error('توكن تليجرام مش متسجل');
   const fd = new FormData();

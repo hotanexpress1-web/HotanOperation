@@ -39,6 +39,8 @@ const DEFAULTS = {
   day_end_time: '23:55',      // ميعاد تقرير آخر اليوم
   balance_alert_egp: '100',   // تنبيه لما رصيد الحساب الإعلاني يوصل للمبلغ ده (جنيه)
   automation_enabled: '1',    // مفتاح رئيسي لإيقاف كل الأتمتة
+  // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
+  ...require('./notify').DEFAULTS,
 };
 
 const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret'];

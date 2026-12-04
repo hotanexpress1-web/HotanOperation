@@ -101,16 +101,100 @@ function render(title, date, { endOfDay = false, balance } = {}) {
   return `${title}\n\n${lines.join('\n')}\n\n━━━━━━━━━━\n${total.join('\n')}${pb ? '\n\n━━━━━━━━━━\n' + pb : ''}`;
 }
 
-async function sendSoFar() {
+// ───── النسخة المنظمة للوحة (صفحة «تقرير الساعة») ─────
+// الحكم على كل كريتف في اليوم ده: ناجح لو الربح المتوقع عند نسبة التسليم المختارة (loss_rate) موجب،
+// خسران لو سالب وجاب أوردرات أو صرف ميزانية يوم، ولسه بدري لو صرفه قليل ومفيش أوردرات
+function verdictToday(r, rateIdx, budget) {
+  if (!r.hasCost) return r.orders ? 'nocost' : (r.spend >= budget ? 'losing' : 'early');
+  const p = r.at[rateIdx];
+  if (p > 0) return 'winning';
+  if (r.orders || r.spend >= budget) return 'losing';
+  return 'early';
+}
+
+function snapshotData(date, { endOfDay = false, balance = null } = {}) {
+  const settings = require('../settings');
+  const rate = (Number(settings.get('loss_rate')) || 50) / 100;
+  let rateIdx = RATES.indexOf(rate); if (rateIdx < 0) rateIdx = 1;
+  const { camps, storeOrders, storeRevenue } = summary(date);
+  const web = (c) => c.goal === 'website';
+  const totals = camps.reduce((a, c) => ({
+    spend: a.spend + c.spend, webSpend: a.webSpend + (web(c) ? c.spend : 0), msgSpend: a.msgSpend + (web(c) ? 0 : c.spend),
+    orders: a.orders + c.orders, revenue: a.revenue + c.revenue, msgs: a.msgs + (web(c) ? 0 : c.msgs), live: a.live + c.live, budget: a.budget + c.budget,
+  }), { spend: 0, webSpend: 0, msgSpend: 0, orders: 0, revenue: 0, msgs: 0, live: 0, budget: 0 });
+  totals.storeOrders = storeOrders; totals.storeRevenue = storeRevenue;
+
+  // كل كريتف صرف أو جاب أوردرات في اليوم ده (موقع + رسايل)
+  const cr = db.prepare(`SELECT c.id, c.product_id, c.ad_goal goal, c.status, c.daily_budget, c.files, c.angle, c.headline, c.kind,
+      p.name, p.unit_cost, COALESCE(i.spend,0) spend, COALESCE(i.messages,0) msgs, COALESCE(i.clicks,0) clicks, COALESCE(i.impressions,0) imp
+    FROM creatives c JOIN products p ON p.id=c.product_id LEFT JOIN insights i ON i.creative_id=c.id AND i.date=?
+    WHERE COALESCE(i.spend,0) > 0 OR c.status='live' OR EXISTS (SELECT 1 FROM shopify_orders o WHERE o.creative_id=c.id AND o.date=? AND o.cancelled=0)
+    ORDER BY p.id, c.id`).all(date, date);
+  const prof = new Map(profit(date).map((r) => [r.id, r]));
+  const creatives = cr.map((c) => {
+    let file = null; try { file = JSON.parse(c.files || '[]')[0] || null; } catch {}
+    const base = { id: c.id, product_id: c.product_id, product: c.name, goal: c.goal, status: c.status, budget: Number(c.daily_budget) || 0,
+      file, kind: c.kind, angle: c.angle, headline: c.headline, spend: Math.round(c.spend), clicks: c.clicks, imp: c.imp };
+    if (c.goal !== 'website') {
+      return { ...base, msgs: c.msgs, cpm: c.msgs ? Math.round(c.spend / c.msgs) : null, verdict: c.msgs ? 'msgs' : (c.spend >= base.budget && base.budget ? 'losing' : 'early') };
+    }
+    const p = prof.get(c.id) || { orders: 0, pieces: 0, value: 0, hasCost: Number(c.unit_cost) > 0, at: RATES.map(() => -c.spend), spend: c.spend };
+    return { ...base, orders: p.orders, pieces: p.pieces, value: Math.round(p.value), hasCost: p.hasCost, unit_cost: Number(c.unit_cost) || 0,
+      cpo: p.orders ? Math.round(c.spend / p.orders) : null, at: p.at.map(Math.round), verdict: verdictToday({ ...p, spend: c.spend }, rateIdx, base.budget || Infinity) };
+  }).filter((c) => c.spend > 0 || c.orders || c.msgs || c.status === 'live');
+
+  const profitTotal = RATES.map((_, i) => Math.round(creatives.filter((c) => c.goal === 'website' && c.hasCost).reduce((n, c) => n + c.at[i], 0)));
+  // حكم السيستم من أول ما الكريتف اشتغل (نفس قاعدة وقف الخسرانين)
+  let lifetime = null;
+  try {
+    const ev = require('./losers').evaluate();
+    const m = (r) => ({ id: r.c.id, product: r.c.name, spend: Math.round(r.spend), orders: r.orders, pieces: r.pieces, profit: Math.round(r.profit) });
+    lifetime = { winners: ev.winners.map(m), losers: ev.losers.map(m), learning: ev.learning.map(m), noCost: [...ev.noCost] };
+  } catch {}
+  return {
+    date, endOfDay, rate: Math.round(rate * 100), rates: RATES.map((r) => r * 100),
+    totals: { ...totals, spend: Math.round(totals.spend), webSpend: Math.round(totals.webSpend), msgSpend: Math.round(totals.msgSpend), revenue: Math.round(totals.revenue), storeRevenue: Math.round(storeRevenue),
+      cpo: totals.orders ? Math.round(totals.webSpend / totals.orders) : null, cpmsg: totals.msgs ? Math.round(totals.msgSpend / totals.msgs) : null,
+      roas: totals.webSpend ? +(totals.revenue / totals.webSpend).toFixed(2) : null, profit: profitTotal },
+    campaigns: camps.map((c) => ({ product_id: c.id, product: c.name, goal: c.goal, spend: Math.round(c.spend), orders: c.orders, revenue: Math.round(c.revenue), msgs: c.msgs, live: c.live, budget: c.budget,
+      cpo: c.orders ? Math.round(c.spend / c.orders) : null, cpmsg: c.msgs ? Math.round(c.spend / c.msgs) : null, roas: c.spend ? +(c.revenue / c.spend).toFixed(2) : null })).sort((a, b) => b.spend - a.spend),
+    creatives,
+    lifetime,
+    balance: balance ? { remaining: balance.remaining ?? null, display: balance.display || '', line: require('./balance').line(balance) } : null,
+  };
+}
+
+// بيحفظ نسخة في spend_snapshots وبيمسح اللي أقدم من ٤٥ يوم
+function saveSnapshot(kind, data, sent) {
+  const r = db.prepare('INSERT INTO spend_snapshots (kind, date, data, sent) VALUES (?, ?, ?, ?)').run(kind, data.date, JSON.stringify(data), sent ? 1 : 0);
+  db.prepare("DELETE FROM spend_snapshots WHERE created_at < datetime('now', '-45 days')").run();
+  return r.lastInsertRowid;
+}
+
+// التقرير بيتحفظ في اللوحة دايمًا، ويتبعت على تليجرام لو الإشعار ده شغال (أو لو إنت طالبه بأمر)
+async function sendSoFar({ kind = 'hourly' } = {}) {
   const now = new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', hour: 'numeric', minute: '2-digit' });
   const balance = await require('./balance').check().catch(() => null);
-  await telegram.send(render(`📊 السحب لحد دلوقتي — ${now}`, cairoDate(0), { balance }));
+  const date = cairoDate(0);
+  const sent = await telegram.send(render(`📊 السحب لحد دلوقتي — ${now}`, date, { balance }), { cat: kind === 'hourly' ? 'spend_hourly' : undefined });
+  return saveSnapshot(kind, snapshotData(date, { balance }), !!sent);
 }
 
 async function sendEndOfDay() {
   const day = new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' });
   const balance = await require('./balance').check().catch(() => null);
-  await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, cairoDate(0), { endOfDay: true, balance }));
+  const date = cairoDate(0);
+  const sent = await telegram.send(render(`🌙 تقرير آخر اليوم — ${day}`, date, { endOfDay: true, balance }), { cat: 'day_end' });
+  return saveSnapshot('day_end', snapshotData(date, { endOfDay: true, balance }), !!sent);
+}
+
+// من اللوحة: يسحب الأرقام ويحفظ نسخة جديدة من غير ما يبعت على تليجرام
+async function snapshotNow() {
+  const an = require('./analyze');
+  await an.syncInsights(0).catch((e) => require('../db').log('warn', 'سحب الأرقام: ' + e.message));
+  await an.syncOrders(1).catch((e) => require('../db').log('warn', 'سحب الطلبات: ' + e.message));
+  const balance = await require('./balance').check().catch(() => null);
+  return saveSnapshot('manual', snapshotData(cairoDate(0), { balance }), false);
 }
 
 async function sendDay(back = 1) {
@@ -119,4 +203,4 @@ async function sendDay(back = 1) {
   await telegram.send(render(`📅 تقرير يوم ${day}${back === 1 ? ' (امبارح)' : ''}`, date, { endOfDay: true }));
 }
 
-module.exports = { sendDay, profit, profitBlock, summary, render, sendSoFar, sendEndOfDay };
+module.exports = { sendDay, profit, profitBlock, summary, render, sendSoFar, sendEndOfDay, snapshotData, saveSnapshot, snapshotNow };
