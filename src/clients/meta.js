@@ -52,10 +52,14 @@ async function videoSource(id) {
 // onCreated(id) بيتنده أول ما الفيديو يتعمل، عشان لو التجهيز اتأخر نستخدم نفس الفيديو بعدين بدل ما نعمل واحد جديد
 async function createSlideshow(imageUrls, { onCreated, existingId } = {}) {
   const { act } = cfg();
+  // فيسبوك مبيعملش slideshow بأقل من ٣ صور («Too Few Images»): لو الصور أقل (مثلاً ٣ كريتف في اليوم = صورتين + الفيديو) بنكررهم لحد ٣
+  const urls = imageUrls.filter(Boolean);
+  if (!urls.length) throw new Error('مفيش صور للفيديو');
+  while (urls.length < 3) urls.push(urls[urls.length % imageUrls.filter(Boolean).length]);
   let id = existingId;
   if (!id) {
     const data = await graph('POST', `${act}/advideos`, {
-      slideshow_spec: { images_urls: imageUrls, duration_ms: 1800, transition_ms: 250 },
+      slideshow_spec: { images_urls: urls, duration_ms: 1800, transition_ms: 250 },
     });
     id = data.id;
     if (onCreated) onCreated(id);

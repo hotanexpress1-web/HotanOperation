@@ -134,8 +134,16 @@ ${(() => {
   قواعد: ٥-٨ سطور قصيرة، ٢-٤ إيموجي بس، كل بوست بنبرة مختلفة تناسب زاويته (هزار خفيف / عملي / عرض وإلحاح / لايف ستايل)، ومتكررش نفس الهوك في أكتر من بوست.
   ممنوع (سياسات فيسبوك وإلا الإعلان هيترفض): متكلمش العميل عن صفاته الشخصية أو جسمه أو وزنه أو حالته («إنت تخين؟»، «لو جسمك…»)، ومتقولش «أرخص سعر في مصر» أو أرقام مبيعات أو شهادات مش موجودة، ومتعملش إلحاح كداب («آخر قطعة») إلا لو مذكور في العرض.
 
+${withVideo ? `
+الفيديو (slideshow): بيتعمل من ٣ فريمات خاصة بيه + صور البوستات في النص، بالترتيب ده: hook ← صور البوستات ← details ← offer.
+- frames: ٣ فريمات بالظبط، كل واحد صورة لوحدها بنفس قواعد الصور فوق (image_prompt بالإنجليزي من غير نص، وheadline قصيرة هتتكتب على الصورة):
+  ١) role "hook": أول فريم — لازم يوقف الصباع في ثانية (مشهد ملفت أو كلوز أب قوي) وheadline هوك قصيرة جدًا.
+  ٢) role "details": تفاصيل المنتج من قريب (الخامة، التفاصيل، الحجم الحقيقي) — مشهد مختلف عن كل صور البوستات.
+  ٣) role "offer": آخر فريم — المنتج واضح والعرض/السعر هو الرسالة، وheadline دعوة للطلب.
+- الفريمات التلاتة مختلفين عن بعض وعن صور البوستات، وكلهم بيكمّلوا قصة واحدة مع زاوية الفيديو.
+` : ''}
 رجّع JSON بس بالشكل ده:
-{"images":[{"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"..."}' : ''}}`;
+{"images":[{"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"...","frames":[{"role":"hook","style":"model أو product","headline":"...","price_badge":"...","image_prompt":"..."},{"role":"details",...},{"role":"offer",...}]}' : ''}}`;
 
   const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 10000 });
   let plan;
@@ -252,10 +260,31 @@ async function generateForProduct(product, { force = false, publish = true, skip
     }
   }
 
-  if (withVideo && plan.video && imageFiles.length >= 2) {
-    const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, files, daily_budget, ad_goal)
-      VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?)`).run(product.id, today, plan.video.angle, plan.video.headline, plan.video.post_text, JSON.stringify(imageFiles), product.budget_per_creative, goalOf(product));
-    created.push(r.lastInsertRowid);
+  if (withVideo && plan.video) {
+    // الفيديو ليه ٣ فريمات خاصة بيه (hook / details / offer) + صور البوستات في النص
+    // الفريمات دي مبتتضافش لـ Shopify ولا بتتنشر كبوستات (بتتحفظ في كريتف الفيديو بس)
+    const frames = {};
+    const specs = (Array.isArray(plan.video.frames) ? plan.video.frames : []).slice(0, 3);
+    for (const f of specs) {
+      const role = ['hook', 'details', 'offer'].includes(f.role) ? f.role : (['hook', 'details', 'offer'].find((r) => !frames[r]) || 'details');
+      if (frames[role] || !f.image_prompt) continue;
+      try {
+        const img = await makeImage(product, { ...f, price_badge: f.price_badge || product.price || '' }, refs);
+        const file = `p${product.id}_${Date.now()}_v${role}_${Math.random().toString(36).slice(2, 6)}.${img.mime.includes('jpeg') ? 'jpg' : 'png'}`;
+        fs.writeFileSync(path.join(DATA_DIR, 'media', 'creatives', file), img.buffer);
+        frames[role] = file;
+      } catch (e) {
+        log('error', `«${product.name}» فريم الفيديو (${role}) فشل: ${e.message}`);
+      }
+    }
+    const videoFiles = [frames.hook, ...imageFiles, frames.details, frames.offer].filter(Boolean);
+    if (videoFiles.length < 3) log('warn', `«${product.name}»: الفيديو هيتعمل من ${videoFiles.length} صورة بس — هتتكرر لحد ٣`);
+    if (videoFiles.length >= 2) {
+      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget, ad_goal)
+        VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?)`).run(product.id, today, plan.video.angle, plan.video.headline, plan.video.post_text,
+        specs.map((f) => `[${f.role}] ${f.image_prompt || ''}`).join('\n') || null, JSON.stringify(videoFiles), product.budget_per_creative, goalOf(product));
+      created.push(r.lastInsertRowid);
+    }
   }
 
   if (!created.length) {
