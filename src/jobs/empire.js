@@ -225,7 +225,7 @@ async function processOrder(row, ctx) {
   const sub = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const total = Math.round(Number(row.amount) || 0);
   const diff = sub + delivery - total; // موجب = خصم، سالب = تكلفة إضافية
-  const weights = (d.items || []).filter((i) => i.weight).map((i) => `الوزن: ${i.weight}`);
+  const weights = (d.items || []).filter((i) => i.weight).map((i) => `وزن العميل ${String(i.weight).replace(/\s*(كجم|كيلو|kg)\s*$/i, "")} كجم`);
   const note = [...weights, `Shopify ${row.name}`].join(' — ');
   const body = {
     client: client.id, district: district.id, branch: ctx.b, delivery_cost: delivery,
