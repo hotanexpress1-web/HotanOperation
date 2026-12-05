@@ -16,6 +16,19 @@ NEW=$(git rev-parse "origin/$BRANCH")
 BAD=$(git rev-parse -q --verify refs/ads/bad 2>/dev/null || true)
 [ "$NEW" = "$BAD" ] && exit 0   # النسخة دي اتجربت وفشلت — مستنيين تصليح
 
+# ───── رسايل التليجرام للتحديث (بدأ / مستني / خلص وكان عبارة عن إيه / فشل) ─────
+# التعديلات بتتكتب في ملف مؤقت هنا (كـ root) لأن المستخدم adsmgr ميقدرش يقرا الريبو
+COMMITS=$(mktemp /tmp/ads-update.XXXXXX)
+trap 'rm -f "$COMMITS"' EXIT
+{ git log --reverse --format='@@@ %s%n%b' "$OLD..$NEW" 2>/dev/null; echo '### FILES'; git diff --name-only "$OLD" "$NEW" 2>/dev/null; } > "$COMMITS"
+chmod 644 "$COMMITS"
+notify() {  # notify <start|waiting|done|failed> [سبب]
+  local script="$APP_DIR/deploy/notify-update.js"
+  [ -f "$script" ] || return 0
+  (cd "$APP_DIR" && timeout 90 runuser -u adsmgr -- /usr/bin/node "$script" "$1" "$OLD" "$NEW" "$COMMITS" "${2:-}") || true
+}
+WAIT_MARK=/run/ads-update-waiting
+
 deploy() {
   local rev=$1
   git -C "$SRC_DIR" reset -q --hard "$rev" || return 1
@@ -40,15 +53,24 @@ deploy() {
 BUSY="$APP_DIR/data/busy"
 if [ -f "$BUSY" ] && [ -n "$(find "$BUSY" -mmin -5 2>/dev/null)" ]; then
   echo "⏳ فيه شغل ماشي ($(tr '\n' ' ' < "$BUSY")) — التحديث مستني"
+  # رسالة «مستني» مرة واحدة بس لكل نسخة (مش كل دقيقتين)
+  if [ "$(cat "$WAIT_MARK" 2>/dev/null)" != "$NEW" ]; then
+    echo "$NEW" > "$WAIT_MARK"
+    notify waiting "فيه شغل ماشي دلوقتي ($(head -c 80 "$BUSY" | tr '\n' ' '))"
+  fi
   exit 0
 fi
+rm -f "$WAIT_MARK"
 
 echo "تحديث: ${OLD:0:7} -> ${NEW:0:7}"
+notify start
 if deploy "$NEW"; then
   echo "✅ اتحدث لـ $(cat $APP_DIR/VERSION)"
+  notify done
 else
   echo "❌ النسخة ${NEW:0:7} مشتغلتش — راجعين لـ ${OLD:0:7}"
   deploy "$OLD" && echo "↩️ رجعنا للنسخة القديمة" || echo "⚠️ الرجوع فشل كمان"
+  notify failed
   # منحاولش ننزل نفس النسخة البايظة تاني لحد ما ييجي commit جديد
   git -C "$SRC_DIR" update-ref refs/ads/bad "$NEW"
 fi

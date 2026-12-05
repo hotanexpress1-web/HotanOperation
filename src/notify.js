@@ -21,6 +21,7 @@ const CATEGORIES = [
   { key: 'balance', group: 'التنبيهات', label: 'رصيد الحساب الإعلاني قرب يخلص / اتشحن', hint: '', def: '1' },
   { key: 'service_balance', group: 'التنبيهات', label: 'رصيد Claude / Gemini / فيسبوك خلص', hint: '', def: '1' },
   { key: 'system', group: 'التنبيهات', label: 'تنبيهات السيستم (restart قطع نشر…)', hint: '', def: '1' },
+  { key: 'updates', group: 'التنبيهات', label: 'تحديثات اللوحة (بدأ / خلص وكان عبارة عن إيه)', hint: 'التحديث بينزل أوتوماتيك من GitHub', def: '1' },
 ];
 
 const KEYS = CATEGORIES.map((c) => c.key);
