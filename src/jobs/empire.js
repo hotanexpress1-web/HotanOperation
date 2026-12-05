@@ -47,14 +47,27 @@ const digits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦
 const local10 = (p) => { const d = digits(p); return d.length >= 10 ? d.slice(-10) : null; };
 
 // ───── اللي بنجيبه من Stores Empire مرة لكل لفة ─────
-async function context() {
-  const b = se.branch();
+async function context(b = se.branch()) {
+  b = Number(b);
   const [districts, products, storage] = await Promise.all([
     se.all('/api/settings/districts/'),
     se.all(`/api/products/products/?branch=${b}`),
     se.all(`/api/storage/storage/?branch=${b}`),
   ]);
   return { b, districts, products, storage, fieldCache: new Map() };
+}
+
+// فرع الأوردر = فرع منتجاته (من كارت المنتج في اللوحة)، والافتراضي من الإعدادات
+function branchOf(d) {
+  const set = new Set((d.items || []).map((it) => Number(ourProduct(it)?.se_branch) || se.branch()));
+  if (set.size > 1) throw new Error('الأوردر فيه منتجات متسجلة على فروع مختلفة — سجله يدوي');
+  return [...set][0] || se.branch();
+}
+// كاش لكل فرع في نفس اللفة
+async function ctxFor(cache, d) {
+  const b = branchOf(d);
+  if (!cache[b]) cache[b] = await context(b);
+  return cache[b];
 }
 
 // القاهرة والجيزة والقليوبية: بالدور بين المناطق الـ3 (1 ← 2 ← 3 ← 1 …)
@@ -255,15 +268,15 @@ async function pushNew() {
       WHERE o.cancelled=0 AND o.created_at >= ? AND (e.order_id IS NULL OR (e.status='failed' AND e.tries < 3 AND e.updated_at <= datetime('now','-20 minutes')))
       ORDER BY o.created_at LIMIT 20`).all(start);
     if (!rows.length) return { done: 0 };
-    const ctx = await context();
+    const cache = {};
     let done = 0;
-    for (const row of rows) done += (await one(row, ctx)) ? 1 : 0;
+    for (const row of rows) done += (await one(row, cache)) ? 1 : 0;
     return { done, total: rows.length };
   })().finally(() => { running = null; });
   return running;
 }
 
-async function one(row, ctx) {
+async function one(row, cache) {
   const tg = require('../clients/telegram');
   const up = db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, error, tries, updated_at) VALUES (?,?,?,?,?,?,?,datetime('now'))
     ON CONFLICT(order_id) DO UPDATE SET status=excluded.status, invoice_id=excluded.invoice_id, total=excluded.total, error=excluded.error, tries=excluded.tries, updated_at=excluded.updated_at`);
@@ -272,6 +285,7 @@ async function one(row, ctx) {
   // «posting» قبل الفاتورة: لو حصل restart في النص مش هنعيدها ونعمل فاتورة مكررة
   up.run(row.order_id, row.name, 'posting', null, row.amount, null, tries);
   try {
+    const ctx = await ctxFor(cache, JSON.parse(row.details || '{}'));
     const r = await processOrder(row, { ...ctx, dry: false });
     const id = r.invoice?.id || r.invoice?.invoice_number || null;
     up.run(row.order_id, row.name, 'done', id ? String(id) : null, row.amount, null, tries);
@@ -290,8 +304,7 @@ async function one(row, ctx) {
 async function preview(name) {
   const row = db.prepare('SELECT * FROM shopify_orders WHERE name=? OR name=?').get(name, '#' + String(name).replace(/^#/, ''));
   if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
-  const ctx = await context();
-  try { return await processOrder(row, { ...ctx, dry: true }); } catch (e) { return { error: e.message }; }
+  try { const ctx = await ctxFor({}, JSON.parse(row.details || '{}')); return { branch: ctx.b, ...(await processOrder(row, { ...ctx, dry: true })) }; } catch (e) { return { error: e.message }; }
 }
 
 // تسجيل أوردر معيّن يدوي (حتى لو قبل ميعاد التشغيل)
@@ -300,7 +313,7 @@ async function pushOne(name) {
   if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
   const e = db.prepare('SELECT status FROM empire_orders WHERE order_id=?').get(row.order_id);
   if (e && ['done', 'posting'].includes(e.status)) throw new Error(`الأوردر ده حالته «${e.status}» — مش هسجله تاني`);
-  return one(row, await context());
+  return one(row, {});
 }
 
 // فحص: الدخول + اللي بيرجع + الحقول المطلوبة لكل حفظ
@@ -336,7 +349,7 @@ let auditing = null;
 async function audit({ dry = true } = {}) {
   if (auditing) throw new Error('المراجعة شغالة بالفعل');
   auditing = (async () => {
-    const ctx = await context();
+    const cache = {};
     const rows = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
       WHERE o.cancelled=0 AND (e.order_id IS NULL OR e.status='failed') ORDER BY o.created_at`).all();
     const res = { total: rows.length, found: [], missing: [], bad: [], registered: [], failed: [] };
@@ -346,6 +359,8 @@ async function audit({ dry = true } = {}) {
       const d = JSON.parse(row.details || '{}');
       const p10 = local10(d.phone);
       if (!p10) { res.bad.push(`${row.name}: مفيش رقم`); continue; }
+      let ctx;
+      try { ctx = await ctxFor(cache, d); } catch (e) { res.bad.push(`${row.name}: ${e.message}`); continue; }
       const t0 = new Date(row.created_at).getTime() - dayMs;
       const inv = (await invoicesOf(ctx, p10)).find((i) => new Date(i.created_at || i.date).getTime() >= t0);
       if (inv) {
@@ -356,7 +371,7 @@ async function audit({ dry = true } = {}) {
       const ops = db.prepare('SELECT status FROM ops_orders WHERE id=?').get(row.order_id);
       if (ops?.status === 'cancelled') { res.bad.push(`${row.name}: ملغي في الأوبريشن`); continue; }
       res.missing.push(`${row.name} — ${d.customer || ''} — ${Math.round(row.amount)} ج`);
-      if (!dry) { if (await one(row, ctx)) res.registered.push(row.name); else res.failed.push(row.name); }
+      if (!dry) { if (await one(row, cache)) res.registered.push(row.name); else res.failed.push(row.name); }
     }
     if (!dry) {
       const tg = require('../clients/telegram');

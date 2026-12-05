@@ -456,6 +456,15 @@ document.addEventListener('click', (e) => {
   $$('#geoList input').forEach((c) => { c.checked = b.dataset.geo === 'all'; }); geoSync();
 });
 
+// فروع Stores Empire (اختيار فرع المنتج)
+let seBranches = null;
+async function loadSeBranches() {
+  if (!seBranches) seBranches = await api('/empire/branches').catch(() => []);
+  const sel = $('#productForm').se_branch;
+  if (sel.options.length > 1) return;
+  for (const b of seBranches) sel.add(new Option(`${b.name} (${b.id})`, String(b.id)));
+}
+
 // ───── product dialog ─────
 const dlg = $('#productDialog');
 function openProduct(p) {
@@ -465,6 +474,7 @@ function openProduct(p) {
   $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
+  loadSeBranches().then(() => { f.se_branch.value = p?.se_branch || ''; });
   loadGovs().then(() => {
     let sel = []; try { sel = JSON.parse(p?.geo_regions || '[]'); } catch {}
     $$('#geoList input').forEach((c) => { c.checked = sel.includes(c.value); });

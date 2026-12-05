@@ -125,7 +125,7 @@ app.get('/api/overview', wrap((req) => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -512,6 +512,10 @@ app.post('/api/empire/get', wrap((req) => {
   const path = String(req.body.path || '');
   if (!/^\/api\/(invoices|clients|settings\/(districts|invoice-statuses))\//.test(path)) throw new Error('مسار مش مسموح');
   return require('./clients/empire').req('GET', path);
+}));
+app.get('/api/empire/branches', wrap(async () => {
+  const se = require('./clients/empire');
+  return se.list(await se.req('GET', '/api/branches/branches/')).map((b) => ({ id: b.id, name: b.name }));
 }));
 app.post('/api/empire/audit', wrap((req) => require('./jobs/empire').audit({ dry: req.body.dry !== false })));
 app.get('/api/empire/recent', wrap(() => require('./jobs/empire').recent()));

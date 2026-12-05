@@ -143,6 +143,7 @@ function CREATE_EXTRA() {
   add('products', 'geo_regions', 'TEXT');                           // JSON: ['cairo','giza'] — فاضي = مصر كلها
   add('products', 'geo_keys', 'TEXT');
   add('products', 'unit_cost', 'REAL');
+  add('products', 'se_branch', 'TEXT');                             // فرع Stores Empire اللي أوردراته بتتسجل فيه (فاضي = الافتراضي)
   add('products', 'creative_notes', 'TEXT');                       // تعليمات خاصة بالمنتج للكريتف (Claude + Gemini)                            // تكلفة القطعة (للربح المتوقع)                              // JSON: [{id,key,name}] — keys فيسبوك للمحافظات
   add('creatives', 'meta_status', 'TEXT');                         // effective_status من فيسبوك: ACTIVE / PENDING_REVIEW / DISAPPROVED ...
   add('creatives', 'meta_review', 'TEXT');                         // سبب الرفض لو اترفض
