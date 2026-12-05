@@ -141,7 +141,7 @@
         <div class="actions">
           <select id="creativeFilter"><option value="">كل المنتجات</option></select>
           <select id="statusFilter">
-            <option value="">كل الحالات</option><option value="live">شغال</option><option value="paused">متوقف</option><option value="failed">فشل</option>
+            <option value="">كل الحالات</option><option value="live">شغال</option><option value="paused">متوقف</option><option value="failed">فشل</option><option value="review">مستني موافقتك</option><option value="rejected">اترفضت</option>
           </select>
         </div>
       </div>
@@ -252,6 +252,7 @@
           <label>ميعاد تقرير آخر اليوم<input name="day_end_time" type="time"></label>
           <label>ملف الأوردرات على تليجرام كل (ساعة) — 0 يقفله<input name="orders_every_hours" type="number" min="0" max="24"></label>
           <label>القرار كل (ساعة)<input name="decision_every_hours" type="number" min="24"></label>
+          <label>👀 استنى موافقتي على الصور قبل النشر (Shopify + الإعلانات)<select name="image_approval"><option value="1">أيوه — الصور تستناني (افتراضي)</option><option value="0">لأ — كمّل لوحدك</option></select></label>
           <label>وقف الكريتفات الخسرانة أوتوماتيك<select name="auto_pause_losers"><option value="1">أيوه</option><option value="0">لأ</option></select></label>
           <label>مراجعة الخسرانين كل (ساعة)<input name="loss_check_hours" type="number" min="1" max="72"></label>
           <label>الحكم على نسبة تسليم (%)<input name="loss_rate" type="number" min="10" max="100"></label>
@@ -289,6 +290,11 @@
     </div>
     <div class="dlg-body">
     <input type="hidden" name="id">
+    <div class="paste-box">
+      <button type="button" class="btn small primary" id="pasteBtn">📋 لصق من Claude</button>
+      <span>ابعت صور المنتج لـ Claude واطلب «كود المنتج»، انسخه ودوس هنا — كل الخانات هتتملى وتقدر تعدّل قبل الحفظ</span>
+      <textarea id="pasteArea" class="hidden" placeholder="لو المتصفح مسمحش باللصق الأوتوماتيك: الصق الكود هنا (اضغط مطوّل ← لصق)"></textarea>
+    </div>
     <label>اسم المنتج<input name="name" required></label>
     <div class="two">
       <label>الإعلان يودّي على
@@ -342,6 +348,9 @@
     </label>
     <label>اهتمامات الاستهداف (بالإنجليزي، مفصولة بفاصلة — سيبها فاضية و Claude هيختارها)
       <textarea name="interest_keywords" rows="2" dir="ltr" placeholder="Streetwear, Hoodie, Fashion, Online shopping"></textarea>
+    </label>
+    <label id="newImgsLbl">صور المنتج الأساسية (اختياري — بتترفع مع الحفظ، وتقدر تزوّد بعدين من الكارت)
+      <input type="file" id="newImgs" accept="image/jpeg,image/png,image/webp" multiple>
     </label>
     </div>
     <div class="dlg-foot">

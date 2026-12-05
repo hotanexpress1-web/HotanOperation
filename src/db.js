@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS creatives (
   post_text TEXT,
   image_prompt TEXT,
   files TEXT,                                -- JSON array of media file names
-  status TEXT NOT NULL DEFAULT 'draft',      -- draft | publishing | live | paused | failed
+  status TEXT NOT NULL DEFAULT 'draft',      -- review | draft | publishing | live | paused | failed | rejected
   error TEXT,
   daily_budget REAL,
   meta_adset_id TEXT,
@@ -153,6 +153,16 @@ function CREATE_EXTRA() {
   add('creatives', 'feed_tries', 'INTEGER NOT NULL DEFAULT 0');      // محاولات نشر البوست على صفحة الفيس
   add('creatives', 'feed_error', 'TEXT');
   add('creatives', 'ad_goal', "TEXT NOT NULL DEFAULT 'messages'");
+  // موافقة الصور قبل النشر: status='review' لحد ما توافق، وrejected لو رفضتها
+  add('creatives', 'review_plan', 'TEXT');                          // JSON: {shopify, ads} — هيتعمل إيه بعد الموافقة
+  add('creatives', 'review_ok', 'INTEGER');                         // 1 = وافقت عليها ومستنية باقي الدفعة
+  {
+    const had = db.prepare('PRAGMA table_info(creatives)').all().some((c) => c.name === 'on_shopify');
+    add('creatives', 'on_shopify', 'INTEGER NOT NULL DEFAULT 0');     // الصورة اتضافت لصفحة المنتج على Shopify
+    // أول مرة: صور الكريتف القديمة للمنتجات اللي ليها صفحة كانت بتتضاف للصفحة — نعلّمها عشان زرار «🗑 من Shopify» يظهر
+    if (!had) db.exec("UPDATE creatives SET on_shopify=1 WHERE kind='image' AND status IN ('live','paused','draft','failed') AND product_id IN (SELECT id FROM products WHERE shopify_product_id IS NOT NULL)");
+  }
+  add('creatives', 'scene_key', 'TEXT');                            // المشهد/الكادر اللي اتاخد من بنك الأفكار (عشان ميتكررش)
   // تقرير السحب والربح كل ساعة — نسخة محفوظة من كل تقرير عشان يتعرض في اللوحة (صفحة «تقرير الساعة»)
   db.exec(`CREATE TABLE IF NOT EXISTS spend_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

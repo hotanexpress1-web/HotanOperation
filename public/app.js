@@ -8,7 +8,9 @@ const MODES = {
   analyze_only: { label: '🟡 تحليل بس', hint: 'الإعلانات الحالية شغالة وبتتحلل — من غير كريتف جديد' },
   off: { label: '🔴 مقفول', hint: 'مفيش كريتف جديد ولا تحليل' },
 };
-const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر' };
+const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر', review: 'مستني موافقتك', rejected: 'اترفضت' };
+let APPROVAL = true; // إعداد «استنى موافقتي على الصور»
+const REVIEW = {};   // قراراتك على الصور قبل ما تبعتها: { creativeId: true/false }
 // حالة الإعلان على فيسبوك نفسه
 const FB = {
   ACTIVE: ['Active', 'شغال على فيسبوك', 'ok'], PENDING_REVIEW: ['In review', 'قيد المراجعة', 'wait'], IN_PROCESS: ['Processing', 'بيتجهز', 'wait'],
@@ -169,6 +171,7 @@ async function loadHome() {
   const [o, p] = await Promise.all([api('/overview?range=' + RANGE), api('/products?range=' + RANGE)]);
   products = p;
   $('#masterSwitch').checked = o.automation;
+  APPROVAL = o.image_approval !== false;
   setPending(o.pending);
   const capWarn = o.committed >= o.cap * 0.9;
   const P = o.period;
@@ -214,12 +217,14 @@ function renderProducts() {
           : `<div><b>${num(p.week_messages)}</b><span>رسايل</span></div><div><b>${p.week_cpmsg ? num(p.week_cpmsg) : '—'}</b><span>ج/رسالة</span></div>`}
       </div>
       ${p.ad_goal === 'website' ? `<div class="mode-hint">🛒 ${p.shopify_status === 'pending' ? '⏳ صفحة Shopify مستنية موافقتك' : p.shop_url ? `<a href="${esc(p.shop_url)}" target="_blank" dir="ltr">${esc(p.shop_url.replace(/^https?:\/\//, ''))}</a>` : 'مفيش صفحة على Shopify لسه'}</div>` : ''}
+      ${reviewBox(p)}
       ${adsTable(p)}
       <div class="pipe">
         <label><input type="checkbox" data-step="creative" checked> 🎨 كريتف جديد <small>(${num(p.creatives_per_day)})</small></label>
         <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : '(بصور الكريتف)'}</small></label>
         <label><input type="checkbox" data-step="ads" checked> 📣 إعلان <small data-adkind>${p.ad_goal === 'website' || p.shop_url ? 'Conversion' : 'رسايل'}</small></label>
         <button class="btn primary" data-pipe>🚀 نشر</button>
+        <label class="appr" title="لو مقفول، الصور بتتنشر على Shopify والإعلانات على طول من غير ما تستناك"><input type="checkbox" data-approval ${APPROVAL ? 'checked' : ''}> 👀 استنى موافقتي على الصور</label>
       </div>
       <div class="p-actions">
         ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>' : ''}
@@ -227,6 +232,35 @@ function renderProducts() {
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
       </div>
     </div>`).join('');
+}
+
+// الصور المستنية موافقتك: ✅ / ❌ لكل صورة، وبعدين «تأكيد» — الموافق عليها بس هي اللي بتتنشر
+function reviewBox(p) {
+  const list = p.review || [];
+  if (!list.length) return '';
+  const st = (c) => (c.review_ok === 1 ? true : REVIEW[c.id]);
+  const n = list.filter((c) => st(c) !== undefined).length;
+  return `
+    <div class="review-box">
+      <div class="rv-head">👀 <b>${list.length}</b> صورة مستنية موافقتك — مفيش حاجة اتنشرت لسه <small>(${n} من ${list.length} اتحسمت)</small></div>
+      <div class="rv-grid">
+        ${list.map((c) => `
+          <div class="rv-item ${st(c) === true ? 'yes' : st(c) === false ? 'no' : ''}" data-rv="${c.id}">
+            <a href="/media/creatives/${esc(c.files[0] || '')}" target="_blank" class="rv-img">${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}${c.kind === 'video' ? '<span>▶ فيديو</span>' : ''}</a>
+            <div class="rv-cap"><b>C${c.id}</b> ${esc(c.headline || '')}</div>
+            <details class="rv-post"><summary>البوست</summary><div>${esc(c.post_text || '').replace(/\n/g, '<br>')}</div></details>
+            <div class="rv-btns">
+              <button class="btn small ${st(c) === true ? 'primary' : ''}" data-rvset="1" ${c.review_ok === 1 ? 'disabled' : ''}>✅ تمام</button>
+              <button class="btn small ${st(c) === false ? 'danger' : ''}" data-rvset="0" ${c.review_ok === 1 ? 'disabled' : ''}>❌ امسحها</button>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="rv-actions">
+        <button class="btn small" data-rvall="1">✅ علّم الكل تمام</button>
+        <button class="btn primary" data-rvsend>تأكيد وكمّل النشر</button>
+        <button class="btn small danger" data-rvall="0">❌ ارفض الكل</button>
+      </div>
+    </div>`;
 }
 
 // جدول إعلانات المنتج: كل كريتف بصرفه ونتيجته وزرار إيقاف/تشغيل
@@ -257,6 +291,7 @@ function adsTable(p) {
         ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
         ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
         ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
+        ${a.on_shopify ? '<button class="btn small danger" data-ad="unshop" title="الصورة مش عاجباك؟ تتشال من صفحة المنتج على Shopify">🗑 من Shopify</button>' : ''}
       </div>
     </div>`;
   const totalRes = sum((a) => res(a.per, a));
@@ -266,6 +301,13 @@ function adsTable(p) {
       ${ads.map(row).join('')}
     </details>`;
 }
+
+$('#products').addEventListener('change', async (e) => {
+  if (!e.target.matches('[data-approval]')) return;
+  const on = e.target.checked;
+  const r = await act(null, () => api('/settings', { body: { image_approval: on ? '1' : '0' } }), on ? '👀 الصور الجديدة هتستنى موافقتك قبل النشر' : '⚡ الصور هتتنشر على طول من غير موافقة');
+  if (r) { APPROVAL = on; $$('[data-approval]').forEach((c) => { c.checked = on; }); } else e.target.checked = !on;
+});
 
 $('#products').addEventListener('change', (e) => {
   // لو علّمت على صفحة Shopify، الإعلان بيبقى Conversion
@@ -288,6 +330,7 @@ $('#products').addEventListener('click', async (e) => {
     if (st.creative) lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد`);
     if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
     if (st.ads) lines.push(`📣 ${st.creative ? `${p.creatives_per_day} إعلان` : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل واحد${st.creative ? ` — الإجمالي ${p.creatives_per_day * p.budget_per_creative} ج/يوم` : ''}`);
+    if (st.creative && APPROVAL) lines.push('\n👀 الصور هتستنى موافقتك هنا (أو على تليجرام) — مفيش حاجة هتتنشر قبلها');
     if (!await uiConfirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
     pipeBtn.disabled = true;
     try {
@@ -298,10 +341,47 @@ $('#products').addEventListener('click', async (e) => {
     setTimeout(loadHome, 1500);
     return;
   }
+  // ───── موافقة الصور ─────
+  const rvSet = e.target.closest('button[data-rvset]');
+  if (rvSet) {
+    const item = rvSet.closest('[data-rv]');
+    REVIEW[item.dataset.rv] = rvSet.dataset.rvset === '1';
+    renderProducts();
+    return;
+  }
+  const rvAll = e.target.closest('button[data-rvall]');
+  if (rvAll) {
+    const p = products.find((x) => String(x.id) === rvAll.closest('.product').dataset.id);
+    for (const c of p.review || []) if (c.review_ok !== 1) REVIEW[c.id] = rvAll.dataset.rvall === '1';
+    renderProducts();
+    return;
+  }
+  const rvSend = e.target.closest('button[data-rvsend]');
+  if (rvSend) {
+    const p = products.find((x) => String(x.id) === rvSend.closest('.product').dataset.id);
+    const open = (p.review || []).filter((c) => c.review_ok !== 1);
+    const decisions = {};
+    for (const c of open) if (REVIEW[c.id] !== undefined) decisions[c.id] = REVIEW[c.id];
+    const left = open.length - Object.keys(decisions).length;
+    if (!Object.keys(decisions).length) return toast('علّم ✅ أو ❌ على الصور الأول', true);
+    const yes = Object.values(decisions).filter(Boolean).length, no = Object.values(decisions).length - yes;
+    const txt = `${yes ? `✅ ${yes} صورة هتتنشر` : ''}${yes && no ? '\n' : ''}${no ? `🗑 ${no} صورة هتتمسح ومش هتتنشر` : ''}${left ? `\n\n⏳ فاضل ${left} صورة محسمتهاش — النشر هيستنى لحد ما تحسمهم` : '\n\nبعدها النشر هيكمّل لوحده (Shopify + الإعلانات) وتتابعه على تليجرام.'}`;
+    if (!await uiConfirm(txt, { title: `«${p.name}»`, ok: 'تأكيد', danger: false })) return;
+    const r = await act(rvSend, () => api(`/products/${p.id}/review`, { body: { decisions } }));
+    if (r) { for (const k of Object.keys(decisions)) delete REVIEW[k]; }
+    loadHome();
+    return;
+  }
   const adBtn = e.target.closest('button[data-ad]');
   if (adBtn) {
     const cid = adBtn.closest('.ad-row').dataset.cid;
     const a = adBtn.dataset.ad;
+    if (a === 'unshop') {
+      if (!await uiConfirm(`تشيل صورة C${cid} من صفحة المنتج على Shopify؟\nولو إعلانها شغال هيتوقف كمان.`, { ok: '🗑 شيلها', danger: true })) return;
+      await act(adBtn, () => api(`/creatives/${cid}/unshop`, { body: {} }));
+      loadHome();
+      return;
+    }
     if (a === 'pause' && !await uiConfirm(`توقف الإعلان C${cid} على فيسبوك؟`)) return;
     if (a === 'retry' && !await uiConfirm(`تنشر C${cid} إعلان دلوقتي؟`)) return;
     await act(adBtn, () => api(`/creatives/${cid}/${a}`, { body: {} }), a === 'pause' ? `C${cid} اتوقف ⏸` : a === 'activate' ? `C${cid} اشتغل ▶️` : 'بيتنشر...');
@@ -392,8 +472,79 @@ function openProduct(p) {
     geoSync();
   });
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
+  $('#pasteArea').classList.add('hidden'); $('#pasteArea').value = '';
+  $('#newImgs').value = '';
+  $$('.filled', f).forEach((el) => el.classList.remove('filled'));
   dlg.showModal();
 }
+
+// ───── 📋 لصق كود المنتج من Claude: بيملى كل الخانات، وإنت تراجع وتعدّل قبل «حفظ» ─────
+// الكود JSON (ممكن يكون جوه ```), والمفاتيح نفس أسماء الخانات. نسخة الشكل الكامل في docs/PASTE_FORMAT.md
+function parseProductCode(text) {
+  const t = String(text || '').trim();
+  const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fenced ? fenced[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
+  if (!raw) throw new Error('مفيش كود منتج في اللي اتنسخ');
+  let j;
+  try { j = JSON.parse(raw); } catch { throw new Error('الكود ده مش كامل أو اتنسخ ناقص — انسخه تاني من Claude كله'); }
+  return j.product && typeof j.product === 'object' ? j.product : j;
+}
+function fillProduct(j) {
+  const f = $('#productForm');
+  const ALIAS = { title: 'name', notes: 'creative_notes', interests: 'interest_keywords', cost: 'unit_cost', compare_at_price: 'old_price', gender: 'genders', video: 'video_enabled' };
+  const list = (v, sep) => (Array.isArray(v) ? v.join(sep) : v);
+  let n = 0;
+  for (let [k, v] of Object.entries(j)) {
+    k = ALIAS[k] || k;
+    if (v === null || v === undefined || k === 'id') continue;
+    if (k === 'geo_regions') {
+      const arr = Array.isArray(v) ? v : [];
+      const ids = arr.map((x) => (GOVS_LOCAL.find((g) => g.id === x || g.ar === x) || {}).id).filter(Boolean);
+      loadGovs().then(() => {
+        $$('#geoList input').forEach((c) => { c.checked = ids.includes(c.value); });
+        f.querySelector(`[name=geo_mode][value=${ids.length ? 'some' : 'all'}]`).checked = true;
+        geoSync();
+      });
+      n++; continue;
+    }
+    const el = f.elements[k];
+    if (!el || el instanceof RadioNodeList || el.type === 'hidden' || el.type === 'file') continue;
+    if (k === 'qty_offers') v = Array.isArray(v) ? v.map((o) => (typeof o === 'object' ? `${o.qty} = ${o.total}` : o)).join('\n') : v;
+    else if (k === 'sizes' || k === 'colors') v = list(v, ' - ');
+    else if (k === 'interest_keywords') v = list(v, ', ');
+    else if (k === 'video_enabled' || k === 'ask_weight' || k === 'advantage_audience') v = v === true ? '1' : v === false ? '0' : String(v);
+    if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === String(v))) continue;
+    el.value = String(v);
+    el.classList.add('filled');
+    n++;
+  }
+  // لو فيه لينك Shopify أو الهدف موقع
+  if (!n) throw new Error('الكود مفيهوش ولا خانة أعرفها');
+  return n;
+}
+async function doPaste(text) {
+  const n = fillProduct(parseProductCode(text));
+  $('#pasteArea').classList.add('hidden');
+  $('#productErr').textContent = '';
+  toast(`📋 اتملى ${n} خانة (متعلّمين بالأخضر) — راجع وعدّل اللي محتاجه وبعدين دوس «حفظ»`);
+  $('#productForm [name=name]').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+$('#pasteBtn').addEventListener('click', async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch {}
+  if (!text) { // المتصفح مسمحش (أو الموبايل) — نفتح خانة تلصق فيها بإيدك
+    $('#pasteArea').classList.remove('hidden');
+    $('#pasteArea').focus();
+    return toast('الصق الكود في الخانة اللي ظهرت');
+  }
+  try { await doPaste(text); } catch (e) { $('#pasteArea').classList.remove('hidden'); $('#pasteArea').value = text; $('#productErr').textContent = '⚠️ ' + e.message; }
+});
+$('#pasteArea').addEventListener('input', async (e) => {
+  const t = e.target.value.trim();
+  if (!t.includes('}')) return;
+  try { await doPaste(t); } catch (x) { $('#productErr').textContent = '⚠️ ' + x.message; }
+});
+$('#productForm').addEventListener('input', (e) => e.target.classList?.remove('filled'));
 $('#addProductBtn').addEventListener('click', () => openProduct(null));
 $('#productForm').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'save') return;
@@ -415,7 +566,14 @@ $('#productForm').addEventListener('submit', async (e) => {
   const btn = e.submitter; if (btn) btn.disabled = true;
   try {
     const r = await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
-    dlg.close(); toast(r?.message || 'اتحفظ ✅'); loadHome();
+    // الصور اللي اخترتها في النافذة بتترفع بعد الحفظ
+    const files = $('#newImgs').files;
+    if (files.length) {
+      const fd = new FormData();
+      for (const fl of files) fd.append('images', fl);
+      await api(`/products/${id || r.id}/images`, { body: fd }).catch((x) => toast('المنتج اتحفظ بس الصور مترفعتش: ' + x.message, true));
+    }
+    dlg.close(); toast(r?.message || (files.length ? `اتحفظ ✅ و${files.length} صورة اترفعت` : 'اتحفظ ✅')); loadHome();
   } catch (x) {
     err.textContent = '⚠️ ' + x.message;
     err.scrollIntoView({ block: 'center', behavior: 'smooth' });

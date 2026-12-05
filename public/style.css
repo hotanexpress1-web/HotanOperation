@@ -560,3 +560,27 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .range-bar button:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .range-bar button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; box-shadow: 0 6px 16px -8px rgba(91,140,255,.8); }
 .stat.period { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
+/* ───── موافقة الصور قبل النشر ───── */
+.pipe .appr { flex-basis: 100%; color: var(--muted); font-weight: 500; font-size: 12px; }
+.review-box { background: rgba(244,183,64,.07); border: 1px solid rgba(244,183,64,.35); border-radius: 12px; padding: 10px 12px; }
+.rv-head { font-size: 13px; margin-bottom: 8px; }
+.rv-head small { color: var(--muted); }
+.rv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.rv-item { background: var(--bg2); border: 2px solid var(--line-soft); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s, opacity .15s; }
+.rv-item.yes { border-color: var(--green); }
+.rv-item.no { border-color: var(--red); opacity: .55; }
+.rv-img { position: relative; display: block; aspect-ratio: 4/5; border-radius: 8px; overflow: hidden; background: var(--panel2); }
+.rv-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-img span { position: absolute; inset-inline-start: 6px; bottom: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+.rv-cap { font-size: 12px; line-height: 1.4; }
+.rv-post summary { font-size: 11px; color: var(--muted); cursor: pointer; }
+.rv-post div { font-size: 11px; color: var(--muted); margin-top: 4px; max-height: 140px; overflow: auto; }
+.rv-btns { display: flex; gap: 6px; }
+.rv-btns .btn { flex: 1; padding-inline: 4px; }
+.rv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.rv-actions .btn.primary { margin-inline-start: auto; }
+.paste-box { background: var(--accent-soft); border: 1px dashed var(--accent); border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+.paste-box small { color: var(--muted); flex-basis: 100%; }
+.paste-box textarea { flex-basis: 100%; min-height: 70px; direction: ltr; font-size: 12px; }
+.filled { outline: 2px solid var(--green); outline-offset: 1px; transition: outline-color 2s; }

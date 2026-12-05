@@ -83,6 +83,12 @@ async function planConcepts(product, count, withVideo) {
   const notes = settings.get('brand_notes');
   const history = pastPerformance(product.id);
   const imageCount = withVideo ? count - 1 : count;
+  // بريف مختلف لكل صورة من بنك الأفكار (مكان + كادر + إضاءة + ألوان + نوع هوك) — بيتجنب اللي اتعمل قبل كده
+  const ideas = require('./ideas');
+  const nPeople = Math.max(1, Math.round(imageCount * 0.4));
+  const styles = [...Array(imageCount)].map((_, i) => (i < nPeople ? 'model' : 'product')).sort(() => Math.random() - 0.5);
+  const briefs = ideas.briefs(product.id, styles);
+  const usedBefore = ideas.used(product.id, 40).list;
 
   const system = `انت مدير إعلانات فيسبوك ومصمم كريتف محترف لبراند ملابس مصري${brand ? ` اسمه «${brand}»` : ''}.
 ${goalOf(product) === 'website'
@@ -117,10 +123,12 @@ ${colorList(product).length > 1
 - في image_prompt اكتب بالإنجليزي عدد القطع ولون كل واحدة بالاسم (مثلاً: four models, one wearing black, one white, one grey, one beige).
 - نوّع في طريقة عرض الألوان كلها: مجموعة موديلز كل واحد لابس لون في الشارع / فلات لاي للألوان جنب بعض / رصّة متطبّقة / على شماعات في رف / كلوز أب على الخامة والألوان ورا / عرض «اختار لونك»...`
     : '- نوّع: موديل لابس المنتج في الشارع / فلات لاي / كلوز أب على الخامة / مقارنة سعر / عرض لفترة محدودة / لايف ستايل...'}
-${(() => {
-  const people = Math.max(1, Math.round(imageCount * 0.4)), prod = imageCount - people;
-  return `- التنويع في الناس (إجباري): ${people} ${people === 1 ? 'فكرة بس' : 'أفكار بس'} فيها موديلز لابسين المنتج (style: "model")، و${prod} ${prod === 1 ? 'فكرة' : 'أفكار'} للمنتج لوحده من غير أي ناس (style: "product"): فلات لاي على خلفية حلوة، أو متعلّق على شماعات، أو رصّة متطبّقة، أو على مانيكان في محل شيك، أو كلوز أب على الخامة والطبعة، أو المنتج طاير في الهوا بستايل ستوديو. صور المنتج الأصلية ممكن تكون على مانيكان — ده مش معناه إن الكريتف لازم يبقى فيه ناس.`;
-})()}
+- التنويع (إجباري): كل فكرة ليها «بريف» خاص بيها تحت — التزم بيه: style والمكان والكادر والإضاءة والألوان ونوع الهوك. مسموح تظبط التفاصيل عشان تناسب المنتج${String(product.creative_notes || '').trim() ? ' وتعليمات صاحب البراند (ولو البريف بيتعارض معاها التعليمات تكسب)' : ''}، بس متخليش فكرتين يشبهوا بعض.
+${briefs.map((b) => `  بريف ${b.n}: style "${b.style}"${b.style === 'product' ? ' (المنتج لوحده من غير أي ناس)' : ' (موديلز لابسين المنتج)'} · المكان: ${b.scene} · الكادر: ${b.camera} · الإضاءة: ${b.light} · ألوان الخلفية والمشهد: ${b.palette} (ألوان المنتج نفسه متتغيرش) · نوع الهوك: ${b.hook}`).join('\n')}
+- صور المنتج الأصلية ممكن تكون على مانيكان — ده مش معناه إن الكريتف لازم يبقى فيه ناس.
+- ممنوع التكرار: ده اللي اتعمل قبل كده للمنتج ده (عناوين وهوكات ومشاهد) — متكررش أي عنوان أو هوك أو مشهد منهم ولا حاجة قريبة منهم، حتى لو بتطوّر كسبان:
+${usedBefore.length ? JSON.stringify(usedBefore.map((u) => ({ id: u.id, headline: u.headline, hook: u.hook, scene: u.scene }))) : 'لسه مفيش'}
+- ومتكررش نفس العنوان أو الهوك أو نفس أول كلمة في البوست بين أفكار الدفعة دي.
 - المنتج اللي بنبيعه لازم يكون البطل الواضح في كل صورة وواخد أغلب المساحة — أي لبس تاني ميغطيهوش ولا يخطف العين منه، واللي يشوف الإعلان يفهم في ثانية إحنا بنبيع إيه.
 - headline: جملة عربي قصيرة جدًا (٢-٥ كلمات) هتتكتب على الصورة.
 - price_badge: السعر زي ما هيتكتب على الصورة (مثلاً "٤٥٠ جنيه").
@@ -143,7 +151,7 @@ ${withVideo ? `
 - الفريمات التلاتة مختلفين عن بعض وعن صور البوستات، وكلهم بيكمّلوا قصة واحدة مع زاوية الفيديو.
 ` : ''}
 رجّع JSON بس بالشكل ده:
-{"images":[{"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"...","frames":[{"role":"hook","style":"model أو product","headline":"...","price_badge":"...","image_prompt":"..."},{"role":"details",...},{"role":"offer",...}]}' : ''}}`;
+{"images":[{"brief":1,"based_on":"C2 أو new","style":"model أو product","angle":"...","headline":"...","price_badge":"...","image_prompt":"...","post_text":"..."}]${withVideo ? ',"video":{"angle":"...","headline":"...","post_text":"...","frames":[{"role":"hook","style":"model أو product","headline":"...","price_badge":"...","image_prompt":"..."},{"role":"details",...},{"role":"offer",...}]}' : ''}}`;
 
   const text = await claude.ask({ system, messages: [{ role: 'user', content: user }], maxTokens: 10000 });
   let plan;
@@ -155,7 +163,10 @@ ${withVideo ? `
       messages: [{ role: 'user', content: `الـ JSON ده مكسور (${e.message}). صلّحه من غير ما تغيّر المحتوى: حوّل أي علامة " جوه النصوص لـ «» أو اعملها escape، ورجّعه كامل:\n${text}` }] });
     plan = claude.extractJson(fixed);
   }
-  plan.images = (plan.images || []).slice(0, imageCount);
+  plan.images = (plan.images || []).slice(0, imageCount).map((c, i) => {
+    const b = briefs.find((x) => x.n === Number(c.brief)) || briefs[i];
+    return b ? { ...c, style: c.style || b.style, scene_key: b.key } : c;
+  });
   return plan;
 }
 
@@ -181,7 +192,7 @@ No other text, no watermarks, no fake logos. Photorealistic professional commerc
 //       skipShopifyCheck → متعملش صفحة Shopify هنا (الـ pipeline هيعملها)
 //       onCreated(ids) → بيتنادى بعد ما الكريتفات تتعمل وقبل الإعلان (مثلاً عشان صفحة Shopify بصور الكريتف)
 //       addToPage → صور الكريتف الجديدة تتضاف لصفحة المنتج على Shopify (الشغل اليومي)
-async function generateForProduct(product, { force = false, publish = true, skipShopifyCheck = false, onCreated = null, addToPage = false } = {}) {
+async function generateForProduct(product, { force = false, publish = true, skipShopifyCheck = false, onCreated = null, addToPage = false, skipReview = false } = {}) {
   const today = cairoDate();
   if (!force) {
     const done = db.prepare('SELECT COUNT(*) n FROM creatives WHERE product_id=? AND batch_date=?').get(product.id, today).n;
@@ -252,8 +263,8 @@ async function generateForProduct(product, { force = false, publish = true, skip
       fs.writeFileSync(path.join(DATA_DIR, 'media', 'creatives', file), img.buffer);
       imageFiles.push(file);
       const basedOn = Number(String(concept.based_on || '').replace(/\D/g, '')) || null;
-      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget, ad_goal, based_on)
-        VALUES (?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?)`).run(product.id, today, concept.angle, concept.headline, concept.post_text, concept.image_prompt, JSON.stringify([file]), product.budget_per_creative, goalOf(product), basedOn);
+      const r = db.prepare(`INSERT INTO creatives (product_id, batch_date, kind, angle, headline, post_text, image_prompt, files, daily_budget, ad_goal, based_on, scene_key)
+        VALUES (?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(product.id, today, concept.angle, concept.headline, concept.post_text, concept.image_prompt, JSON.stringify([file]), product.budget_per_creative, goalOf(product), basedOn, concept.scene_key || null);
       created.push(r.lastInsertRowid);
     } catch (e) {
       log('error', `«${product.name}» صورة فشلت: ${e.message}`);
@@ -293,13 +304,19 @@ async function generateForProduct(product, { force = false, publish = true, skip
   }
   if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل).`);
 
+  // موافقة الصور: كل حاجة بتقف هنا لحد ما توافق (من اللوحة أو تليجرام) — ومفيش حاجة بتتنشر على Shopify ولا فيسبوك قبلها
+  const review = require('./review');
+  if (review.enabled() && !skipReview) {
+    const page = onCreated ? 'pipeline' : (addToPage && product.shopify_product_id && product.shopify_status === 'active') ? 'add' : null;
+    await review.hold(product, created, { page, ads: !!publish });
+    return { created: created.length, published: 0, review: true };
+  }
+
   if (onCreated) await onCreated(created);
   else if (addToPage && product.shopify_product_id && product.shopify_status === 'active') {
-    // صور الكريتف الجديد (صور بس، من غير الفيديو) تتضاف لصفحة Shopify
+    // صور الكريتف الجديد (صور بس، من غير الفيديو) تتضاف لصفحة Shopify — كل صورة متعلّمة برقم الكريتف
     try {
-      const files = created.map((id) => db.prepare("SELECT files FROM creatives WHERE id=? AND kind='image'").get(id)).filter(Boolean)
-        .map((r) => JSON.parse(r.files || '[]')[0]).filter(Boolean);
-      const n = await require('./shopifyProduct').addImages(product.id, files.map((f) => publicUrl('creatives/' + f)));
+      const n = await require('./shopifyProduct').addCreatives(product.id, created);
       if (n) await tg(`🖼 ضفت ${n} صورة من كريتف النهارده لصفحة «${product.name}» على Shopify\n🔗 ${product.shop_url}`);
     } catch (e) {
       log('error', `صور Shopify «${product.name}»: ${e.message}`);
@@ -352,7 +369,7 @@ async function runDaily({ productId, force = false } = {}) {
         const pf = await require('./pipeline').preflight(p.id, { creative: true, shopify: false, ads: true });
         if (pf.errors.length) { lines.push(`• ${p.name}: ⛔ موقف (متصرفش حاجة)\n   - ${pf.errors.join('\n   - ')}`); continue; }
         const r = await generateForProduct(p, { force, addToPage: !productId });
-        lines.push(r.skipped ? `• ${p.name}: ${r.skipped}` : `• ${p.name}: ${r.published}/${r.created} كريتف اتنشر`);
+        lines.push(r.skipped ? `• ${p.name}: ${r.skipped}` : r.review ? `• ${p.name}: 👀 ${r.created} كريتف مستنيين موافقتك` : `• ${p.name}: ${r.published}/${r.created} كريتف اتنشر`);
       } catch (e) {
         log('error', `توليد «${p.name}»: ${e.message}`);
         lines.push(`• ${p.name}: ❌ ${e.message}`);

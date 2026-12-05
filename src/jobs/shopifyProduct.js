@@ -67,7 +67,10 @@ async function createForProduct(productId, opts = {}) {
   if (p.shopify_status === 'active' && p.shop_url) return { active: true, url: p.shop_url };
   const imgs = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 10').all(p.id);
   if (!imgs.length && !(opts.imageUrls || []).length) throw new Error(`«${p.name}» مفيهوش صور — ارفع الصور الأول`);
-  const imageUrls = [...(opts.imageUrls || []), ...imgs.map((i) => publicUrl('products/' + i.file))].slice(0, 15);
+  // opts.creativeIds → صور الكريتف (كل صورة عليها علامة [C123] عشان تتمسح لوحدها بعدين)
+  const cm = creativeMedia(p, opts.creativeIds || []);
+  const imageUrls = [...cm.media, ...(opts.imageUrls || []), ...imgs.map((i) => publicUrl('products/' + i.file))].slice(0, 15);
+  const firstUrl = typeof imageUrls[0] === 'string' ? imageUrls[0] : imageUrls[0].url;
   const price = toNum(p.price);
   if (!price) throw new Error(`«${p.name}» مفيهوش سعر صحيح`);
 
@@ -82,17 +85,18 @@ async function createForProduct(productId, opts = {}) {
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
   });
   db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='pending' WHERE id=?").run(created.id, p.id);
+  markOnShopify(cm.ids.filter((_, i) => i < 15));
   log('info', `Shopify: مسودة «${p.name}» اتعملت (${created.variants} نوع) — مستنية موافقة`);
 
   if (opts.autoPublish) {
     const msg = await approve(p.id);
     const url = db.prepare('SELECT shop_url FROM products WHERE id=?').get(p.id).shop_url;
-    await telegram.sendPhoto(imageUrls[0], `🛒 صفحة Shopify اتعملت واتنشرت — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''} · ${created.variants} نوع · ${imageUrls.length} صورة\n🔗 ${url}`, { cat: 'shopify' }).catch(() => telegram.send(msg, { cat: 'shopify' }).catch(() => {}));
+    await telegram.sendPhoto(firstUrl, `🛒 صفحة Shopify اتعملت واتنشرت — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''} · ${created.variants} نوع · ${imageUrls.length} صورة\n🔗 ${url}`, { cat: 'shopify' }).catch(() => telegram.send(msg, { cat: 'shopify' }).catch(() => {}));
     return { active: true, url };
   }
   const numericId = created.id.split('/').pop();
   const admin = `https://admin.shopify.com/store/${shopify.cfg().store.replace('.myshopify.com', '')}/products/${numericId}`;
-  await telegram.sendPhoto(imageUrls[0],
+  await telegram.sendPhoto(firstUrl,
     `🛒 صفحة جديدة على Shopify — «${p.name}»\n💰 ${price} ج${p.old_price ? ` (بدل ${toNum(p.old_price)})` : ''}\n📏 ${sizes.join(' · ') || 'من غير مقاس'}\n🎨 ${colors.join(' · ') || 'من غير لون'}${offers.list(p.qty_offers).length ? `\n🔥 العروض: ${offers.describe(offers.list(p.qty_offers), price)}` : ''}\n⚖️ الوزن: ${weightTag(p) === 'ask-weight' ? 'هيتطلب من العميل' : weightTag(p) === 'no-weight' ? 'مش هيتطلب' : sizes.length ? 'هيتطلب (فيه مقاسات)' : 'مش هيتطلب'}\n🖼 ${imgs.length} صورة · ${created.variants} نوع\n\nلسه مسودة ومش ظاهرة في المتجر. راجعها:\n${admin}\n\nأنشرها في المتجر وأبدأ الإعلانات عليها؟`,
     { cat: 'shopify', reply_markup: { inline_keyboard: [[{ text: '✅ انشرها', callback_data: `shp:${p.id}:yes` }, { text: '❌ لأ', callback_data: `shp:${p.id}:no` }]] } },
   ).catch((e) => log('error', 'تليجرام: ' + e.message));
@@ -141,7 +145,7 @@ async function syncToShopify(productId, before) {
   return done;
 }
 
-// بيضيف صور (صور الكريتف الجديدة) لصفحة موجودة
+// بيضيف صور لصفحة موجودة (لينكات أو {url, alt})
 async function addImages(productId, imageUrls) {
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
   if (!p?.shopify_product_id || !imageUrls.length) return 0;
@@ -149,4 +153,45 @@ async function addImages(productId, imageUrls) {
   return imageUrls.length;
 }
 
-module.exports = { weightTag, createForProduct, approve, reject, syncToShopify, syncOffers, addImages, toNum, split };
+// ───── صور الكريتف على صفحة المنتج: كل صورة متعلّمة بـ [C123] في الـ alt ─────
+const mark = (id) => `[C${id}]`;
+function creativeMedia(p, creativeIds) {
+  const ids = [], media = [];
+  for (const id of creativeIds) {
+    const c = db.prepare("SELECT id, files FROM creatives WHERE id=? AND kind='image'").get(id);
+    const f = c && JSON.parse(c.files || '[]')[0];
+    if (!f) continue;
+    ids.push(c.id);
+    media.push({ url: publicUrl('creatives/' + f), alt: `${p.name} ${mark(c.id)}` });
+  }
+  return { ids, media };
+}
+function markOnShopify(ids, v = 1) {
+  for (const id of ids) db.prepare('UPDATE creatives SET on_shopify=? WHERE id=?').run(v, id);
+}
+// يضيف صور كريتفات معينة لصفحة المنتج
+async function addCreatives(productId, creativeIds) {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p?.shopify_product_id) return 0;
+  const { ids, media } = creativeMedia(p, creativeIds);
+  if (!media.length) return 0;
+  await shopify.addMedia(p.shopify_product_id, media, p.name);
+  markOnShopify(ids);
+  return media.length;
+}
+// يشيل صورة كريتف من صفحة المنتج على Shopify (بالعلامة [C123]، أو باسم الملف للصور القديمة)
+async function removeCreative(creativeId) {
+  const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(creativeId);
+  if (!c) throw new Error('الكريتف مش موجود');
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(c.product_id);
+  if (!p?.shopify_product_id) return 0;
+  const names = JSON.parse(c.files || '[]').map((f) => String(f).replace(/\.[a-z0-9]+$/i, ''));
+  const media = await shopify.productMedia(p.shopify_product_id);
+  const hit = media.filter((m) => m.alt.includes(mark(c.id)) || names.some((n) => n && m.url.includes(n)));
+  if (hit.length) await shopify.removeMedia(p.shopify_product_id, hit.map((m) => m.id));
+  markOnShopify([c.id], 0);
+  if (hit.length) log('info', `Shopify: صورة C${c.id} اتشالت من صفحة «${p.name}»`);
+  return hit.length;
+}
+
+module.exports = { weightTag, createForProduct, approve, reject, syncToShopify, syncOffers, addImages, addCreatives, removeCreative, toNum, split };

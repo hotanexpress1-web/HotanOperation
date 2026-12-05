@@ -171,7 +171,7 @@ async function createDraftProduct({ title, descriptionHtml, vendor, productType,
     productCreate(product: $product, media: $media) { product { ${PRODUCT_FIELDS} } userErrors { field message } }
   }`, {
     product: { title, descriptionHtml, vendor: vendor || undefined, productType: productType || undefined, tags, status: 'DRAFT', ...(productOptions.length ? { productOptions } : {}) },
-    media: imageUrls.map((u) => ({ originalSource: u, mediaContentType: 'IMAGE', alt: title })),
+    media: mediaInput(imageUrls, title),
   });
   userErrors('productCreate', d.productCreate.userErrors);
   const product = d.productCreate.product;
@@ -312,11 +312,43 @@ async function setOffersBlock(productId, html) {
   userErrors('description', d.productUpdate.userErrors);
 }
 
+// imageUrls: لينكات، أو {url, alt} — الـ alt فيه علامة الكريتف [C123] عشان نقدر نمسح صورته بعدين
+const mediaInput = (imageUrls, alt) => imageUrls.map((u) => (typeof u === 'string'
+  ? { originalSource: u, mediaContentType: 'IMAGE', alt }
+  : { originalSource: u.url, mediaContentType: 'IMAGE', alt: u.alt || alt }));
+
 async function addMedia(productId, imageUrls, alt) {
   const d = await gql(`mutation($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
     productUpdate(product: $product, media: $media) { product { id } userErrors { field message } }
-  }`, { product: { id: productId }, media: imageUrls.map((u) => ({ originalSource: u, mediaContentType: 'IMAGE', alt })) });
+  }`, { product: { id: productId }, media: mediaInput(imageUrls, alt) });
   userErrors('addMedia', d.productUpdate.userErrors);
+}
+
+async function productMedia(productId) {
+  const d = await gql(`query($id: ID!) { product(id: $id) { media(first: 250) { nodes { id alt ... on MediaImage { image { url } } } } } }`, { id: productId });
+  return (d.product?.media?.nodes || []).map((m) => ({ id: m.id, alt: m.alt || '', url: m.image?.url || '' }));
+}
+
+// بيشيل صور من صفحة المنتج — بيجرب أكتر من طريقة عشان Shopify بيغيّر الـ API من إصدار للتاني
+async function removeMedia(productId, mediaIds) {
+  if (!mediaIds.length) return 0;
+  const tries = [
+    async () => {
+      const d = await gql(`mutation($p: ID!, $m: [ID!]!) { productDeleteMedia(productId: $p, mediaIds: $m) { deletedMediaIds mediaUserErrors { field message } } }`, { p: productId, m: mediaIds });
+      userErrors('productDeleteMedia', d.productDeleteMedia.mediaUserErrors);
+    },
+    async () => {
+      const d = await gql(`mutation($f: [FileUpdateInput!]!) { fileUpdate(files: $f) { userErrors { field message } } }`, { f: mediaIds.map((id) => ({ id, referencesToRemove: [productId] })) });
+      userErrors('fileUpdate', d.fileUpdate.userErrors);
+    },
+    async () => {
+      const d = await gql(`mutation($ids: [ID!]!) { fileDelete(fileIds: $ids) { userErrors { field message } } }`, { ids: mediaIds });
+      userErrors('fileDelete', d.fileDelete.userErrors);
+    },
+  ];
+  let last;
+  for (const t of tries) { try { await t(); return mediaIds.length; } catch (e) { last = e; } }
+  throw last;
 }
 
 // ───── Webhooks: الأوردرات توصل لحظة ما تتعمل/تتعدل/تتلغي ─────
@@ -345,4 +377,4 @@ function verifyWebhook(rawBody, hmacHeader) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };
+module.exports = { ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };

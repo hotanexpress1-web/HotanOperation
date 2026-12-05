@@ -25,6 +25,7 @@ const DEFAULTS = {
   generate_time: '09:00',
   report_time: '10:00',
   decision_every_hours: '48',
+  image_approval: '1',        // الصور الجديدة بتستنى موافقتك قبل ما تتنشر (Shopify + إعلانات) — 0 = يكمّل لوحده
   color_check: '1',           // Claude يراجع إن كل الألوان في كل كريتف ويعيد الصورة لو ناقصة
   auto_pause_losers: '1',     // وقف الكريتفات الخسرانة أوتوماتيك
   loss_check_hours: '20',     // كل كام ساعة (من آخر مراجعة)

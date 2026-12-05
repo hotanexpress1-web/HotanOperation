@@ -10,16 +10,14 @@ const hasUrl = (p) => /^https?:\/\//.test(String(p.shop_url || '').trim());
 
 // صفحة Shopify: لو مش موجودة تتعمل وتتنشر بصور الكريتف، لو موجودة صور الكريتف الجديدة تتضاف لها
 async function ensurePage(productId, creativeIds, tg) {
-  const files = creativeIds.length
-    ? db.prepare(`SELECT files FROM creatives WHERE id IN (${creativeIds.map(() => '?').join(',')}) AND kind='image'`).all(...creativeIds)
-      .map((r) => JSON.parse(r.files || '[]')[0]).filter(Boolean)
-    : [];
-  const urls = files.map((f) => publicUrl('creatives/' + f));
+  const nImgs = creativeIds.length
+    ? db.prepare(`SELECT COUNT(*) n FROM creatives WHERE id IN (${creativeIds.map(() => '?').join(',')}) AND kind='image'`).get(...creativeIds).n
+    : 0;
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
   if (p.shopify_product_id && hasUrl(p)) {
-    if (urls.length) {
-      await shopifyProduct.addImages(productId, urls);
-      await tg(`🖼 ضفت ${urls.length} صورة من الكريتف الجديد لصفحة «${p.name}» على Shopify\n🔗 ${p.shop_url}`);
+    if (nImgs) {
+      const n = await shopifyProduct.addCreatives(productId, creativeIds);
+      await tg(`🖼 ضفت ${n} صورة من الكريتف الجديد لصفحة «${p.name}» على Shopify\n🔗 ${p.shop_url}`);
     } else {
       await tg(`🛒 صفحة «${p.name}» موجودة بالفعل على Shopify\n🔗 ${p.shop_url}`);
     }
@@ -31,25 +29,25 @@ async function ensurePage(productId, creativeIds, tg) {
     if (ex) {
       db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='active' WHERE id=?").run(ex.id, productId);
       if (ex.status !== 'ACTIVE') await tg(`⚠️ صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة! انشرها من Shopify.`);
-      if (urls.length) await shopifyProduct.addImages(productId, urls);
+      if (nImgs) await shopifyProduct.addCreatives(productId, creativeIds);
       const wt = shopifyProduct.weightTag(p);
       if (wt) await require('../clients/shopify').setTags(ex.id, [wt], [wt === 'ask-weight' ? 'no-weight' : 'ask-weight']).catch((e) => log('warn', 'تاج الوزن: ' + e.message));
       if (require('../offers').list(p.qty_offers).length) {
         await shopifyProduct.syncOffers(productId).then((n) => tg(`🔥 عروض الكمية اتعملت على الصفحة (${n} خصم أوتوماتيك في السلة)`)).catch((e) => tg('⚠️ عروض الكمية متعملتش على Shopify: ' + e.message));
       }
-      await tg(`🔗 ربطت «${p.name}» بالصفحة الموجودة على Shopify (من غير ما أعمل صفحة مكررة)${urls.length ? ` وضفت لها ${urls.length} صورة من الكريتف` : ''}\n🔗 ${p.shop_url}`);
+      await tg(`🔗 ربطت «${p.name}» بالصفحة الموجودة على Shopify (من غير ما أعمل صفحة مكررة)${nImgs ? ` وضفت لها ${nImgs} صورة من الكريتف` : ''}\n🔗 ${p.shop_url}`);
       return p.shop_url;
     }
   }
   if (p.shopify_status === 'pending' && p.shopify_product_id) {
     // مسودة قديمة مستنية — زرار «نشر» يعتبر موافقة
     await shopifyProduct.approve(productId);
-    if (urls.length) await shopifyProduct.addImages(productId, urls);
+    if (nImgs) await shopifyProduct.addCreatives(productId, creativeIds);
     const url = db.prepare('SELECT shop_url FROM products WHERE id=?').get(productId).shop_url;
     await tg(`🛒 المسودة اللي كانت مستنية اتنشرت — «${p.name}»\n🔗 ${url}`);
     return url;
   }
-  const r = await shopifyProduct.createForProduct(productId, { imageUrls: urls, autoPublish: true });
+  const r = await shopifyProduct.createForProduct(productId, { creativeIds, autoPublish: true });
   return r.url;
 }
 
@@ -161,8 +159,12 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
           onCreated: shopify ? async (ids) => { await ensurePage(p.id, ids, tg); } : null,
         });
         if (r.skipped) summary.push(`🎨 ${r.skipped}`);
-        else summary.push(`🎨 ${r.created} كريتف`, ...(ads ? [`📣 ${r.published} من ${r.created} إعلان اتنشر`] : []));
-        if (shopify) summary.splice(1, 0, `🛒 ${db.prepare('SELECT shop_url FROM products WHERE id=?').get(p.id).shop_url || 'الصفحة متعملتش'}`);
+        else if (r.review) {
+          // موافقة الصور: الصفحة والإعلانات بيستنوا قرارك على كل صورة
+          await tg(`⏸ «${p.name}»: ${r.created} كريتف جاهزين ومستنيين موافقتك — مفيش حاجة اتنشرت على Shopify ولا فيسبوك لسه.\nبعد ما تحسم كل الصور، الموافق عليها بس هتكمّل: ${steps.slice(1).join(' ← ') || 'تفضل مسودة'}`);
+          return { ok: true, review: r.created };
+        } else summary.push(`🎨 ${r.created} كريتف`, ...(ads ? [`📣 ${r.published} من ${r.created} إعلان اتنشر`] : []));
+        if (shopify && !r.review) summary.splice(1, 0, `🛒 ${db.prepare('SELECT shop_url FROM products WHERE id=?').get(p.id).shop_url || 'الصفحة متعملتش'}`);
       } else {
         if (shopify) summary.push(`🛒 ${await ensurePage(p.id, [], tg)}`);
         if (ads) {
@@ -187,4 +189,4 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
   });
 }
 
-module.exports = { run, preflight };
+module.exports = { run, preflight, ensurePage };

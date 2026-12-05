@@ -117,6 +117,7 @@ app.get('/api/overview', wrap((req) => {
     committed: Math.round(committedBudget()),
     cap: Number(settings.get('daily_spend_cap')),
     automation: settings.get('automation_enabled') === '1',
+    image_approval: settings.get('image_approval') !== '0',
     pending: db.prepare("SELECT COUNT(*) n FROM reports WHERE status='pending'").get().n,
     balance: (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last'").get(); return r ? Math.round(Number(r.value)) : null; })(),
     balance_limit: Number(settings.get('balance_alert_egp')) || 100,
@@ -140,7 +141,10 @@ app.get('/api/products', wrap((req) => {
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
       week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
       // كل إعلانات المنتج (شغالة ومتوقفة) — صرف النهارده والإجمالي والنتيجة
-      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error, meta_status, meta_review FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
+      // صور مستنية موافقتك
+      review: db.prepare("SELECT id, kind, angle, headline, post_text, files, review_ok FROM creatives WHERE product_id=? AND status='review' ORDER BY id").all(p.id)
+        .map((c) => ({ ...c, files: JSON.parse(c.files || '[]') })),
+      ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error, meta_status, meta_review, on_shopify FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
         .map((c) => {
           const st = creativeStats(c.id, cairoDate(0));
           return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime, per: rangeStats(c.id, range) };
@@ -265,6 +269,23 @@ app.post('/api/products/:id/pipeline', async (req, res) => {
     .then((r) => log('info', `النشر #${req.params.id}: ${JSON.stringify(r)}`)).catch((e) => log('error', `النشر: ${e.message}`));
   res.json({ ok: true, message: 'بدأ النشر — تابع الخطوات على تليجرام 🚀' + (pf.warnings.length ? '\n⚠️ ' + pf.warnings.join('\n⚠️ ') : '') });
 });
+
+// موافقة الصور: decisions = { creativeId: true/false } — لما الدفعة كلها تتحسم النشر بيكمّل لوحده
+app.post('/api/products/:id/review', wrap(async (req) => {
+  const review = require('./jobs/review');
+  const pid = Number(req.params.id);
+  const r = req.body.all === 'yes' || req.body.all === 'no'
+    ? await review.decideRest(pid, req.body.all === 'yes')
+    : await review.decide(pid, req.body.decisions || {});
+  const msg = r.started
+    ? (r.ok || db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='review' AND review_ok=1").get(pid).n
+      ? '👌 اتحسمت كل الصور — النشر بيكمّل باللي وافقت عليه، تابع على تليجرام'
+      : '🗑 كل الصور اترفضت — مفيش حاجة اتنشرت')
+    : `اتسجل ✅ — فاضل ${r.left} صورة تحسمها`;
+  return { ...r, message: msg };
+}));
+// صورة مش عاجباك بعد النشر: تتشال من صفحة Shopify (وإعلانها يتوقف لو شغال)
+app.post('/api/creatives/:id/unshop', wrap(async (req) => ({ message: await require('./jobs/review').removeFromShop(Number(req.params.id), { pauseAd: req.body.pause !== false }) })));
 
 app.post('/api/products/:id/generate', background('توليد يدوي', (req) => runDaily({ productId: Number(req.params.id), force: true })));
 
@@ -552,7 +573,7 @@ async function handleTelegram(u) {
     const q = u.callback_query;
     if (String(q.message?.chat?.id) !== allowed) return;
     const [kind, id, ans] = String(q.data).split(':');
-    if (!['dec', 'shp', 'os'].includes(kind)) return;
+    if (!['dec', 'shp', 'os', 'rv', 'rva'].includes(kind)) return;
     // في التشانل أي مشترك يقدر يدوس الزرار — فبنقبل الموافقة من أدمن التشانل بس
     const member = await telegram.call('getChatMember', { chat_id: q.message.chat.id, user_id: q.from.id }).catch(() => null);
     if (!member || !['creator', 'administrator'].includes(member.status)) {
@@ -562,6 +583,18 @@ async function handleTelegram(u) {
     if (kind === 'os') { // شيت الأوردرات: اختيار الوقت بالزراير
       await telegram.call('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {});
       await require('./jobs/ordersPicker').handle(q);
+      return;
+    }
+    if (kind === 'rv' || kind === 'rva') { // موافقة الصور: صورة واحدة أو الباقي كله
+      const review = require('./jobs/review');
+      const yes = ans === 'yes';
+      let pid = Number(id);
+      if (kind === 'rv') pid = db.prepare('SELECT product_id FROM creatives WHERE id=?').get(Number(id))?.product_id;
+      const r = !pid ? null : kind === 'rv' ? await review.decide(pid, { [Number(id)]: yes }) : await review.decideRest(pid, yes);
+      const done = r && (r.ok || r.no);
+      await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: !done ? 'اتحسمت قبل كده' : r.started ? 'اتحسمت كلها — بكمّل النشر' : `${yes ? 'تمام ✅' : 'اتمسحت 🗑'} — فاضل ${r.left}` }).catch(() => {});
+      await telegram.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id,
+        reply_markup: { inline_keyboard: [[{ text: !done ? '— اتحسمت —' : kind === 'rva' ? (yes ? '✅ اتوافق على الباقي' : '🗑 الباقي اترفض') : yes ? '✅ اتوافق عليها' : '🗑 اترفضت', callback_data: 'noop' }]] } }).catch(() => {});
       return;
     }
     await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
