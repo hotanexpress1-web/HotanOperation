@@ -19,6 +19,7 @@ const CATEGORIES = [
   { key: 'ad_status', group: 'النشر والإعلانات', label: 'إعلان اترفض أو فيه مشكلة على فيسبوك', hint: 'السبب بيظهر كمان تحت الكريتف في اللوحة', def: '1' },
   { key: 'feed_posts', group: 'النشر والإعلانات', label: 'نشر البوستات على صفحة الفيس', hint: '', def: '1' },
 
+  { key: 'empire', group: 'التنبيهات', label: 'Stores Empire: اتسجل أوردر / فشل', hint: 'كل أوردر Shopify بيتسجل فاتورة هناك لوحده', def: '1' },
   { key: 'balance', group: 'التنبيهات', label: 'رصيد الحساب الإعلاني قرب يخلص / اتشحن', hint: '', def: '1' },
   { key: 'service_balance', group: 'التنبيهات', label: 'رصيد Claude / Gemini / فيسبوك خلص', hint: '', def: '1' },
   { key: 'ops_stock', group: 'التنبيهات', label: 'الأوبريشن: صنف قرب يخلص من الستوك', hint: 'الستوك كامل في لوحة الأوبريشن', def: '1' },

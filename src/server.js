@@ -503,9 +503,18 @@ app.get('/api/notify', wrap(() => {
   });
 }));
 
+// ───── روبوت Stores Empire ─────
+app.post('/api/empire/check', wrap(() => require('./jobs/empire').check()));
+app.post('/api/empire/preview', wrap((req) => require('./jobs/empire').preview(req.body.name)));
+app.post('/api/empire/push', wrap(async (req) => ({ ok: await require('./jobs/empire').pushOne(req.body.name) })));
+app.get('/api/empire/recent', wrap(() => require('./jobs/empire').recent()));
+
 // ───── الإعدادات ─────
 app.get('/api/settings', wrap(() => ({ ...settings.publicView(), public_url: process.env.PUBLIC_URL || '' })));
 app.post('/api/settings', wrap(async (req) => {
+  // روبوت Stores Empire اتشغل دلوقتي → يبدأ من الأوردرات الجديدة بس (مش القديمة)
+  if (req.body.se_enabled === '1' && settings.get('se_enabled') !== '1') require('./jobs/util').setState('se_start_at', new Date().toISOString());
+  if (req.body.se_username !== undefined || req.body.se_password) require('./clients/empire').reset();
   settings.setMany(req.body);
   // توكن فيسبوك جديد → نعيد محاولة نشر بوستات الإعلانات على الصفحة
   if (req.body.meta_token && !String(req.body.meta_token).startsWith('••')) {

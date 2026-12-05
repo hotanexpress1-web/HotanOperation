@@ -46,11 +46,21 @@ const DEFAULTS = {
   bosta_package_desc: 'ملابس',// وصف الشحنة على البوليصة
   ops_low_stock: '3',         // تنبيه لما المتاح من أي صنف يوصل للعدد ده (لو مفيش حد خاص بالصنف)
   ops_recall_hours: '2',      // «مردش» ← نفكّر بإعادة الاتصال بعد كام ساعة
+  // ───── روبوت Stores Empire (أوردرات Shopify ← فواتير) ─────
+  se_enabled: '0',
+  se_base_url: 'https://empirestores.group',
+  se_username: '',
+  se_password: '',            // صاحب المشروع بيكتبه بنفسه في الإعدادات
+  se_branch: '3',             // Dabbour Empire
+  se_delivery: '80',          // تكلفة الشحن في الفاتورة
+  se_invoice_status: '2',     // الحالة الافتراضية (لم يتم التأكيد)
+  se_color_map: 'مينت جرين=منت جرين\nزيتي فاتح=زيتي',   // اسم اللون في Shopify=اسمه في Stores Empire
+  se_district_map: '',        // اسم المحافظة في Shopify=اسمها في Stores Empire
   // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
   ...require('./notify').DEFAULTS,
 };
 
-const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key'];
+const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key', 'se_password'];
 
 function get(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

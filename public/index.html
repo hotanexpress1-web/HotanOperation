@@ -261,6 +261,24 @@
           <label>أقصى زيادة ميزانية في القرار (%)<input name="max_budget_increase_pct" type="number" min="0" max="200"></label>
         </fieldset>
         <fieldset>
+          <legend>🧾 Stores Empire (تسجيل الأوردرات أوتوماتيك)</legend>
+          <label>تسجيل أوردرات Shopify لوحدها كفواتير<select name="se_enabled"><option value="0">مقفول</option><option value="1">شغال — كل أوردر جديد يتسجل على طول</option></select></label>
+          <label>يوزر الروبوت<input name="se_username" dir="ltr" autocomplete="off"></label>
+          <label>باسورد الروبوت<input name="se_password" type="password" dir="ltr" autocomplete="new-password"></label>
+          <label>رقم الفرع (Dabbour Empire = 3)<input name="se_branch" type="number" min="1"></label>
+          <label>الشحن في الفاتورة (جنيه)<input name="se_delivery" type="number" min="0"></label>
+          <label>أسماء الألوان (Shopify=Stores Empire) سطر لكل لون<textarea name="se_color_map" rows="3" placeholder="مينت جرين=منت جرين"></textarea></label>
+          <label>أسماء المحافظات (لو مختلفة) سطر لكل واحدة<textarea name="se_district_map" rows="2" placeholder="6th of October=الجيزة"></textarea></label>
+          <p class="hint">الروبوت بيعمل نفس خطوات الموظف: المحافظة ← المنتج ← المخزون (500 لو جديد، ويكمّل لـ100) ← العميل ← فاتورة بنفس إجمالي Shopify، والوزن في الملاحظات. بيبدأ من الأوردرات اللي تيجي <b>بعد</b> ما تشغّله.</p>
+          <div class="actions">
+            <button type="button" class="btn small ghost" id="seCheck">فحص الدخول</button>
+            <input id="seOrder" placeholder="#1211" dir="ltr" style="max-width:110px">
+            <button type="button" class="btn small ghost" id="sePreview">جرّب أوردر (من غير تسجيل)</button>
+            <button type="button" class="btn small" id="sePush">سجّله فعلًا</button>
+          </div>
+          <pre id="seResult" class="hint" style="white-space:pre-wrap;direction:rtl"></pre>
+        </fieldset>
+        <fieldset>
           <legend>البراند</legend>
           <label>اسم البراند<input name="brand_name"></label>
           <label>ملاحظات للبوستات<textarea name="brand_notes" rows="3" placeholder="الدفع عند الاستلام، شحن لكل المحافظات، استبدال خلال ١٤ يوم..."></textarea></label>

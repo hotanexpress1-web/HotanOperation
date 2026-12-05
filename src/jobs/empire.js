@@ -1,0 +1,285 @@
+// روبوت Stores Empire: كل أوردر Shopify جديد بيتسجل فاتورة هناك لوحده — بنفس خطوات الموظف:
+// المحافظة ← المنتج (لو مش موجود يتعمل) ← المخزون (لو مش موجود 500، لو أقل من 100 يتكمّل 100) ← العميل ← الفاتورة بنفس إجمالي Shopify
+const { db, log } = require('../db');
+const settings = require('../settings');
+const se = require('../clients/empire');
+const { getState, setState } = require('./util');
+
+db.exec(`CREATE TABLE IF NOT EXISTS empire_orders (
+  order_id TEXT PRIMARY KEY,
+  name TEXT,
+  status TEXT,              -- posting | done | failed
+  invoice_id TEXT,
+  total REAL,
+  error TEXT,
+  tries INTEGER DEFAULT 0,
+  updated_at TEXT DEFAULT (datetime('now'))
+)`);
+
+// ───── تطبيع الأسماء العربي ─────
+const norm = (s) => String(s || '').toLowerCase()
+  .replace(/[ً-ٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const key = (s) => norm(s).replace(/\s+/g, '').replace(/^ال/, '');
+
+// محافظات Shopify بالإنجليزي ← عربي
+const PROVINCES = {
+  cairo: 'القاهرة', helwan: 'القاهرة', giza: 'الجيزة', '6thofoctober': 'الجيزة', alexandria: 'الاسكندرية',
+  qalyubia: 'القليوبية', alqalyubia: 'القليوبية', sharqia: 'الشرقية', alsharqia: 'الشرقية', dakahlia: 'الدقهلية',
+  gharbia: 'الغربية', monufia: 'المنوفية', beheira: 'البحيرة', kafrelsheikh: 'كفر الشيخ', damietta: 'دمياط',
+  portsaid: 'بورسعيد', ismailia: 'الاسماعيلية', suez: 'السويس', faiyum: 'الفيوم', fayoum: 'الفيوم', benisuef: 'بني سويف',
+  minya: 'المنيا', asyut: 'اسيوط', assiut: 'اسيوط', sohag: 'سوهاج', qena: 'قنا', luxor: 'الاقصر', aswan: 'اسوان',
+  redsea: 'البحر الاحمر', newvalley: 'الوادي الجديد', matrouh: 'مطروح', northsinai: 'شمال سيناء', southsinai: 'جنوب سيناء',
+};
+const enKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// «من=إلى» سطر سطر من الإعدادات
+function mapSetting(name) {
+  const m = new Map();
+  for (const line of String(settings.get(name) || '').split(/\n+/)) {
+    const [a, b] = line.split('=');
+    if (a && b) m.set(key(a), b.trim());
+  }
+  return m;
+}
+
+const digits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+const local10 = (p) => { const d = digits(p); return d.length >= 10 ? d.slice(-10) : null; };
+
+// ───── اللي بنجيبه من Stores Empire مرة لكل لفة ─────
+async function context() {
+  const b = se.branch();
+  const [districts, products, storage] = await Promise.all([
+    se.all('/api/settings/districts/'),
+    se.all(`/api/products/products/?branch=${b}`),
+    se.all(`/api/storage/storage/?branch=${b}`),
+  ]);
+  return { b, districts, products, storage, fieldCache: new Map() };
+}
+
+function findDistrict(ctx, province, city) {
+  const overrides = mapSetting('se_district_map');
+  const names = [];
+  for (const p of [province, city]) {
+    if (!p) continue;
+    if (overrides.has(key(p))) names.push(overrides.get(key(p)));
+    if (PROVINCES[enKey(p)]) names.push(PROVINCES[enKey(p)]);
+    names.push(p);
+  }
+  for (const n of names) {
+    const d = ctx.districts.find((x) => key(x.name) === key(n));
+    if (d) return d;
+  }
+  return null;
+}
+
+// قيم المقاسات والألوان اللي المنتج بيقبلها
+async function fields(ctx, productId) {
+  if (!ctx.fieldCache.has(productId)) ctx.fieldCache.set(productId, await se.req('GET', `/api/storage/storage/get_product_settings/?product_id=${productId}`));
+  return ctx.fieldCache.get(productId);
+}
+
+// «بيج» أو «XL / بيج» ← { size, color } بأسماء Stores Empire
+async function variantValues(ctx, productId, variant) {
+  const f = await fields(ctx, productId);
+  const sizes = f.first_field?.settings || [], colors = f.second_field?.settings || [];
+  const aliases = mapSetting('se_color_map');
+  const parts = String(variant || '').split(/\s*[/|,،-]\s*/).map((s) => s.trim()).filter((s) => s && !/default/i.test(s));
+  let size = null, color = null;
+  for (const p of parts) {
+    const want = aliases.get(key(p)) || p;
+    const c = colors.find((x) => key(x.value) === key(want));
+    if (c && !color) { color = c; continue; }
+    const s = sizes.find((x) => key(x.value) === key(want));
+    if (s && !size) size = s;
+  }
+  if (!size) size = sizes.find((x) => key(x.value) === key('لا يوجد'));
+  if (!color && !parts.length) color = colors.find((x) => key(x.value) === key('لا يوجد'));
+  return { size, color, parts, f };
+}
+
+// منتجنا في اللوحة (للتكلفة وأغلى سعر للقطعة)
+function ourProduct(item) {
+  const rows = db.prepare('SELECT * FROM products').all();
+  return rows.find((p) => item.product_id && p.shopify_product_id === item.product_id) || rows.find((p) => key(p.name) === key(item.title)) || null;
+}
+function maxPiecePrice(p, item) {
+  const prices = [Number(p?.price) || 0, Number(item.price) || 0];
+  try { for (const o of JSON.parse(p?.qty_offers || '[]')) if (o.qty > 0) prices.push(o.total / o.qty); } catch {}
+  return Math.round(Math.max(...prices));
+}
+
+async function ensureProduct(ctx, item, plan) {
+  let p = ctx.products.find((x) => key(x.name) === key(item.title));
+  if (p) return p;
+  const models = se.list(await se.req('GET', '/api/products/product-models/'));
+  const model = models.find((m) => key(m.name) === key('مقاس ولون'));
+  if (!model) throw new Error('موديل «مقاس ولون» مش لاقيه في Stores Empire');
+  plan.push(`➕ منتج جديد «${item.title}»`);
+  if (ctx.dry) return { id: null, name: item.title, _new: true };
+  p = await se.req('POST', '/api/products/products/', { name: item.title.trim(), model: model.id, product_model: model.id, branch: ctx.b });
+  ctx.products.push(p);
+  return p;
+}
+
+async function ensureStock(ctx, item, product, plan) {
+  if (product._new) { plan.push(`📦 مخزون أولي «${item.variant || ''}» 500`); return { id: null, sales_price: maxPiecePrice(ourProduct(item), item), available_quantity: 500 }; }
+  const v = await variantValues(ctx, product.id, item.variant);
+  if (!v.color) throw new Error(`اللون «${v.parts.join(' / ') || item.variant}» مش موجود في ألوان Stores Empire — ضيفه في «أسماء الألوان» في الإعدادات (مثال: مينت جرين=منت جرين)`);
+  if (!v.size) throw new Error(`المقاس «${item.variant}» مش موجود ولا «لا يوجد»`);
+  let st = ctx.storage.find((s) => s.product === product.id && s.first_field_value === v.size.id && s.second_field_value === v.color.id);
+  const ours = ourProduct(item);
+  if (!st) {
+    const cost = Number(ours?.unit_cost) || 0;
+    if (!cost) throw new Error(`«${item.title}» ملوش تكلفة قطعة في اللوحة — اكتبها في كارت المنتج`);
+    const sale = maxPiecePrice(ours, item);
+    plan.push(`📦 مخزون أولي «${item.title} — ${v.size.value} | ${v.color.value}»: 500 قطعة، دخول ${cost}، بيع ${sale}`);
+    if (ctx.dry) return { id: null, sales_price: sale, available_quantity: 500 };
+    const r = await se.req('POST', '/api/storage/storage/manage_inventory/', {
+      product: product.id, product_id: product.id, branch: ctx.b, transaction_type: 'initial_stock',
+      first_field_value: v.size.id, second_field_value: v.color.id, quantity: 500, qty: 500, initial_qty: 500,
+      entry_price: cost, sales_price: sale, unit_price: cost,
+    });
+    st = r.storage || r;
+    ctx.storage.push(st);
+  } else if (Number(st.available_quantity) < 100) {
+    const add = 100 - Number(st.available_quantity);
+    plan.push(`📦 «${item.title} — ${v.color.value}» كان ${st.available_quantity} ← اتكمّل لـ 100`);
+    if (!ctx.dry) {
+      try {
+        await se.req('POST', '/api/storage/storage/manage_inventory/', { storage: st.id, storage_id: st.id, transaction_type: 'add', quantity: add, qty: add, unit_price: st.entry_price });
+        st.available_quantity = 100;
+      } catch (e) { plan.push(`⚠️ تكميل المخزون فشل (${e.message}) — كمّله يدوي`); }
+    }
+  }
+  return st;
+}
+
+async function ensureClient(ctx, o, d, plan) {
+  const p10 = local10(d.phone);
+  if (!p10) throw new Error('رقم التليفون مش واضح: ' + (d.phone || '—'));
+  const found = se.list(await se.req('GET', `/api/clients/clients/search/?q=${p10}&branch=${ctx.b}`))
+    .find((c) => [c.whatsapp_number, c.phone, c.phone_2, c.phone_3].some((x) => local10(x) === p10));
+  if (found) { plan.push(`👤 العميل موجود: ${found.name}`); return found; }
+  const body = {
+    name: (d.customer || 'عميل').trim(), whatsapp_number: '20' + p10, phone: '0' + p10,
+    address: [d.province, d.city, d.address].filter(Boolean).join(' '),
+    preferred_language: 'ar', whatsapp_notifications_enabled: false, branch: ctx.b,
+  };
+  plan.push(`👤 عميل جديد: ${body.name} — ${body.whatsapp_number} — ${body.address}`);
+  if (ctx.dry) return { id: null, name: body.name };
+  return se.req('POST', '/api/clients/clients/', body);
+}
+
+// أوردر واحد ← فاتورة. dry = يرجّع الخطة من غير ما يسجّل حاجة
+async function processOrder(row, ctx) {
+  const d = JSON.parse(row.details || '{}');
+  const plan = [];
+  const district = findDistrict(ctx, d.province || row.province, d.city);
+  if (!district) throw new Error(`المحافظة «${d.province || row.province || '—'}» مش موجودة في مناطق Stores Empire — ضيفها أو اكتبها في «أسماء المحافظات» في الإعدادات`);
+  plan.push(`📍 ${district.name}`);
+  const items = [];
+  for (const it of d.items || []) {
+    const product = await ensureProduct(ctx, it, plan);
+    const st = await ensureStock(ctx, it, product, plan);
+    items.push({ product_storage: st.id, storage_id: st.id, quantity: it.qty, price: Number(st.sales_price) });
+    plan.push(`🛍 ${it.title} (${it.variant || '—'}) × ${it.qty} = ${Number(st.sales_price) * it.qty}`);
+  }
+  if (!items.length) throw new Error('الأوردر مفيهوش منتجات');
+  const client = await ensureClient(ctx, row, d, plan);
+  const delivery = Number(settings.get('se_delivery') || 80);
+  const sub = items.reduce((s, i) => s + i.price * i.quantity, 0);
+  const total = Math.round(Number(row.amount) || 0);
+  const diff = sub + delivery - total; // موجب = خصم، سالب = تكلفة إضافية
+  const weights = (d.items || []).filter((i) => i.weight).map((i) => `الوزن: ${i.weight}`);
+  const note = [...weights, `Shopify ${row.name}`].join(' — ');
+  const body = {
+    client: client.id, district: district.id, branch: ctx.b, delivery_cost: delivery,
+    discount: diff > 0 ? diff : 0, extra_cost: diff < 0 ? -diff : 0, personal_discount: 0, personal_note: note,
+    invoice_status: Number(settings.get('se_invoice_status') || 2), payment_status: null, items,
+  };
+  plan.push(`🧾 ${sub} + شحن ${delivery}${diff > 0 ? ` − خصم ${diff}` : diff < 0 ? ` + إضافي ${-diff}` : ''} = ${total} — ملاحظة: ${note}`);
+  if (ctx.dry) return { plan, body };
+  const inv = await se.req('POST', '/api/invoices/invoices/', body);
+  return { plan, invoice: inv };
+}
+
+let running = null;
+
+// الأوردرات الجديدة اللي لسه متسجلتش
+async function pushNew() {
+  if (settings.get('se_enabled') !== '1' || !settings.get('se_username') || !settings.get('se_password')) return { skipped: true };
+  if (running) return running;
+  running = (async () => {
+    let start = getState('se_start_at');
+    if (!start) { start = new Date().toISOString(); setState('se_start_at', start); }
+    const rows = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
+      WHERE o.cancelled=0 AND o.created_at >= ? AND (e.order_id IS NULL OR (e.status='failed' AND e.tries < 3 AND e.updated_at <= datetime('now','-20 minutes')))
+      ORDER BY o.created_at LIMIT 20`).all(start);
+    if (!rows.length) return { done: 0 };
+    const ctx = await context();
+    let done = 0;
+    for (const row of rows) done += (await one(row, ctx)) ? 1 : 0;
+    return { done, total: rows.length };
+  })().finally(() => { running = null; });
+  return running;
+}
+
+async function one(row, ctx) {
+  const tg = require('../clients/telegram');
+  const up = db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, error, tries, updated_at) VALUES (?,?,?,?,?,?,?,datetime('now'))
+    ON CONFLICT(order_id) DO UPDATE SET status=excluded.status, invoice_id=excluded.invoice_id, total=excluded.total, error=excluded.error, tries=excluded.tries, updated_at=excluded.updated_at`);
+  const prev = db.prepare('SELECT tries FROM empire_orders WHERE order_id=?').get(row.order_id);
+  const tries = (prev?.tries || 0) + 1;
+  // «posting» قبل الفاتورة: لو حصل restart في النص مش هنعيدها ونعمل فاتورة مكررة
+  up.run(row.order_id, row.name, 'posting', null, row.amount, null, tries);
+  try {
+    const r = await processOrder(row, { ...ctx, dry: false });
+    const id = r.invoice?.id || r.invoice?.invoice_number || null;
+    up.run(row.order_id, row.name, 'done', id ? String(id) : null, row.amount, null, tries);
+    log('info', `Stores Empire: ${row.name} اتسجل فاتورة ${id || ''}`);
+    await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — ${Math.round(row.amount)} ج\n${r.plan.join('\n')}`, { cat: 'empire' }).catch(() => {});
+    return true;
+  } catch (e) {
+    up.run(row.order_id, row.name, 'failed', null, row.amount, e.message, tries);
+    log('warn', `Stores Empire ${row.name}: ${e.message}`);
+    if (tries === 1 || tries >= 3) await tg.send(`⚠️ أوردر ${row.name} متسجلش في Stores Empire${tries >= 3 ? ' (بعد 3 محاولات — سجله يدوي)' : ' (هحاول تاني بعد 20 دقيقة)'}\nالسبب: ${e.message}`, { cat: 'empire' }).catch(() => {});
+    return false;
+  }
+}
+
+// تجربة على أوردر معيّن من غير تسجيل
+async function preview(name) {
+  const row = db.prepare('SELECT * FROM shopify_orders WHERE name=? OR name=?').get(name, '#' + String(name).replace(/^#/, ''));
+  if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
+  const ctx = await context();
+  try { return await processOrder(row, { ...ctx, dry: true }); } catch (e) { return { error: e.message }; }
+}
+
+// تسجيل أوردر معيّن يدوي (حتى لو قبل ميعاد التشغيل)
+async function pushOne(name) {
+  const row = db.prepare('SELECT * FROM shopify_orders WHERE name=? OR name=?').get(name, '#' + String(name).replace(/^#/, ''));
+  if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
+  const e = db.prepare('SELECT status FROM empire_orders WHERE order_id=?').get(row.order_id);
+  if (e && ['done', 'posting'].includes(e.status)) throw new Error(`الأوردر ده حالته «${e.status}» — مش هسجله تاني`);
+  return one(row, await context());
+}
+
+// فحص: الدخول + اللي بيرجع + الحقول المطلوبة لكل حفظ
+async function check() {
+  se.reset();
+  await se.login();
+  const ctx = await context();
+  const out = { login: 'تمام ✅', branch: ctx.b, districts: ctx.districts.length, products: ctx.products.length, storage: ctx.storage.length, fields: {} };
+  for (const [k, p] of Object.entries({ client: '/api/clients/clients/', product: '/api/products/products/', stock: '/api/storage/storage/manage_inventory/', invoice: '/api/invoices/invoices/' })) {
+    try { out.fields[k] = await se.describe(p); } catch (e) { out.fields[k] = { error: e.message }; }
+  }
+  out.sample = { district: ctx.districts[0], product: ctx.products[0] && Object.keys(ctx.products[0]) };
+  return out;
+}
+
+function recent(limit = 30) {
+  return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
+}
+
+module.exports = { pushNew, pushOne, preview, check, recent };

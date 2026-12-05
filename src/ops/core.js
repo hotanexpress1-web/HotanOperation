@@ -406,6 +406,7 @@ async function pollShopify() {
     const orders = await require('../clients/shopify').ordersSince(since, 'updated_at');
     const r = require('../jobs/analyze').saveOrders(orders);
     setState('ops_poll_at', startedAt);
+    require('../jobs/empire').pushNew().catch((e) => require('../db').log('warn', 'Stores Empire: ' + e.message));
     return r;
   })().finally(() => { polling = null; });
   return polling;

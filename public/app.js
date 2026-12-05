@@ -1065,6 +1065,19 @@ $('#testBtn').addEventListener('click', async (e) => {
   const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
+// ───── Stores Empire ─────
+const seShow = (r) => { $('#seResult').textContent = typeof r === 'string' ? r : r?.plan ? r.plan.join('\n') : JSON.stringify(r, null, 2); };
+$('#seCheck').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/empire/check', { body: {} })); if (r) seShow(r); });
+$('#sePreview').addEventListener('click', async (e) => {
+  const name = $('#seOrder').value.trim(); if (!name) return seShow('اكتب رقم الأوردر الأول');
+  const r = await act(e.target, () => api('/empire/preview', { body: { name } })); if (r) seShow(r.error ? '❌ ' + r.error : r);
+});
+$('#sePush').addEventListener('click', async (e) => {
+  const name = $('#seOrder').value.trim(); if (!name) return seShow('اكتب رقم الأوردر الأول');
+  if (!await uiConfirm(`أسجّل الأوردر ${name} فاتورة في Stores Empire فعلًا؟`, { ok: 'سجّل' })) return;
+  const r = await act(e.target, () => api('/empire/push', { body: { name } })); if (r) seShow(r.ok ? '✅ اتسجل — التفاصيل على تليجرام' : '❌ متسجلش — السبب على تليجرام وفي السجل');
+});
+
 $$('.js-logout').forEach((b) => b.addEventListener('click', async () => {
   if (!await uiConfirm('تخرج من اللوحة؟', { ok: 'خروج', danger: true })) return;
   $('#moreSheet').close();
