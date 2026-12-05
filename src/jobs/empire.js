@@ -116,7 +116,7 @@ async function ensureProduct(ctx, item, plan) {
   const model = models.find((m) => key(m.name) === key('مقاس ولون'));
   if (!model) throw new Error('موديل «مقاس ولون» مش لاقيه في Stores Empire');
   plan.push(`➕ منتج جديد «${item.title}»`);
-  if (ctx.dry) return { id: null, name: item.title, _new: true };
+  if (ctx.dry) { const fake = { id: null, name: item.title, _new: true }; ctx.products.push(fake); return fake; }
   p = await se.req('POST', '/api/products/products/', { name: item.title.trim(), product_model: model.id, branch: ctx.b });
   ctx.products.push(p);
   return p;
@@ -291,7 +291,7 @@ async function check() {
     try { out.fields[k] = await se.describe(p); } catch (e) { out.fields[k] = { error: e.message }; }
   }
   const li = await lastInvoice(ctx).catch((e) => ({ error: e.message }));
-  out.sample = { district: ctx.districts[0], last_invoice: li && { serial_number: li.serial_number, keys: Object.keys(li) } };
+  out.sample = { districts: ctx.districts.map((d) => d.name), district: ctx.districts[0], last_invoice: li && { serial_number: li.serial_number, keys: Object.keys(li) } };
   return out;
 }
 
