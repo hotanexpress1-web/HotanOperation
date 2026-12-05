@@ -54,7 +54,7 @@ async function shopInfo() {
 
 // بيانات العميل (الاسم/التليفون/العنوان) محتاجة موافقة «Protected customer data» في Dev Dashboard.
 // لو مش متاحة، بنسحب الأوردرات من غيرها ومنوقفش.
-const ORDER_BASE = `id name createdAt cancelledAt cancelReason displayFinancialStatus displayFulfillmentStatus paymentGatewayNames discountCodes
+const ORDER_BASE = `id name createdAt cancelledAt tags customAttributes { key value } cancelReason displayFinancialStatus displayFulfillmentStatus paymentGatewayNames discountCodes
       currentTotalPriceSet { shopMoney { amount currencyCode } }
       currentSubtotalPriceSet { shopMoney { amount } }
       totalShippingPriceSet { shopMoney { amount } }
@@ -139,7 +139,7 @@ async function ordersSince(sinceIso, field = 'created_at') {
           subtotal: amt(o.currentSubtotalPriceSet), shipping: amt(o.totalShippingPriceSet), discounts: amt(o.totalDiscountsSet),
           items: (o.lineItems?.nodes || []).map((i) => ({ title: i.title, variant: i.variantTitle, qty: i.quantity, sku: i.sku, price: amt(i.originalUnitPriceSet),
             variant_id: i.variant?.id || null, product_id: i.product?.id || null,
-            weight: weightOf(i.customAttributes) })),
+            weight: weightOf(i.customAttributes) || weightOf(o.customAttributes) })),
           customer: o.customer?.displayName || addr.name || null,
           customer_orders: o.customer?.numberOfOrders != null ? Number(o.customer.numberOfOrders) : null,
           phone: addr.phone || o.phone || null, email: o.email || null,
@@ -377,4 +377,11 @@ function verifyWebhook(rawBody, hmacHeader) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };
+// للفحص: البيانات الخام لأوردر واحد (خانات العميل الإضافية)
+async function rawOrder(name) {
+  const d = await gql(`query($q: String!) { orders(first: 1, query: $q) { nodes { name note tags customAttributes { key value }
+    shippingAddress { address2 company } lineItems(first: 10) { nodes { title customAttributes { key value } } } } } }`, { q: `name:${String(name).replace(/^#?/, '#')}` });
+  return d.orders.nodes[0] || null;
+}
+
+module.exports = { rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };

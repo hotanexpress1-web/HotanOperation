@@ -513,6 +513,7 @@ app.post('/api/empire/get', wrap((req) => {
   if (!/^\/api\/(invoices|clients|settings\/(districts|invoice-statuses))\//.test(path)) throw new Error('مسار مش مسموح');
   return require('./clients/empire').req('GET', path);
 }));
+app.post('/api/shopify/raw-order', wrap((req) => require('./clients/shopify').rawOrder(req.body.name)));
 app.get('/api/empire/branches', wrap(async () => {
   const se = require('./clients/empire');
   return se.list(await se.req('GET', '/api/branches/branches/')).map((b) => ({ id: b.id, name: b.name }));
