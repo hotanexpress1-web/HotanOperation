@@ -15,7 +15,7 @@ const { runDaily, committedBudget } = require('./jobs/generate');
 const shopifyProduct = require('./jobs/shopifyProduct');
 const { publishCreative } = require('./jobs/publish');
 const { dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus, syncInsights } = require('./jobs/analyze');
-const { cairoDate, creativeStats } = require('./jobs/util');
+const { cairoDate, creativeStats, rangeOf, rangeStats } = require('./jobs/util');
 
 const PORT = Number(process.env.PORT || 3000);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -25,8 +25,36 @@ if (!ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD مش متحدد في .env')
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+
+// ───── Webhooks (قبل express.json عشان توقيع Shopify محتاج الـ body زي ما هو) ─────
+// Shopify: أوردر اتعمل/اتعدل/اتلغى ← نسحب على طول ويظهر في الأوبريشن لحظتها
+let shopifyKick = null;
+app.post('/shopify/webhook', express.raw({ type: '*/*', limit: '5mb' }), (req, res) => {
+  if (!shopify.verifyWebhook(req.body, req.get('X-Shopify-Hmac-Sha256'))) return res.sendStatus(401);
+  res.sendStatus(200);
+  clearTimeout(shopifyKick);
+  shopifyKick = setTimeout(() => require('./ops/core').pollShopify().catch((e) => log('warn', 'Shopify webhook: ' + e.message)), 1500);
+});
+// بوسطة: الشحنة حالتها اتغيرت
+app.post('/bosta/webhook', express.json({ limit: '1mb' }), (req, res) => {
+  const B = require('./clients/bosta');
+  const got = String(req.get('Authorization') || '');
+  const a = Buffer.from(got), b = Buffer.from(B.webhookSecret());
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
+  res.sendStatus(200);
+  try {
+    const p = req.body || {};
+    require('./ops/core').applyBosta({ tracking: p.trackingNumber, state: p.state, type: p.type, reason: p.exceptionReason, businessReference: p.businessReference });
+  } catch (e) { log('warn', 'بوسطة webhook: ' + e.message); }
+});
+
 app.use(cookieParser());
+// ───── لوحة الأوبريشن: operation.<الدومين> (أو /ops على نفس الدومين) ─────
+const opsRouter = require('./ops/router');
+app.use((req, res, next) => (/^operation\./i.test(req.hostname || '') ? opsRouter(req, res, next) : next()));
+app.use((req, res, next) => (req.method === 'GET' && /^\/ops(\?|$)/.test(req.originalUrl) ? res.redirect('/ops/') : next()));
+app.use('/ops', opsRouter);
+app.use(express.json({ limit: '2mb' }));
 app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -62,8 +90,17 @@ const background = (name, fn) => (req, res) => {
 };
 
 // ───── نظرة عامة ─────
-app.get('/api/overview', wrap(() => {
+app.get('/api/overview', wrap((req) => {
   const y = cairoDate(-1);
+  // ملخص الفترة المختارة في فلتر الأيام
+  const range = rangeOf(req.query.range);
+  const rw = range.from ? ' AND i.date>=? AND i.date<=?' : '', rwo = range.from ? ' AND date>=? AND date<=?' : '';
+  const ra = range.from ? [range.from, range.to] : [];
+  const rs = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages,
+    COALESCE(SUM(CASE WHEN c.ad_goal='website' THEN i.spend ELSE 0 END),0) web FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE 1=1${rw}`).get(...ra);
+  const ro = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0${rwo}`).get(...ra);
+  const period = { key: range.key, label: range.label, spend: Math.round(rs.spend), messages: rs.messages, cpmsg: rs.messages ? Math.round((rs.spend - rs.web) / rs.messages) : null,
+    orders: ro.n, revenue: Math.round(ro.rev), cpo: ro.n ? Math.round(rs.web / ro.n) : null, roas: rs.web ? +(ro.rev / rs.web).toFixed(2) : null };
   const t = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(impressions),0) imp FROM insights WHERE date=?').get(y);
   const w = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages FROM insights WHERE date>=?').get(cairoDate(-7));
   // طلبات Shopify من الإعلانات وصرف إعلانات الموقع
@@ -72,6 +109,7 @@ app.get('/api/overview', wrap(() => {
   const oy = ord(y, y), ow = ord(cairoDate(-7), cairoDate(0));
   const wy = webSpend(y, y), ww = webSpend(cairoDate(-7), cairoDate(0));
   return {
+    period,
     yesterday: { ...t, spend: Math.round(t.spend), cpmsg: t.messages ? Math.round(t.spend / t.messages) : null, orders: oy.n, revenue: Math.round(oy.rev), cpo: oy.n ? Math.round(wy / oy.n) : null },
     week: { spend: Math.round(w.spend), messages: w.messages, cpmsg: w.messages ? Math.round(w.spend / w.messages) : null, orders: ow.n, revenue: Math.round(ow.rev), cpo: ow.n ? Math.round(ww / ow.n) : null, web_spend: Math.round(ww) },
     shopify: !!(settings.get('shopify_store') && settings.get('shopify_client_id')),
@@ -88,8 +126,9 @@ app.get('/api/overview', wrap(() => {
 // ───── المنتجات ─────
 const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes'];
 
-app.get('/api/products', wrap(() => {
+app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
+  const range = rangeOf(req.query.range);
   return db.prepare('SELECT * FROM products ORDER BY id DESC').all().map((p) => {
     const s = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND i.date>=?`).get(p.id, since);
     const o = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.amount),0) rev FROM shopify_orders o JOIN creatives c ON c.id=o.creative_id WHERE c.product_id=? AND o.cancelled=0 AND o.date>=?`).get(p.id, since);
@@ -104,7 +143,7 @@ app.get('/api/products', wrap(() => {
       ads: db.prepare("SELECT id, kind, ad_goal, angle, headline, status, daily_budget, files, batch_date, error, meta_status, meta_review FROM creatives WHERE product_id=? AND status IN ('live','paused','publishing','failed','draft') ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'publishing' THEN 1 WHEN 'draft' THEN 2 WHEN 'paused' THEN 3 ELSE 4 END, id DESC LIMIT 40").all(p.id)
         .map((c) => {
           const st = creativeStats(c.id, cairoDate(0));
-          return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime };
+          return { ...c, files: JSON.parse(c.files || '[]'), today: st.recent, total: st.lifetime, per: rangeStats(c.id, range) };
         }),
     };
   });
@@ -335,19 +374,27 @@ app.get('/api/logs', wrap(() => db.prepare('SELECT * FROM logs ORDER BY id DESC 
 app.get('/api/live-ads', wrap((req) => {
   const all = req.query.all === '1';
   const today = cairoDate(0);
+  const range = rangeOf(req.query.range);
+  const rw = range.from ? ' AND date>=? AND date<=?' : '';
+  const ra = range.from ? [range.from, range.to] : [];
   const rate = (Number(settings.get('loss_rate')) || 50) / 100;
   const { lifetime } = require('./jobs/losers');
   const account = String(settings.get('meta_ad_account') || '').replace(/^act_/, '');
   const rows = db.prepare(`SELECT c.*, p.name pname, p.unit_cost, p.meta_campaign_id, p.meta_web_campaign_id, p.meta_web_campaign_kind
     FROM creatives c JOIN products p ON p.id=c.product_id
-    WHERE c.status IN (${all ? "'live','paused','publishing'" : "'live','publishing'"}) AND c.meta_adset_id IS NOT NULL
+    WHERE c.status IN ('live','paused','publishing') AND c.meta_adset_id IS NOT NULL
     ORDER BY p.id, c.ad_goal, c.status='live' DESC, c.id DESC`).all();
-  const tIns = db.prepare('SELECT spend, messages, clicks, impressions FROM insights WHERE creative_id=? AND date=?');
-  const tOrd = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM shopify_orders WHERE creative_id=? AND date=? AND cancelled=0');
+  // الصرف والنتيجة في الفترة المختارة (النهارده / امبارح / ٧ أيام / ٣٠ يوم / الإجمالي)
+  const tIns = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM insights WHERE creative_id=?${rw}`);
+  const tOrd = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM shopify_orders WHERE creative_id=? AND cancelled=0${rw}`);
   const lMsg = db.prepare('SELECT COALESCE(SUM(messages),0) m FROM insights WHERE creative_id=?');
   const pImg = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1');
   const products = new Map();
   for (const c of rows) {
+    const t = tIns.get(c.id, ...ra) || {};
+    const o = tOrd.get(c.id, ...ra);
+    // الموقوفة بتظهر لو «الشغالة + الموقوفة»، أو لو كانت صرفت في الفترة المختارة (عشان صرف امبارح/الأسبوع يبقى كامل)
+    if (c.status === 'paused' && !all && !(range.key !== 'today' && t.spend > 0)) continue;
     if (!products.has(c.product_id)) {
       products.set(c.product_id, { id: c.product_id, name: c.pname, image: pImg.get(c.product_id)?.file || null, unit_cost: Number(c.unit_cost) || 0, campaigns: {} });
     }
@@ -355,10 +402,8 @@ app.get('/api/live-ads', wrap((req) => {
     const goal = c.ad_goal === 'website' ? 'website' : 'messages';
     const camp = P.campaigns[goal] ||= {
       goal, campaign_id: goal === 'website' ? c.meta_web_campaign_id : c.meta_campaign_id, kind: goal === 'website' ? c.meta_web_campaign_kind : 'engagement',
-      live: 0, paused: 0, publishing: 0, budget: 0, today: { spend: 0, orders: 0, value: 0, msgs: 0 }, life: { spend: 0, orders: 0, msgs: 0, profit: 0, hasCost: P.unit_cost > 0 }, adsets: [],
+      live: 0, paused: 0, publishing: 0, budget: 0, per: { spend: 0, orders: 0, value: 0, msgs: 0 }, life: { spend: 0, orders: 0, msgs: 0, profit: 0, hasCost: P.unit_cost > 0 }, adsets: [],
     };
-    const t = tIns.get(c.id, today) || {};
-    const o = tOrd.get(c.id, today);
     const L = lifetime(c);
     let file = null; try { file = JSON.parse(c.files || '[]')[0] || null; } catch {}
     const since = c.published_at || c.created_at;
@@ -366,22 +411,22 @@ app.get('/api/live-ads', wrap((req) => {
       id: c.id, kind: c.kind, angle: c.angle, headline: c.headline, status: c.status, meta_status: c.meta_status, meta_review: c.meta_review,
       budget: Number(c.daily_budget) || 0, file, adset_id: c.meta_adset_id, since,
       hours: since ? Math.max(0, Math.round((Date.now() - new Date(since.replace(' ', 'T') + 'Z')) / 3600000)) : null,
-      today: { spend: Math.round(t.spend || 0), msgs: t.messages || 0, clicks: t.clicks || 0, imp: t.impressions || 0, orders: o.n, value: Math.round(o.v) },
+      per: { spend: Math.round(t.spend || 0), msgs: t.messages || 0, clicks: t.clicks || 0, imp: t.impressions || 0, orders: o.n, value: Math.round(o.v) },
       life: { spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, msgs: lMsg.get(c.id).m, profit: P.unit_cost ? Math.round(L.at(rate)) : null },
     };
     camp.adsets.push(a);
     camp[c.status === 'live' ? 'live' : c.status === 'paused' ? 'paused' : 'publishing']++;
     if (c.status === 'live') camp.budget += a.budget;
-    for (const k of ['spend', 'orders', 'value', 'msgs']) camp.today[k] += a.today[k];
+    for (const k of ['spend', 'orders', 'value', 'msgs']) camp.per[k] += a.per[k];
     camp.life.spend += a.life.spend; camp.life.orders += a.life.orders; camp.life.msgs += a.life.msgs; camp.life.profit += a.life.profit || 0;
   }
   const list = [...products.values()].map((p) => ({ ...p, campaigns: ['website', 'messages'].map((g) => p.campaigns[g]).filter(Boolean) }));
   const camps = list.flatMap((p) => p.campaigns);
   const sum = (f) => camps.reduce((n, c) => n + f(c), 0);
   return {
-    today, rate: Math.round(rate * 100), account, all,
+    today, range, rate: Math.round(rate * 100), account, all,
     totals: { products: list.length, campaigns: camps.length, live: sum((c) => c.live), paused: sum((c) => c.paused), budget: sum((c) => c.budget),
-      spend: sum((c) => c.today.spend), orders: sum((c) => c.today.orders), msgs: sum((c) => c.today.msgs) },
+      spend: sum((c) => c.per.spend), orders: sum((c) => c.per.orders), value: sum((c) => c.per.value), msgs: sum((c) => c.per.msgs) },
     products: list,
   };
 }));
@@ -607,6 +652,13 @@ app.listen(PORT, '127.0.0.1', () => {
   try { version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim(); } catch { /* أول تشغيل */ }
   log('info', `اللوحة شغالة على ${PORT}${version ? ` — النسخة: ${version}` : ''}`);
   if (process.env.NO_SCHEDULER !== '1') require('./scheduler').start();
+  // Shopify يبعتلنا الأوردرات لحظة ما تتعمل (webhook) — بنسجله مرة مع كل تشغيل لو مش متسجل
+  if (process.env.PUBLIC_URL && require('./jobs/analyze').shopifyReady()) {
+    const uri = `${process.env.PUBLIC_URL.replace(/\/$/, '')}/shopify/webhook`;
+    shopify.ensureWebhooks(uri)
+      .then((made) => { require('./jobs/util').setState('ops_webhooks', `✅ ${uri}`); if (made.length) log('info', `Shopify webhooks اتسجلت: ${made.join(', ')}`); })
+      .catch((e) => { require('./jobs/util').setState('ops_webhooks', `❌ ${e.message}`); log('warn', 'Shopify webhooks: ' + e.message + ' — الأوردرات هتتسحب كل دقيقتين بدلها'); });
+  }
   // لو النت لسه مقامش بعد الـ restart نحاول تاني بعد دقيقة (الـ webhook القديم بيفضل شغال لأن السر ثابت)
   if (settings.get('telegram_token') && process.env.PUBLIC_URL) registerWebhook().catch(() => setTimeout(() => registerWebhook().catch((e) => log('error', 'Telegram webhook: ' + e.message)), 60000));
 });

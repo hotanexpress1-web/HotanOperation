@@ -94,12 +94,19 @@ UNIT
 fi
 
 echo "==> HTTPS (Caddy)"
+case "$DOMAIN" in ads.*) OPS_DOMAIN="operation.${DOMAIN#ads.}" ;; *) OPS_DOMAIN="operation.$DOMAIN" ;; esac
 cat > /etc/caddy/Caddyfile <<CADDY
 $DOMAIN {
   encode gzip
   request_body {
     max_size 100MB
   }
+  reverse_proxy 127.0.0.1:3000
+}
+
+# لوحة الأوبريشن (نفس البرنامج — الصفحة بتتحدد من الدومين)
+$OPS_DOMAIN {
+  encode gzip
   reverse_proxy 127.0.0.1:3000
 }
 CADDY
@@ -109,6 +116,7 @@ ufw allow OpenSSH >/dev/null; ufw allow 80 >/dev/null; ufw allow 443 >/dev/null;
 
 echo
 echo "✅ خلاص! افتح: https://$DOMAIN"
+echo "📦 لوحة الأوبريشن: https://$OPS_DOMAIN (محتاجة A record لـ operation على نفس الـ IP)"
 if [ -n "$NEW_PASS" ]; then
   echo "🔑 كلمة السر: $NEW_PASS   (احفظها — موجودة كمان في $APP_DIR/.env)"
 else

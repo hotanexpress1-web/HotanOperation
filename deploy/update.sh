@@ -8,6 +8,26 @@ BRANCH=main
 exec 9>/run/ads-autoupdate.lock
 flock -n 9 || exit 0
 
+# ───── دومين لوحة الأوبريشن: operation.<نفس الدومين> — بيتضاف لـ Caddy مرة واحدة لوحده ─────
+ensure_ops_domain() {
+  local url host ops
+  url=$(grep -E '^PUBLIC_URL=' "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"'"'"' ')
+  host=${url#https://}; host=${host#http://}; host=${host%%/*}
+  [ -n "$host" ] || return 0
+  case "$host" in ads.*) ops="operation.${host#ads.}" ;; *) ops="operation.$host" ;; esac
+  grep -q "^$ops {" /etc/caddy/Caddyfile 2>/dev/null && return 0
+  cat >> /etc/caddy/Caddyfile <<CADDY
+
+$ops {
+  encode gzip
+  reverse_proxy 127.0.0.1:3000
+}
+CADDY
+  systemctl reload caddy || systemctl restart caddy
+  echo "🌐 اتضاف $ops لـ Caddy"
+}
+ensure_ops_domain
+
 cd "$SRC_DIR" || exit 1
 git fetch -q origin "$BRANCH" || { echo "fetch failed"; exit 0; }
 OLD=$(git rev-parse HEAD)

@@ -59,7 +59,7 @@ const ORDER_BASE = `id name createdAt cancelledAt cancelReason displayFinancialS
       currentSubtotalPriceSet { shopMoney { amount } }
       totalShippingPriceSet { shopMoney { amount } }
       totalDiscountsSet { shopMoney { amount } }
-      lineItems(first: 30) { nodes { title variantTitle quantity sku originalUnitPriceSet { shopMoney { amount } } customAttributes { key value } } }
+      lineItems(first: 30) { nodes { id title variantTitle quantity sku variant { id } product { id } originalUnitPriceSet { shopMoney { amount } } customAttributes { key value } } }
       customerJourneySummary {
         firstVisit { landingPage source utmParameters { source medium campaign content } }
         lastVisit { landingPage source utmParameters { source medium campaign content } }
@@ -101,14 +101,14 @@ const weightOf = (attrs) => {
 };
 
 // كل الطلبات من تاريخ معين (ISO) — بالتفاصيل الكاملة
-async function ordersSince(sinceIso) {
+async function ordersSince(sinceIso, field = 'created_at') {
   const out = [];
   let after = null;
   let pii = Date.now() > piiBlockedUntil;
   for (let page = 0; page < 100; page++) {
     let d;
     try {
-      d = await gql(ordersQuery(pii), { q: `created_at:>='${sinceIso}'`, after });
+      d = await gql(ordersQuery(pii), { q: `${field === 'updated_at' ? 'updated_at' : 'created_at'}:>='${sinceIso}'`, after });
     } catch (e) {
       if (pii && /access|protected|not approved|denied|customer/i.test(e.message)) {
         pii = false; piiBlockedUntil = Date.now() + 6 * 3600000;
@@ -138,6 +138,7 @@ async function ordersSince(sinceIso) {
           payment: (o.paymentGatewayNames || []).join(', '), discount_codes: o.discountCodes || [],
           subtotal: amt(o.currentSubtotalPriceSet), shipping: amt(o.totalShippingPriceSet), discounts: amt(o.totalDiscountsSet),
           items: (o.lineItems?.nodes || []).map((i) => ({ title: i.title, variant: i.variantTitle, qty: i.quantity, sku: i.sku, price: amt(i.originalUnitPriceSet),
+            variant_id: i.variant?.id || null, product_id: i.product?.id || null,
             weight: weightOf(i.customAttributes) })),
           customer: o.customer?.displayName || addr.name || null,
           customer_orders: o.customer?.numberOfOrders != null ? Number(o.customer.numberOfOrders) : null,
@@ -318,4 +319,30 @@ async function addMedia(productId, imageUrls, alt) {
   userErrors('addMedia', d.productUpdate.userErrors);
 }
 
-module.exports = { productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };
+// ───── Webhooks: الأوردرات توصل لحظة ما تتعمل/تتعدل/تتلغي ─────
+const WEBHOOK_TOPICS = ['ORDERS_CREATE', 'ORDERS_UPDATED', 'ORDERS_CANCELLED'];
+async function ensureWebhooks(uri) {
+  const d = await gql('{ webhookSubscriptions(first: 100) { nodes { id topic uri } } }');
+  const have = d.webhookSubscriptions.nodes;
+  const made = [];
+  for (const topic of WEBHOOK_TOPICS) {
+    if (have.some((w) => w.topic === topic && w.uri === uri)) continue;
+    const r = await gql(`mutation($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
+      webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) { webhookSubscription { id } userErrors { field message } } }`,
+    { topic, sub: { uri, format: 'JSON' } });
+    userErrors('webhook ' + topic, r.webhookSubscriptionCreate.userErrors);
+    made.push(topic);
+  }
+  return made;
+}
+// التأكد إن الـ webhook جاي من Shopify فعلًا (توقيع بالـ Client Secret)
+function verifyWebhook(rawBody, hmacHeader) {
+  const secret = settings.get('shopify_client_secret');
+  if (!secret || !hmacHeader || !rawBody) return false;
+  const crypto = require('crypto');
+  const a = Buffer.from(crypto.createHmac('sha256', secret).update(rawBody).digest('base64'));
+  const b = Buffer.from(String(hmacHeader));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+module.exports = { ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, setQtyDiscounts, setOffersBlock };

@@ -20,6 +20,19 @@ const fbPill = (c) => { if (!c.meta_status) return ''; const f = FB[c.meta_statu
 
 let products = [];
 
+// ───── فلتر الأيام (الصرف) — مشترك بين الرئيسية والإعلانات، وبيتفتكر ─────
+const RANGE_LBL = { today: 'النهارده', yesterday: 'امبارح', '7d': 'آخر ٧ أيام', '30d': 'آخر ٣٠ يوم', all: 'الإجمالي' };
+let RANGE = (() => { try { const r = localStorage.getItem('range'); return RANGE_LBL[r] ? r : 'today'; } catch { return 'today'; } })();
+const rangeLbl = () => RANGE_LBL[RANGE];
+function paintRange() { $$('.js-range [data-range]').forEach((b) => b.classList.toggle('on', b.dataset.range === RANGE)); }
+paintRange();
+$$('.js-range').forEach((bar) => bar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-range]'); if (!b || b.dataset.range === RANGE) return;
+  RANGE = b.dataset.range; try { localStorage.setItem('range', RANGE); } catch {}
+  paintRange();
+  Promise.resolve(curTab === 'live' ? loadLiveAds() : loadHome()).catch((er) => toast(er.message, true));
+}));
+
 // التوست في الـ top layer (popover) عشان يبان فوق أي نافذة مفتوحة
 const HAS_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
 function toast(msg, bad = false) {
@@ -153,12 +166,14 @@ function setPending(n) {
 
 // ───── home ─────
 async function loadHome() {
-  const [o, p] = await Promise.all([api('/overview'), api('/products')]);
+  const [o, p] = await Promise.all([api('/overview?range=' + RANGE), api('/products?range=' + RANGE)]);
   products = p;
   $('#masterSwitch').checked = o.automation;
   setPending(o.pending);
   const capWarn = o.committed >= o.cap * 0.9;
+  const P = o.period;
   $('#stats').innerHTML = `
+    <div class="stat period"><div class="k">💸 الصرف — ${esc(P.label)}</div><div class="v">${num(P.spend)} ج</div><div class="s">${o.shopify ? `${num(P.orders)} أوردر${P.cpo ? ` · ${num(P.cpo)} ج/أوردر` : ''}${P.roas ? ` · ROAS ${num(P.roas)}` : ''} · ` : ''}${num(P.messages)} رسالة${P.cpmsg ? ` · ${num(P.cpmsg)} ج/رسالة` : ''}</div></div>
     <div class="stat"><div class="k">صرف امبارح</div><div class="v">${num(o.yesterday.spend)} ج</div><div class="s">${num(o.yesterday.messages)} رسالة</div></div>
     <div class="stat"><div class="k">تكلفة الرسالة امبارح</div><div class="v">${o.yesterday.cpmsg ? num(o.yesterday.cpmsg) + ' ج' : '—'}</div><div class="s">آخر ٧ أيام: ${o.week.cpmsg ? num(o.week.cpmsg) + ' ج' : '—'}</div></div>
     ${o.shopify ? `<div class="stat"><div class="k">طلبات Shopify امبارح</div><div class="v">${num(o.yesterday.orders)}</div><div class="s">تكلفة الطلب: ${o.yesterday.cpo ? num(o.yesterday.cpo) + ' ج' : '—'} · ٧ أيام: ${num(o.week.orders)} طلب</div></div>` : ''}
@@ -231,7 +246,7 @@ function adsTable(p) {
         <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
         ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
         <div class="ad-nums">
-          <span>النهارده: <b>${num(a.today.spend)} ج</b> · ${num(res(a.today, a))} ${unit(a)}</span>
+          <span>${rangeLbl()}: <b>${num(a.per.spend)} ج</b> · ${num(res(a.per, a))} ${unit(a)}${cost(a.per, a) ? ` · <b>${num(cost(a.per, a))} ج</b>/${unit(a)}` : ''}</span>
           <span>الإجمالي: <b>${num(a.total.spend)} ج</b> · ${num(res(a.total, a))} ${unit(a)}${cost(a.total, a) ? ` · <b>${num(cost(a.total, a))} ج</b>/${unit(a)}` : ''}${web(a) && a.total.roas ? ` · ROAS ${num(a.total.roas)}` : ''}</span>
           <span class="muted">${num(a.daily_budget)} ج/يوم · من ${esc(a.batch_date || '')}</span>
         </div>
@@ -244,10 +259,10 @@ function adsTable(p) {
         ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
       </div>
     </div>`;
-  const totalRes = sum((a) => res(a.today, a));
+  const totalRes = sum((a) => res(a.per, a));
   return `
     <details class="ads-box" ${live.length ? 'open' : ''}>
-      <summary>📣 الإعلانات: <b>${live.length}</b> شغال من ${ads.length} · صرف النهارده <b>${num(Math.round(sum((a) => a.today.spend)))} ج</b> · ${num(totalRes)} نتيجة</summary>
+      <summary>📣 الإعلانات: <b>${live.length}</b> شغال من ${ads.length} · صرف ${rangeLbl()} <b>${num(Math.round(sum((a) => a.per.spend)))} ج</b> · ${num(totalRes)} نتيجة</summary>
       ${ads.map(row).join('')}
     </details>`;
 }
@@ -570,7 +585,7 @@ const amLink = (acc, type, id) => acc && id ? `https://adsmanager.facebook.com/a
 const hoursTxt = (h) => h == null ? '' : h < 48 ? `${num(h)} ساعة` : `${num(Math.round(h / 24))} يوم`;
 
 async function loadLiveAds() {
-  LA.data = await api('/live-ads' + (LA.show === 'all' ? '?all=1' : ''));
+  LA.data = await api('/live-ads?range=' + RANGE + (LA.show === 'all' ? '&all=1' : ''));
   // شيل من التحديد أي حاجة مبقتش شغالة
   const liveIds = new Set(LA.data.products.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.filter((a) => a.status === 'live').map((a) => a.id))));
   for (const id of [...LA.sel]) if (!liveIds.has(id)) LA.sel.delete(id);
@@ -599,7 +614,7 @@ function laRow(p, c, a, flat) {
         ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="la-err">📝 ${esc(a.meta_review)}</div>` : ''}
       </div>
       <div class="la-num"><small>الميزانية</small><b>${money(a.budget)}</b><small>/يوم</small></div>
-      <div class="la-num"><small>النهارده</small><b>${money(a.today.spend)}</b><small>${res(a.today)}${cost(a.today) ? ' · ' + cost(a.today) : ''}</small></div>
+      <div class="la-num"><small>${esc(LA.data.range.label)}</small><b>${money(a.per.spend)}</b><small>${res(a.per)}${cost(a.per) ? ' · ' + cost(a.per) : ''}</small></div>
       <div class="la-num"><small>من أول ما اشتغل${a.hours != null ? ` (${hoursTxt(a.hours)})` : ''}</small><b>${money(a.life.spend)}</b><small>${res(a.life)}${cost(a.life) ? ' · ' + cost(a.life) : ''}</small></div>
       <div class="la-num">${web && a.life.profit != null ? `<small>الربح لو اتسلّم ${LA.data.rate}%</small><b>${pl(a.life.profit)}</b>` : web ? '<small>الربح</small><b class="muted">—</b><small>مفيش تكلفة قطعة</small>' : ''}</div>
       <div class="la-act">
@@ -615,14 +630,14 @@ function renderLiveAds() {
   $('#laStats').innerHTML = `<div class="stats">
     <div class="stat"><div class="k">المجموعات الشغالة</div><div class="v">${num(t.live)}</div><div class="s">في ${num(t.campaigns)} حملة · ${num(t.products)} منتج${t.paused ? ` · ${num(t.paused)} موقوفة` : ''}</div></div>
     <div class="stat"><div class="k">ميزانية الشغال في اليوم</div><div class="v">${money(t.budget)}</div><div class="s">مجموع ميزانيات المجموعات الشغالة</div></div>
-    <div class="stat"><div class="k">صرف النهارده</div><div class="v">${money(t.spend)}</div><div class="s">${num(t.orders)} أوردر · ${num(t.msgs)} رسالة</div></div>
+    <div class="stat period"><div class="k">💸 الصرف — ${esc(d.range.label)}</div><div class="v">${money(t.spend)}</div><div class="s">${num(t.orders)} أوردر${t.orders ? ` · ${money(t.spend / t.orders)}/أوردر` : ''} · ${num(t.msgs)} رسالة${t.value ? ` · إيراد ${money(t.value)}` : ''}</div></div>
   </div>`;
   const prods = d.products.map((p) => ({ ...p, campaigns: p.campaigns.map((c) => ({ ...c, adsets: c.adsets.filter((a) => laMatch(p, a)) })).filter((c) => c.adsets.length) })).filter((p) => p.campaigns.length);
   const box = $('#liveAds');
   if (!prods.length) {
     box.innerHTML = `<div class="empty">${LA.q ? 'مفيش نتايج للبحث ده' : LA.show === 'live' ? 'مفيش إعلانات شغالة دلوقتي' : 'مفيش إعلانات'}</div>`;
   } else if (LA.view === 'flat') {
-    const rows = prods.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.map((a) => ({ p, c, a })))).sort((x, y) => (y.a.status === 'live') - (x.a.status === 'live') || y.a.today.spend - x.a.today.spend);
+    const rows = prods.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.map((a) => ({ p, c, a })))).sort((x, y) => (y.a.status === 'live') - (x.a.status === 'live') || y.a.per.spend - x.a.per.spend);
     box.innerHTML = `<div class="la-camp"><div class="la-list">${rows.map(({ p, c, a }) => laRow(p, c, a, true)).join('')}</div></div>`;
   } else {
     box.innerHTML = prods.map((p) => {
@@ -631,7 +646,7 @@ function renderLiveAds() {
       <section class="la-prod">
         <div class="la-phead">
           <div class="la-pimg">${p.image ? `<img src="/media/products/${esc(p.image)}" loading="lazy">` : '📦'}</div>
-          <div class="la-ptitle"><h3>${esc(p.name)}</h3><div class="muted">${num(pLive)} مجموعة شغالة · ${money(p.campaigns.reduce((n, c) => n + c.budget, 0))}/يوم · صرف النهارده ${money(p.campaigns.reduce((n, c) => n + c.today.spend, 0))}</div></div>
+          <div class="la-ptitle"><h3>${esc(p.name)}</h3><div class="muted">${num(pLive)} مجموعة شغالة · ${money(p.campaigns.reduce((n, c) => n + c.budget, 0))}/يوم · صرف ${esc(d.range.label)} ${money(p.campaigns.reduce((n, c) => n + c.per.spend, 0))}</div></div>
           ${pLive ? `<button class="btn small danger" data-la-pause-prod="${p.id}">⏸ وقّف كل إعلانات المنتج</button>` : ''}
         </div>
         ${p.campaigns.map((c) => {
@@ -643,7 +658,7 @@ function renderLiveAds() {
               <div>
                 <b>${GOAL[c.goal].i} ${GOAL[c.goal].t}</b>${web && c.kind ? ` <span class="muted">(${c.kind === 'sales' ? 'مبيعات' : 'زيارات'})</span>` : ''}
                 <div class="muted la-csub">${num(c.live)} شغالة${c.paused ? ` · ${num(c.paused)} موقوفة` : ''}${c.publishing ? ` · ${num(c.publishing)} بتتنشر` : ''} · ميزانية ${money(c.budget)}/يوم ·
-                  النهارده ${money(c.today.spend)} ← ${web ? `${num(c.today.orders)} أوردر` : `${num(c.today.msgs)} رسالة`}
+                  ${esc(d.range.label)} ${money(c.per.spend)} ← ${web ? `${num(c.per.orders)} أوردر` : `${num(c.per.msgs)} رسالة`}
                   ${web && c.life.hasCost ? ` · الربح من الأول لو اتسلّم ${d.rate}%: ${pl(c.life.profit)}` : ''}</div>
               </div>
               <div class="la-cact">

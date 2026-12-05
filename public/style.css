@@ -551,3 +551,12 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ───── فلتر الأيام (الصرف) ───── */
+.range-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 12px; margin-bottom: 2px; }
+.range-bar::-webkit-scrollbar { display: none; }
+.range-lbl { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.range-bar button { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 7px 15px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: .15s; }
+.range-bar button:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.range-bar button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; box-shadow: 0 6px 16px -8px rgba(91,140,255,.8); }
+.stat.period { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }

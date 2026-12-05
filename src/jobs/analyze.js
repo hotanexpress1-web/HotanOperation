@@ -39,6 +39,12 @@ async function syncOrders(days = 3) {
   if (!shopifyReady()) return 0;
   const since = new Date(Date.now() - (days + 1) * 86400000).toISOString();
   const orders = await shopify.ordersSince(since);
+  saveOrders(orders);
+  return orders.length;
+}
+
+// يحفظ الأوردرات (لربطها بالإعلانات) ويبعتها لنظام الأوبريشن
+function saveOrders(orders) {
   const known = new Set(db.prepare('SELECT id FROM creatives').all().map((r) => r.id));
   const up = db.prepare(`INSERT INTO shopify_orders (order_id, name, date, creative_id, amount, currency, cancelled, utm_source, utm_campaign, utm_content, created_at, province, details)
     VALUES (@order_id, @name, @date, @creative_id, @amount, @currency, @cancelled, @utm_source, @utm_campaign, @utm_content, @created_at, @province, @details)
@@ -48,7 +54,9 @@ async function syncOrders(days = 3) {
   for (const o of orders) {
     up.run({ ...o, details: JSON.stringify(o.details), creative_id: known.has(o.creative_id) ? o.creative_id : null, date: fmt.format(new Date(o.created_at)) });
   }
-  return orders.length;
+  try {
+    return require('../ops/core').importOrders(orders.map((o) => ({ ...o, creative_id: known.has(o.creative_id) ? o.creative_id : null })));
+  } catch (e) { log('error', 'الأوبريشن: ' + e.message); return { added: 0, error: e.message }; }
 }
 
 function productOrders(productId, days) {
@@ -268,4 +276,4 @@ function rejectDecision(reportId) {
   db.prepare("UPDATE reports SET status='rejected' WHERE id=? AND status='pending'").run(reportId);
 }
 
-module.exports = { audienceInsights, checkMetaAccount, syncOrders, shopifyReady, syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };
+module.exports = { audienceInsights, checkMetaAccount, syncOrders, saveOrders, shopifyReady, syncInsights, dailyReport, decide, executeDecision, rejectDecision, setCreativeStatus };

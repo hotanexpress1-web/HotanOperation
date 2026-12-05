@@ -39,11 +39,17 @@ const DEFAULTS = {
   day_end_time: '23:55',      // ميعاد تقرير آخر اليوم
   balance_alert_egp: '100',   // تنبيه لما رصيد الحساب الإعلاني يوصل للمبلغ ده (جنيه)
   automation_enabled: '1',    // مفتاح رئيسي لإيقاف كل الأتمتة
+  // ───── نظام الأوبريشن (operation.) ─────
+  bosta_api_key: '',          // من داشبورد بوسطة ← Settings ← API Integration
+  bosta_base_url: 'https://app.bosta.co',
+  bosta_package_desc: 'ملابس',// وصف الشحنة على البوليصة
+  ops_low_stock: '3',         // تنبيه لما المتاح من أي صنف يوصل للعدد ده (لو مفيش حد خاص بالصنف)
+  ops_recall_hours: '2',      // «مردش» ← نفكّر بإعادة الاتصال بعد كام ساعة
   // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
   ...require('./notify').DEFAULTS,
 };
 
-const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret'];
+const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key'];
 
 function get(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

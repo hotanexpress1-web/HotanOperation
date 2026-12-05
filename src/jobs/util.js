@@ -72,4 +72,33 @@ function creativeStats(creativeId, sinceDate) {
   return { recent: fmt(q('AND date >= ?', [sinceDate]), o('AND date >= ?', [sinceDate])), lifetime: fmt(q('', []), o('', [])) };
 }
 
-module.exports = { cairoDate, cairoHM, getState, setState, withLock, publicUrl, creativeStats };
+// فلتر الأيام في اللوحة: النهارده / امبارح / آخر ٧ أيام / آخر ٣٠ يوم / الإجمالي
+const RANGES = {
+  today: { label: 'النهارده', from: 0, to: 0 },
+  yesterday: { label: 'امبارح', from: -1, to: -1 },
+  '7d': { label: 'آخر ٧ أيام', from: -6, to: 0 },
+  '30d': { label: 'آخر ٣٠ يوم', from: -29, to: 0 },
+  all: { label: 'الإجمالي', from: null, to: null },
+};
+function rangeOf(key) {
+  const k = RANGES[key] ? key : 'today';
+  const r = RANGES[k];
+  return { key: k, label: r.label, from: r.from == null ? null : cairoDate(r.from), to: r.to == null ? null : cairoDate(r.to) };
+}
+// صرف ونتيجة كريتف واحد في فترة (from/to = null يعني من الأول)
+function rangeStats(creativeId, range) {
+  const w = range.from ? ' AND date>=? AND date<=?' : '';
+  const a = range.from ? [range.from, range.to] : [];
+  const s = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions
+    FROM insights WHERE creative_id=?${w}`).get(creativeId, ...a);
+  const o = db.prepare(`SELECT COUNT(*) orders, COALESCE(SUM(amount),0) revenue FROM shopify_orders WHERE creative_id=? AND cancelled=0${w}`).get(creativeId, ...a);
+  return {
+    spend: Math.round(s.spend), messages: s.messages, clicks: s.clicks, impressions: s.impressions,
+    orders: o.orders, revenue: Math.round(o.revenue),
+    cost_per_order: o.orders ? Math.round(s.spend / o.orders) : null,
+    cost_per_message: s.messages ? Math.round(s.spend / s.messages) : null,
+    roas: s.spend ? +(o.revenue / s.spend).toFixed(2) : null,
+  };
+}
+
+module.exports = { cairoDate, cairoHM, getState, setState, withLock, publicUrl, creativeStats, RANGES, rangeOf, rangeStats };
