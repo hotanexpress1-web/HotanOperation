@@ -321,9 +321,15 @@ async function check() {
 // «متسجل» = فيه عميل بنفس الرقم وعنده فاتورة اتعملت من يوم قبل الأوردر أو بعده
 const dayMs = 86400000;
 async function invoicesOf(ctx, p10) {
-  const d = await se.req('GET', `/api/invoices/invoices/search/?branch=${ctx.b}&page=1&search=${p10}&q=${p10}`);
-  // نتأكد إن الفلتر اشتغل فعلًا: كل فاتورة لازم تكون لنفس الرقم
-  return se.list(d).filter((i) => [i.client_phone, i.client_phone_2, i.client_phone_3, i.client_whatsapp].some((x) => local10(x) === p10));
+  const clients = se.list(await se.req('GET', `/api/clients/clients/search/?q=${p10}&branch=${ctx.b}`))
+    .filter((c) => [c.whatsapp_number, c.phone, c.phone_2, c.phone_3].some((x) => local10(x) === p10));
+  const out = [];
+  for (const c of clients) {
+    const d = await se.req('GET', `/api/invoices/invoices/search/?branch=${ctx.b}&page=1&client=${c.id}`);
+    // نتأكد إن الفلتر اشتغل فعلًا: الفاتورة لازم تكون لنفس العميل
+    out.push(...se.list(d).filter((i) => Number(i.client) === Number(c.id)));
+  }
+  return out;
 }
 
 let auditing = null;
