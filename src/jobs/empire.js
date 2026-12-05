@@ -117,7 +117,7 @@ async function ensureProduct(ctx, item, plan) {
   if (!model) throw new Error('موديل «مقاس ولون» مش لاقيه في Stores Empire');
   plan.push(`➕ منتج جديد «${item.title}»`);
   if (ctx.dry) return { id: null, name: item.title, _new: true };
-  p = await se.req('POST', '/api/products/products/', { name: item.title.trim(), model: model.id, product_model: model.id, branch: ctx.b });
+  p = await se.req('POST', '/api/products/products/', { name: item.title.trim(), product_model: model.id, branch: ctx.b });
   ctx.products.push(p);
   return p;
 }
@@ -136,9 +136,8 @@ async function ensureStock(ctx, item, product, plan) {
     plan.push(`📦 مخزون أولي «${item.title} — ${v.size.value} | ${v.color.value}»: 500 قطعة، دخول ${cost}، بيع ${sale}`);
     if (ctx.dry) return { id: null, sales_price: sale, available_quantity: 500 };
     const r = await se.req('POST', '/api/storage/storage/manage_inventory/', {
-      product: product.id, product_id: product.id, branch: ctx.b, transaction_type: 'initial_stock',
-      first_field_value: v.size.id, second_field_value: v.color.id, quantity: 500, qty: 500, initial_qty: 500,
-      entry_price: cost, sales_price: sale, unit_price: cost,
+      product: product.id, branch: ctx.b, first_field_value: v.size.id, second_field_value: v.color.id,
+      qty: 500, initial_qty: 500, entry_price: cost, sales_price: sale,
     });
     st = r.storage || r;
     ctx.storage.push(st);
@@ -200,8 +199,25 @@ async function processOrder(row, ctx) {
   };
   plan.push(`🧾 ${sub} + شحن ${delivery}${diff > 0 ? ` − خصم ${diff}` : diff < 0 ? ` + إضافي ${-diff}` : ''} = ${total} — ملاحظة: ${note}`);
   if (ctx.dry) return { plan, body };
-  const inv = await se.req('POST', '/api/invoices/invoices/', body);
+  let inv;
+  try { inv = await se.req('POST', '/api/invoices/invoices/', body); } catch (e) {
+    // لو الموقع طلب رقم تسلسلي: ناخد آخر رقم ونزوّد واحد
+    if (!/serial_number/.test(e.message)) throw e;
+    body.serial_number = await nextSerial(ctx);
+    inv = await se.req('POST', '/api/invoices/invoices/', body);
+  }
   return { plan, invoice: inv };
+}
+
+async function lastInvoice(ctx) {
+  const d = await se.req('GET', `/api/invoices/invoices/search/?branch=${ctx.b}&page=1`);
+  return se.list(d)[0] || null;
+}
+async function nextSerial(ctx) {
+  const s = String((await lastInvoice(ctx))?.serial_number || '');
+  const m = s.match(/^(.*?)(\d+)$/);
+  if (!m) throw new Error('الموقع طالب رقم تسلسلي للفاتورة ومش عارف شكله (آخر رقم: ' + (s || '—') + ')');
+  return m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0');
 }
 
 let running = null;
@@ -274,7 +290,8 @@ async function check() {
   for (const [k, p] of Object.entries({ client: '/api/clients/clients/', product: '/api/products/products/', stock: '/api/storage/storage/manage_inventory/', invoice: '/api/invoices/invoices/' })) {
     try { out.fields[k] = await se.describe(p); } catch (e) { out.fields[k] = { error: e.message }; }
   }
-  out.sample = { district: ctx.districts[0], product: ctx.products[0] && Object.keys(ctx.products[0]) };
+  const li = await lastInvoice(ctx).catch((e) => ({ error: e.message }));
+  out.sample = { district: ctx.districts[0], last_invoice: li && { serial_number: li.serial_number, keys: Object.keys(li) } };
   return out;
 }
 
