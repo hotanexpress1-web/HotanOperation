@@ -2,7 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="مدير الإعلانات">
 <title>مدير الإعلانات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -10,10 +16,26 @@
 </head>
 <body>
 
+<!-- أيقونات -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6l-5 4H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="i-hourly" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+  <symbol id="i-creatives" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="i-orders" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
+  <symbol id="i-reports" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 17v-6"/><path d="M11 17V5"/><path d="M16 17v-9"/><path d="M21 17v-3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-logs" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4"/><path d="M5 12h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
 <section id="login" class="hidden">
   <form id="loginForm" class="login-card">
-    <div class="logo">◆</div>
+    <div class="logo-mark">H</div>
     <h1>مدير الإعلانات</h1>
+    <p class="muted">Hotan Express</p>
     <input type="password" name="password" placeholder="كلمة السر" autocomplete="current-password" required>
     <button class="btn primary">دخول</button>
     <p class="err" id="loginErr"></p>
@@ -21,23 +43,27 @@
 </section>
 
 <div id="app" class="hidden">
-  <header>
-    <div class="brand"><span class="logo">◆</span> مدير الإعلانات</div>
-    <nav>
-      <button data-tab="home" class="active">الرئيسية</button>
-      <button data-tab="live">الإعلانات الحالية</button>
-      <button data-tab="hourly">تقرير الساعة</button>
-      <button data-tab="creatives">الكريتفات</button>
-      <button data-tab="orders">الطلبات</button>
-      <button data-tab="reports">التقارير <span id="pendingBadge" class="badge hidden"></span></button>
-      <button data-tab="settings">الإعدادات</button>
-      <button data-tab="logs">السجل</button>
-    </nav>
-    <label class="master">
+  <header class="topbar">
+    <div class="brand"><span class="logo-mark sm">H</span><span class="brand-name">مدير الإعلانات</span><span class="page-title" id="pageTitle"></span></div>
+    <label class="master" title="لو مقفولة مفيش أي حاجة بتتعمل لوحدها">
       <span>الأتمتة</span>
       <input type="checkbox" id="masterSwitch"><span class="slider"></span>
     </label>
   </header>
+
+  <nav id="nav" class="nav" aria-label="القايمة">
+    <div class="nav-brand"><span class="logo-mark sm">H</span> مدير الإعلانات</div>
+    <button data-tab="home" class="active"><svg class="ic"><use href="#i-home"/></svg><span>الرئيسية</span></button>
+    <button data-tab="live"><svg class="ic"><use href="#i-live"/></svg><span>الإعلانات</span></button>
+    <button data-tab="hourly"><svg class="ic"><use href="#i-hourly"/></svg><span>تقرير الساعة</span></button>
+    <button data-tab="orders"><svg class="ic"><use href="#i-orders"/></svg><span>الطلبات</span></button>
+    <button data-tab="creatives" class="nav-sec"><svg class="ic"><use href="#i-creatives"/></svg><span>الكريتفات</span></button>
+    <button data-tab="reports" class="nav-sec"><svg class="ic"><use href="#i-reports"/></svg><span>التقارير</span><i class="badge js-pending hidden"></i></button>
+    <button data-tab="settings" class="nav-sec"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
+    <button data-tab="logs" class="nav-sec"><svg class="ic"><use href="#i-logs"/></svg><span>السجل</span></button>
+    <button id="moreBtn" class="nav-more" type="button"><svg class="ic"><use href="#i-more"/></svg><span>المزيد</span><i class="dot js-pending-dot hidden"></i></button>
+    <button class="nav-sec nav-logout js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
+  </nav>
 
   <main>
     <!-- الرئيسية -->
@@ -233,7 +259,6 @@
         <div class="actions sticky">
           <button class="btn primary">حفظ</button>
           <button type="button" class="btn ghost" id="testBtn">اختبار الاتصال</button>
-          <button type="button" class="btn ghost" id="logoutBtn">خروج</button>
         </div>
         <div id="testResult"></div>
       </form>
@@ -248,9 +273,13 @@
 </div>
 
 <!-- نافذة المنتج -->
-<dialog id="productDialog">
-  <form id="productForm" method="dialog">
-    <h3 id="productDialogTitle">منتج جديد</h3>
+<dialog id="productDialog" class="dlg">
+  <form id="productForm" method="dialog" class="dlg-form">
+    <div class="dlg-head">
+      <h3 id="productDialogTitle">منتج جديد</h3>
+      <button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body">
     <input type="hidden" name="id">
     <label>اسم المنتج<input name="name" required></label>
     <div class="two">
@@ -306,24 +335,66 @@
     <label>اهتمامات الاستهداف (بالإنجليزي، مفصولة بفاصلة — سيبها فاضية و Claude هيختارها)
       <textarea name="interest_keywords" rows="2" dir="ltr" placeholder="Streetwear, Hoodie, Fashion, Online shopping"></textarea>
     </label>
-    <p id="productErr" class="form-err"></p>
-    <div class="actions">
-      <button class="btn primary" value="save">حفظ</button>
-      <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+    </div>
+    <div class="dlg-foot">
+      <p id="productErr" class="form-err"></p>
+      <div class="actions">
+        <button class="btn primary" value="save">حفظ</button>
+        <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+      </div>
     </div>
   </form>
 </dialog>
 
 <!-- بوب أب «!» في إعدادات الإشعارات: شرح النوع + مثال لشكل الرسالة على تليجرام -->
-<dialog id="notifyDialog" class="nd">
-  <div class="nd-head">
-    <h3 id="ndTitle"></h3>
-    <button type="button" class="nd-x" id="ndClose" aria-label="قفل">✕</button>
+<dialog id="notifyDialog" class="dlg nd">
+  <div class="dlg-form">
+    <div class="dlg-head">
+      <h3 id="ndTitle"></h3>
+      <button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body" id="ndBody"></div>
   </div>
-  <div id="ndBody"></div>
 </dialog>
 
-<div id="toast"></div>
+<!-- نافذة التأكيد / الإدخال (بدل confirm و prompt و alert بتوع المتصفح) -->
+<dialog id="askDialog" class="dlg ask">
+  <form method="dialog" class="dlg-form" id="askForm">
+    <div class="dlg-head">
+      <h3 id="askTitle"></h3>
+      <button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <div id="askText" class="ask-text"></div>
+      <label id="askLabel" class="hidden"><span id="askLabelText"></span><input id="askInput"></label>
+    </div>
+    <div class="dlg-foot">
+      <div class="actions">
+        <button class="btn primary" value="ok" id="askOk">تمام</button>
+        <button class="btn ghost" value="cancel" id="askCancel" formnovalidate>إلغاء</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- قايمة «المزيد» على الموبايل -->
+<dialog id="moreSheet" class="dlg sheet">
+  <div class="dlg-form">
+    <div class="dlg-head">
+      <h3>المزيد</h3>
+      <button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body more-grid">
+      <button data-tab="creatives"><svg class="ic"><use href="#i-creatives"/></svg><span>الكريتفات</span></button>
+      <button data-tab="reports"><svg class="ic"><use href="#i-reports"/></svg><span>التقارير</span><i class="badge js-pending hidden"></i></button>
+      <button data-tab="settings"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
+      <button data-tab="logs"><svg class="ic"><use href="#i-logs"/></svg><span>السجل</span></button>
+      <button class="js-logout danger-txt" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
 </html>

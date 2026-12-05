@@ -20,13 +20,73 @@ const fbPill = (c) => { if (!c.meta_status) return ''; const f = FB[c.meta_statu
 
 let products = [];
 
+// التوست في الـ top layer (popover) عشان يبان فوق أي نافذة مفتوحة
+const HAS_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
 function toast(msg, bad = false) {
   const t = $('#toast');
+  msg = String(msg ?? '');
   t.textContent = msg;
+  if (HAS_POPOVER) { try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch {} }
+  else { const open = $$('dialog[open]').pop(); (open || document.body).appendChild(t); }
+  t.className = '';
+  void t.offsetWidth;
   t.className = 'show' + (bad ? ' bad' : '');
   clearTimeout(t._h);
-  t._h = setTimeout(() => (t.className = ''), Math.max(3500, msg.length * 70));
+  t._h = setTimeout(() => {
+    t.className = '';
+    setTimeout(() => { if (HAS_POPOVER && !t.className) { try { t.hidePopover(); } catch {} } }, 250);
+  }, Math.max(3500, msg.length * 70));
 }
+
+// ───── نوافذ التأكيد والإدخال (بدل confirm / alert / prompt) ─────
+function ask({ title = 'متأكد؟', text = '', ok = 'أيوه، كمّل', cancel = 'إلغاء', danger = false, input = null }) {
+  const d = $('#askDialog');
+  $('#askTitle').textContent = title;
+  $('#askText').textContent = text;
+  $('#askText').classList.toggle('hidden', !text);
+  $('#askOk').textContent = ok;
+  $('#askCancel').textContent = cancel;
+  $('#askCancel').classList.toggle('hidden', cancel === null);
+  d.classList.toggle('danger', !!danger);
+  const lab = $('#askLabel'), inp = $('#askInput');
+  lab.classList.toggle('hidden', !input);
+  if (input) {
+    $('#askLabelText').textContent = input.label || '';
+    inp.type = input.type || 'text';
+    inp.value = input.value ?? '';
+    inp.placeholder = input.placeholder || '';
+    inp.inputMode = input.inputmode || '';
+    if (input.min != null) inp.min = input.min; else inp.removeAttribute('min');
+    inp.required = true;
+  } else inp.required = false;
+  d.returnValue = '';
+  return new Promise((resolve) => {
+    d.addEventListener('close', () => {
+      const yes = d.returnValue === 'ok';
+      resolve(input ? (yes ? inp.value.trim() : null) : yes);
+    }, { once: true });
+    d.showModal();
+    if (input) setTimeout(() => { inp.focus(); inp.select?.(); }, 60);
+    else $('#askOk').focus();
+  });
+}
+const uiConfirm = (text, o = {}) => {
+  const danger = o.danger ?? /توقف|تمسح|امسح/.test(text);
+  return ask({ title: o.title || 'متأكد؟', text, ok: o.ok || (/تمسح|امسح/.test(text) ? '🗑 امسح' : danger ? '⏸ أيوه، وقّف' : 'أيوه، كمّل'), danger });
+};
+const uiAlert = (text, title = 'تنبيه') => ask({ title, text, ok: 'تمام', cancel: null });
+const uiPrompt = (title, input = {}) => ask({ title, ok: 'حفظ', input });
+
+// قفل أي نافذة بزرار ✕ أو بالضغط برّه (ما عدا نافذة المنتج عشان البيانات متضيعش)
+document.addEventListener('click', (e) => {
+  const x = e.target.closest('[data-close]');
+  if (x) { x.closest('dialog')?.close('cancel'); return; }
+  if (e.target.tagName === 'DIALOG' && e.target.id !== 'productDialog') {
+    const r = e.target.getBoundingClientRect();
+    const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (out) e.target.close('cancel');
+  }
+});
 
 async function api(path, opts = {}) {
   const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {} };
@@ -58,12 +118,37 @@ $('#loginForm').addEventListener('submit', async (e) => {
 });
 
 // ───── tabs ─────
-$$('nav button').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+const TABS = {
+  home: { t: 'الرئيسية', load: () => loadHome() },
+  live: { t: 'الإعلانات الحالية', load: () => loadLiveAds() },
+  hourly: { t: 'تقرير الساعة', load: () => loadHourly() },
+  orders: { t: 'الطلبات', load: () => loadOrders() },
+  creatives: { t: 'الكريتفات', load: () => loadCreatives() },
+  reports: { t: 'التقارير', load: () => loadReports() },
+  settings: { t: 'الإعدادات', load: () => loadSettings() },
+  logs: { t: 'السجل', load: () => loadLogs() },
+};
+const SECONDARY = ['creatives', 'reports', 'settings', 'logs'];
+let curTab = null;
+$$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#moreSheet').close(); openTab(b.dataset.tab); }));
+$('#moreBtn').addEventListener('click', () => $('#moreSheet').showModal());
 function openTab(tab) {
-  $$('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (!TABS[tab]) tab = 'home';
+  const changed = tab !== curTab;
+  curTab = tab;
+  $$('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $('#moreBtn').classList.toggle('active', SECONDARY.includes(tab));
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
-  ({ home: loadHome, live: () => loadLiveAds(), hourly: () => loadHourly(), orders: loadOrders, creatives: loadCreatives, reports: loadReports, settings: loadSettings, logs: loadLogs })[tab]();
-  history.replaceState(null, '', '#' + tab);
+  $('#pageTitle').textContent = TABS[tab].t;
+  document.title = `${TABS[tab].t} · مدير الإعلانات`;
+  if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
+  Promise.resolve().then(TABS[tab].load).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
+}
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS[t] && t !== curTab) openTab(t); });
+function setPending(n) {
+  $$('.js-pending').forEach((b) => { b.textContent = n || ''; b.classList.toggle('hidden', !n); });
+  $$('.js-pending-dot').forEach((d) => d.classList.toggle('hidden', !n));
 }
 
 // ───── home ─────
@@ -71,8 +156,7 @@ async function loadHome() {
   const [o, p] = await Promise.all([api('/overview'), api('/products')]);
   products = p;
   $('#masterSwitch').checked = o.automation;
-  $('#pendingBadge').textContent = o.pending;
-  $('#pendingBadge').classList.toggle('hidden', !o.pending);
+  setPending(o.pending);
   const capWarn = o.committed >= o.cap * 0.9;
   $('#stats').innerHTML = `
     <div class="stat"><div class="k">صرف امبارح</div><div class="v">${num(o.yesterday.spend)} ج</div><div class="s">${num(o.yesterday.messages)} رسالة</div></div>
@@ -102,7 +186,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
-      ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint" style="color:var(--warn,#e0a030)">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
+      ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint warn-txt">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
       <div class="mode-hint">📍 ${(() => { try { const a = JSON.parse(p.geo_regions || '[]'); return a.length ? a.length + ' محافظة' : 'مصر كلها'; } catch { return 'مصر كلها'; } })()}</div>
@@ -189,12 +273,12 @@ $('#products').addEventListener('click', async (e) => {
     if (st.creative) lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد`);
     if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
     if (st.ads) lines.push(`📣 ${st.creative ? `${p.creatives_per_day} إعلان` : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل واحد${st.creative ? ` — الإجمالي ${p.creatives_per_day * p.budget_per_creative} ج/يوم` : ''}`);
-    if (!confirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
+    if (!await uiConfirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
     pipeBtn.disabled = true;
     try {
       const r = await api(`/products/${p.id}/pipeline`, { body: st });
-      if (r.message.includes('⚠️')) alert(r.message); else toast(r.message);
-    } catch (e) { alert(e.message); }
+      if (r.message.includes('⚠️')) uiAlert(r.message, 'تنبيه'); else toast(r.message);
+    } catch (e) { uiAlert(e.message, 'حصلت مشكلة'); }
     finally { pipeBtn.disabled = false; }
     setTimeout(loadHome, 1500);
     return;
@@ -203,8 +287,8 @@ $('#products').addEventListener('click', async (e) => {
   if (adBtn) {
     const cid = adBtn.closest('.ad-row').dataset.cid;
     const a = adBtn.dataset.ad;
-    if (a === 'pause' && !confirm(`توقف الإعلان C${cid} على فيسبوك؟`)) return;
-    if (a === 'retry' && !confirm(`تنشر C${cid} إعلان دلوقتي؟`)) return;
+    if (a === 'pause' && !await uiConfirm(`توقف الإعلان C${cid} على فيسبوك؟`)) return;
+    if (a === 'retry' && !await uiConfirm(`تنشر C${cid} إعلان دلوقتي؟`)) return;
     await act(adBtn, () => api(`/creatives/${cid}/${a}`, { body: {} }), a === 'pause' ? `C${cid} اتوقف ⏸` : a === 'activate' ? `C${cid} اشتغل ▶️` : 'بيتنشر...');
     loadHome();
     return;
@@ -219,25 +303,25 @@ $('#products').addEventListener('click', async (e) => {
     await act(null, () => api(`/products/${id}/mode`, { body: { mode: b.dataset.mode } }), MODES[b.dataset.mode].label);
     loadHome();
   } else if (b.dataset.delimg) {
-    if (!confirm('تمسح الصورة دي؟')) return;
+    if (!await uiConfirm('تمسح الصورة دي؟')) return;
     await act(b, () => api(`/images/${b.dataset.delimg}`, { method: 'DELETE' }));
     loadHome();
   } else if (b.dataset.shp) {
     const a = b.dataset.shp;
-    if (a === 'create' && !confirm(`هعمل صفحة لـ «${p.name}» على Shopify كمسودة (مش هتظهر في المتجر لحد ما توافق). تكمل؟`)) return;
-    if (a === 'reject' && !confirm('تمسح المسودة من Shopify؟')) return;
+    if (a === 'create' && !await uiConfirm(`هعمل صفحة لـ «${p.name}» على Shopify كمسودة (مش هتظهر في المتجر لحد ما توافق). تكمل؟`)) return;
+    if (a === 'reject' && !await uiConfirm('تمسح المسودة من Shopify؟')) return;
     await act(b, () => api(`/products/${id}/shopify${a === 'create' ? '' : '/' + a}`, { body: {} }));
     loadHome();
   } else if ('edit' in b.dataset) openProduct(p);
   else if ('gen' in b.dataset) {
     if (!p.images.length) return toast('ارفع صور المنتج الأول', true);
-    if (!confirm(`هيتعمل ${p.creatives_per_day} كريتف جديد لـ «${p.name}» ويتنشروا بميزانية ${p.budget_per_creative} ج/يوم لكل واحد. تكمل؟`)) return;
+    if (!await uiConfirm(`هيتعمل ${p.creatives_per_day} كريتف جديد لـ «${p.name}» ويتنشروا بميزانية ${p.budget_per_creative} ج/يوم لكل واحد. تكمل؟`)) return;
     act(b, () => api(`/products/${id}/generate`, { body: {} }));
   } else if ('view' in b.dataset) {
     $('#creativeFilter').value = id;
     openTab('creatives');
   } else if ('pauseall' in b.dataset) {
-    if (!confirm(`توقف كل إعلانات «${p.name}» الشغالة على فيسبوك؟`)) return;
+    if (!await uiConfirm(`توقف كل إعلانات «${p.name}» الشغالة على فيسبوك؟`)) return;
     const r = await act(b, () => api(`/products/${id}/pause-all`, { body: {} }));
     if (r) toast(`اتوقف ${r.paused} إعلان${r.errors.length ? ' — فيه أخطاء في السجل' : ''}`);
     loadHome();
@@ -384,8 +468,8 @@ $('#creatives').addEventListener('click', async (e) => {
   const id = b.closest('.creative').dataset.id;
   const a = b.dataset.a;
   if (a === 'budget') {
-    const v = prompt('الميزانية اليومية الجديدة (جنيه):');
-    if (!v) return;
+    const v = await uiPrompt('الميزانية اليومية الجديدة لـ C' + id, { label: 'الميزانية (جنيه/يوم)', type: 'number', min: 50, inputmode: 'numeric' });
+    if (!v || !(Number(v) > 0)) return;
     await act(b, () => api(`/creatives/${id}/budget`, { body: { budget: Number(v) } }), 'الميزانية اتغيرت ✅');
   } else {
     await act(b, () => api(`/creatives/${id}/${a}`, { body: {} }), 'تمام ✅');
@@ -474,8 +558,8 @@ $('#reports').addEventListener('click', async (e) => {
   await act(b, () => api(`/reports/${id}/${b.dataset.dec}`, { body: {} }), b.dataset.dec === 'approve' ? 'اتنفذ ✅' : 'اتلغى');
   loadReports();
 });
-$$('[data-run]').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.run === 'generate' && !confirm('هيتعمل كريتفات النهارده لكل المنتجات النشطة ويتنشروا. تكمل؟')) return;
+$$('[data-run]').forEach((b) => b.addEventListener('click', async () => {
+  if (b.dataset.run === 'generate' && !await uiConfirm('هيتعمل كريتفات النهارده لكل المنتجات النشطة ويتنشروا. تكمل؟')) return;
   act(b, () => api('/run/' + b.dataset.run, { body: {} }));
 }));
 
@@ -585,7 +669,7 @@ $('#laSync').addEventListener('click', async (e) => { if (await act(e.target, ()
 $('#laSelClear').addEventListener('click', () => { LA.sel.clear(); renderLiveAds(); });
 $('#laSelPause').addEventListener('click', async (e) => {
   const ids = [...LA.sel];
-  if (!ids.length || !confirm(`توقف ${ids.length} مجموعة إعلانية على فيسبوك؟\n\nC${ids.join('، C')}`)) return;
+  if (!ids.length || !await uiConfirm(`توقف ${ids.length} مجموعة إعلانية على فيسبوك؟\n\nC${ids.join('، C')}`)) return;
   const r = await act(e.target, () => api('/live-ads/pause', { body: { ids } }));
   if (r) { LA.sel.clear(); loadLiveAds(); }
 });
@@ -600,22 +684,22 @@ $('#liveAds').addEventListener('click', async (e) => {
   const one = e.target.closest('[data-la-one]');
   if (one) {
     const id = one.dataset.id, a = one.dataset.laOne;
-    if (a === 'pause' && !confirm(`توقف المجموعة الإعلانية C${id} على فيسبوك؟`)) return;
-    if (a === 'activate' && !confirm(`تشغّل C${id} تاني؟ هتبدأ تصرف من ميزانيتها على طول.`)) return;
+    if (a === 'pause' && !await uiConfirm(`توقف المجموعة الإعلانية C${id} على فيسبوك؟`)) return;
+    if (a === 'activate' && !await uiConfirm(`تشغّل C${id} تاني؟ هتبدأ تصرف من ميزانيتها على طول.`)) return;
     if (await act(one, () => api(`/creatives/${id}/${a}`, { body: {} }), a === 'pause' ? `C${id} اتوقف ⏸` : `C${id} اشتغل ▶️`)) loadLiveAds();
     return;
   }
   const camp = e.target.closest('[data-la-pause-camp]');
   if (camp) {
     const p = laFind(camp.dataset.laPauseCamp); const c = p.campaigns.find((x) => x.goal === camp.dataset.goal);
-    if (!confirm(`توقف ${GOAL[c.goal].t} لـ «${p.name}» كلها؟\n\nهيتوقف ${c.live} مجموعة إعلانية على فيسبوك (ميزانيتهم ${money(c.budget)}/يوم).\nتقدر تشغّل أي واحدة تاني من هنا بعدين.`)) return;
+    if (!await uiConfirm(`توقف ${GOAL[c.goal].t} لـ «${p.name}» كلها؟\n\nهيتوقف ${c.live} مجموعة إعلانية على فيسبوك (ميزانيتهم ${money(c.budget)}/يوم).\nتقدر تشغّل أي واحدة تاني من هنا بعدين.`)) return;
     if (await act(camp, () => api('/live-ads/pause', { body: { product_id: p.id, goal: c.goal } }))) loadLiveAds();
     return;
   }
   const prod = e.target.closest('[data-la-pause-prod]');
   if (prod) {
     const p = laFind(prod.dataset.laPauseProd); const n = p.campaigns.reduce((s, c) => s + c.live, 0);
-    if (!confirm(`توقف كل إعلانات «${p.name}»؟\n\nهيتوقف ${n} مجموعة إعلانية في كل الحملات بتاعته.`)) return;
+    if (!await uiConfirm(`توقف كل إعلانات «${p.name}»؟\n\nهيتوقف ${n} مجموعة إعلانية في كل الحملات بتاعته.`)) return;
     if (await act(prod, () => api('/live-ads/pause', { body: { product_id: p.id } }))) loadLiveAds();
   }
 });
@@ -788,8 +872,6 @@ function openNotifyInfo(key) {
   d.showModal();
   d.scrollTop = 0;
 }
-$('#ndClose').addEventListener('click', () => $('#notifyDialog').close());
-$('#notifyDialog').addEventListener('click', (e) => { if (e.target.id === 'notifyDialog') e.target.close(); });
 
 $('#settingsForm').addEventListener('click', (e) => {
   const info = e.target.closest('[data-notify-info]');
@@ -810,7 +892,12 @@ $('#testBtn').addEventListener('click', async (e) => {
   const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
-$('#logoutBtn').addEventListener('click', async () => { await api('/logout', { body: {} }); showLogin(); });
+$$('.js-logout').forEach((b) => b.addEventListener('click', async () => {
+  if (!await uiConfirm('تخرج من اللوحة؟', { ok: 'خروج', danger: true })) return;
+  $('#moreSheet').close();
+  await api('/logout', { body: {} }).catch(() => {});
+  showLogin();
+}));
 
 // ───── logs ─────
 async function loadLogs() {
