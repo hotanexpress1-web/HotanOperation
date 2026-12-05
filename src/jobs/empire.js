@@ -57,7 +57,23 @@ async function context() {
   return { b, districts, products, storage, fieldCache: new Map() };
 }
 
+// القاهرة والجيزة والقليوبية: بالدور بين المناطق الـ3 (1 ← 2 ← 3 ← 1 …)
+const GREATER_CAIRO = ['القاهرة', 'الجيزة', 'القليوبية'].map(key);
+function rotateCairo(ctx) {
+  const zones = ctx.districts.filter((x) => /القاهره والجيزه/.test(norm(x.name)))
+    .sort((a, b) => (Number(digits(a.name)) || 0) - (Number(digits(b.name)) || 0));
+  if (!zones.length) return null;
+  if (ctx.dry) return zones[Number(getState('se_cairo_turn') || 0) % zones.length];
+  const turn = Number(getState('se_cairo_turn') || 0);
+  setState('se_cairo_turn', turn + 1);
+  return zones[turn % zones.length];
+}
+
 function findDistrict(ctx, province, city) {
+  for (const p of [province, city]) {
+    const ar = PROVINCES[enKey(p)] || p;
+    if (p && GREATER_CAIRO.includes(key(ar))) return rotateCairo(ctx);
+  }
   const overrides = mapSetting('se_district_map');
   const names = [];
   for (const p of [province, city]) {
