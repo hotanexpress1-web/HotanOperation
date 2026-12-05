@@ -317,8 +317,57 @@ async function check() {
   return out;
 }
 
+// ───── مراجعة الأوردرات القديمة: اتسجلت في Stores Empire ولا لأ؟ ─────
+// «متسجل» = فيه عميل بنفس الرقم وعنده فاتورة اتعملت من يوم قبل الأوردر أو بعده
+const dayMs = 86400000;
+async function invoicesOf(ctx, p10) {
+  const d = await se.req('GET', `/api/invoices/invoices/search/?branch=${ctx.b}&page=1&search=${p10}&q=${p10}`);
+  // نتأكد إن الفلتر اشتغل فعلًا: كل فاتورة لازم تكون لنفس الرقم
+  return se.list(d).filter((i) => [i.client_phone, i.client_phone_2, i.client_phone_3, i.client_whatsapp].some((x) => local10(x) === p10));
+}
+
+let auditing = null;
+async function audit({ dry = true } = {}) {
+  if (auditing) throw new Error('المراجعة شغالة بالفعل');
+  auditing = (async () => {
+    const ctx = await context();
+    const rows = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
+      WHERE o.cancelled=0 AND (e.order_id IS NULL OR e.status='failed') ORDER BY o.created_at`).all();
+    const res = { total: rows.length, found: [], missing: [], bad: [], registered: [], failed: [] };
+    const mark = db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, updated_at) VALUES (?,?,?,?,?,datetime('now'))
+      ON CONFLICT(order_id) DO UPDATE SET status=excluded.status, invoice_id=excluded.invoice_id, updated_at=excluded.updated_at`);
+    for (const row of rows) {
+      const d = JSON.parse(row.details || '{}');
+      const p10 = local10(d.phone);
+      if (!p10) { res.bad.push(`${row.name}: مفيش رقم`); continue; }
+      const t0 = new Date(row.created_at).getTime() - dayMs;
+      const inv = (await invoicesOf(ctx, p10)).find((i) => new Date(i.created_at || i.date).getTime() >= t0);
+      if (inv) {
+        res.found.push(`${row.name} ← ${inv.serial_number}`);
+        if (!dry) mark.run(row.order_id, row.name, 'found', String(inv.serial_number || inv.id), row.amount);
+        continue;
+      }
+      const ops = db.prepare('SELECT status FROM ops_orders WHERE id=?').get(row.order_id);
+      if (ops?.status === 'cancelled') { res.bad.push(`${row.name}: ملغي في الأوبريشن`); continue; }
+      res.missing.push(`${row.name} — ${d.customer || ''} — ${Math.round(row.amount)} ج`);
+      if (!dry) { if (await one(row, ctx)) res.registered.push(row.name); else res.failed.push(row.name); }
+    }
+    if (!dry) {
+      const tg = require('../clients/telegram');
+      await tg.send(`✅ خلصت مراجعة الأوردرات القديمة في Stores Empire
+من أصل ${res.total} أوردر:
+• ${res.found.length} كانوا متسجلين بالفعل
+• ${res.registered.length} سجلتهم دلوقتي
+• ${res.failed.length} متسجلوش (السبب في رسايل منفصلة)${res.failed.length ? ': ' + res.failed.join('، ') : ''}
+• ${res.bad.length} اتسابوا (${res.bad.slice(0, 10).join('، ')})`, { cat: 'empire' }).catch(() => {});
+    }
+    return { ...res, counts: { total: res.total, found: res.found.length, missing: res.missing.length, bad: res.bad.length, registered: res.registered.length, failed: res.failed.length } };
+  })().finally(() => { auditing = null; });
+  return auditing;
+}
+
 function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { pushNew, pushOne, preview, check, recent };
+module.exports = { pushNew, pushOne, preview, check, recent, audit };

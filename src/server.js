@@ -507,6 +507,13 @@ app.get('/api/notify', wrap(() => {
 app.post('/api/empire/check', wrap(() => require('./jobs/empire').check()));
 app.post('/api/empire/preview', wrap((req) => require('./jobs/empire').preview(req.body.name)));
 app.post('/api/empire/push', wrap(async (req) => ({ ok: await require('./jobs/empire').pushOne(req.body.name) })));
+// قراءة بس (GET) من Stores Empire — للفحص والمراجعة
+app.post('/api/empire/get', wrap((req) => {
+  const path = String(req.body.path || '');
+  if (!/^\/api\/(invoices|clients|settings\/(districts|invoice-statuses))\//.test(path)) throw new Error('مسار مش مسموح');
+  return require('./clients/empire').req('GET', path);
+}));
+app.post('/api/empire/audit', wrap((req) => require('./jobs/empire').audit({ dry: req.body.dry !== false })));
 app.get('/api/empire/recent', wrap(() => require('./jobs/empire').recent()));
 
 // ───── الإعدادات ─────
