@@ -29,7 +29,7 @@ const PROVINCES = {
   gharbia: 'الغربية', monufia: 'المنوفية', beheira: 'البحيرة', kafrelsheikh: 'كفر الشيخ', damietta: 'دمياط',
   portsaid: 'بورسعيد', ismailia: 'الاسماعيلية', suez: 'السويس', faiyum: 'الفيوم', fayoum: 'الفيوم', benisuef: 'بني سويف',
   minya: 'المنيا', asyut: 'اسيوط', assiut: 'اسيوط', sohag: 'سوهاج', qena: 'قنا', luxor: 'الاقصر', aswan: 'اسوان',
-  redsea: 'البحر الاحمر', newvalley: 'الوادي الجديد', matrouh: 'مطروح', northsinai: 'شمال سيناء', southsinai: 'جنوب سيناء',
+  redsea: 'البحر الاحمر', northcoast: 'الساحل الشمالي', newvalley: 'الوادي الجديد', matrouh: 'مطروح', northsinai: 'شمال سيناء', southsinai: 'جنوب سيناء',
 };
 const enKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -135,10 +135,15 @@ async function ensureStock(ctx, item, product, plan) {
     const sale = maxPiecePrice(ours, item);
     plan.push(`📦 مخزون أولي «${item.title} — ${v.size.value} | ${v.color.value}»: 500 قطعة، دخول ${cost}، بيع ${sale}`);
     if (ctx.dry) return { id: null, sales_price: sale, available_quantity: 500 };
-    const r = await se.req('POST', '/api/storage/storage/manage_inventory/', {
-      product: product.id, branch: ctx.b, first_field_value: v.size.id, second_field_value: v.color.id,
-      qty: 500, initial_qty: 500, entry_price: cost, sales_price: sale,
-    });
+    const base = { product: product.id, branch: ctx.b, first_field_value: v.size.id, second_field_value: v.color.id, entry_price: cost, sales_price: sale };
+    let r, errs = [];
+    for (const [path, body] of [
+      ['/api/storage/storage/manage_inventory/', { ...base, transaction_type: 'initial_stock', action: 'initial_stock', quantity: 500, qty: 500, initial_qty: 500 }],
+      ['/api/storage/storage/', { ...base, qty: 500, initial_qty: 500, current_qty: 500 }],
+    ]) {
+      try { r = await se.req('POST', path, body); break; } catch (e) { errs.push(e.message); }
+    }
+    if (!r) throw new Error('إضافة المخزون فشلت — ' + errs.join(' / '));
     st = r.storage || r;
     ctx.storage.push(st);
   } else if (Number(st.available_quantity) < 100) {
@@ -177,6 +182,8 @@ async function processOrder(row, ctx) {
   const district = findDistrict(ctx, d.province || row.province, d.city);
   if (!district) throw new Error(`المحافظة «${d.province || row.province || '—'}» مش موجودة في مناطق Stores Empire — ضيفها أو اكتبها في «أسماء المحافظات» في الإعدادات`);
   plan.push(`📍 ${district.name}`);
+  // العميل الأول — علشان يتسجل حتى لو حصلت مشكلة في المخزون
+  const client = await ensureClient(ctx, row, d, plan);
   const items = [];
   for (const it of d.items || []) {
     const product = await ensureProduct(ctx, it, plan);
@@ -185,7 +192,6 @@ async function processOrder(row, ctx) {
     plan.push(`🛍 ${it.title} (${it.variant || '—'}) × ${it.qty} = ${Number(st.sales_price) * it.qty}`);
   }
   if (!items.length) throw new Error('الأوردر مفيهوش منتجات');
-  const client = await ensureClient(ctx, row, d, plan);
   const delivery = Number(settings.get('se_delivery') || 80);
   const sub = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const total = Math.round(Number(row.amount) || 0);
