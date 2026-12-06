@@ -518,6 +518,11 @@ app.get('/api/empire/branches', wrap(async () => {
   const se = require('./clients/empire');
   return se.list(await se.req('GET', '/api/branches/branches/')).map((b) => ({ id: b.id, name: b.name }));
 }));
+app.post('/api/empire/describe', wrap((req) => {
+  const path = String(req.body.path || '');
+  if (!/^\/api\/settings\/(settings|types)\/$/.test(path)) throw new Error('مسار مش مسموح');
+  return require('./clients/empire').describe(path);
+}));
 app.post('/api/empire/audit', wrap((req) => require('./jobs/empire').audit({ dry: req.body.dry !== false })));
 app.get('/api/empire/recent', wrap(() => require('./jobs/empire').recent()));
 
