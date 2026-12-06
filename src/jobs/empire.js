@@ -60,7 +60,8 @@ async function context(b = se.branch()) {
 // فرع الأوردر = فرع منتجاته (من كارت المنتج في اللوحة)، والافتراضي من الإعدادات
 function branchOf(d) {
   const set = new Set((d.items || []).map((it) => Number(ourProduct(it)?.se_branch) || se.branch()));
-  if (set.size > 1) throw new Error('الأوردر فيه منتجات متسجلة على فروع مختلفة — سجله يدوي');
+  // منتجات من فروع مختلفة في نفس الأوردر → الأوردر كله في Dabbour Empire
+  if (set.size > 1) return 3;
   return [...set][0] || se.branch();
 }
 // كاش لكل فرع في نفس اللفة
