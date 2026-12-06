@@ -510,7 +510,7 @@ app.post('/api/empire/push', wrap(async (req) => ({ ok: await require('./jobs/em
 // قراءة بس (GET) من Stores Empire — للفحص والمراجعة
 app.post('/api/empire/get', wrap((req) => {
   const path = String(req.body.path || '');
-  if (!/^\/api\/(invoices|clients|settings\/(districts|invoice-statuses))\//.test(path)) throw new Error('مسار مش مسموح');
+  if (!/^\/api\/(invoices|clients|settings\/(districts|invoice-statuses|settings|types))\//.test(path)) throw new Error('مسار مش مسموح');
   return require('./clients/empire').req('GET', path);
 }));
 app.post('/api/shopify/raw-order', wrap((req) => require('./clients/shopify').rawOrder(req.body.name)));
