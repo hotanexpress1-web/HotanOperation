@@ -302,6 +302,23 @@ app.post('/api/products/:id/images', upload.array('images', 8), wrap((req) => {
   for (const f of req.files || []) db.prepare('INSERT INTO product_images (product_id, file) VALUES (?, ?)').run(req.params.id, f.filename);
   return { uploaded: (req.files || []).length };
 }));
+// كريتف جاهز: صور الإعلان نفسه (مش صور المنتج) ← تتنشر إعلانات على طول
+const uploadCreative = multer({
+  storage: multer.diskStorage({
+    destination: path.join(DATA_DIR, 'media', 'creatives'),
+    filename: (req, file, cb) => cb(null, `own_p${req.params.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${(path.extname(file.originalname) || '.jpg').toLowerCase()}`),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(file.mimetype)),
+});
+app.post('/api/products/:id/own-creative', uploadCreative.array('images', 10), (req, res) => {
+  const files = (req.files || []).map((f) => f.filename);
+  if (!files.length) return res.status(400).json({ error: 'ارفع صورة (jpg / png / webp)' });
+  const opts = { headline: (req.body.headline || '').trim(), post_text: (req.body.post_text || '').trim(), budget: req.body.budget, publish: req.body.publish !== '0' };
+  require('./jobs/ownCreative').addOwn(Number(req.params.id), files, opts)
+    .then((r) => log('info', `كريتف جاهز: ${JSON.stringify(r)}`)).catch((e) => log('error', `كريتف جاهز: ${e.message}`));
+  res.json({ ok: true, message: `اترفع ${files.length} — بيتنشر دلوقتي، النتيجة هتوصلك على تليجرام` });
+});
 app.delete('/api/images/:id', wrap((req) => {
   const img = db.prepare('SELECT * FROM product_images WHERE id=?').get(req.params.id);
   if (img) {

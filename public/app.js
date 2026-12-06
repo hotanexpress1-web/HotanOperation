@@ -229,9 +229,35 @@ function renderProducts() {
       <div class="p-actions">
         ${p.shopify_status === 'pending' ? '<button class="btn small primary" data-shp="approve">✅ انشر صفحة Shopify</button><button class="btn small" data-shp="reject">❌ امسح المسودة</button>' : ''}
         <button class="btn small" data-view>الكريتفات</button>
+        <button class="btn small" data-own title="ارفع صورة إعلان جاهزة وهتتنشر بميزانية المنتج من غير ما يتعمل كريتف جديد">📤 موّل كريتف جاهز</button>
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
       </div>
     </div>`).join('');
+}
+
+// كريتف جاهز: تختار صور الإعلان ← (اختياري) العنوان ونص البوست ← تتنشر إعلانات بميزانية المنتج
+function ownCreative(p) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp'; inp.multiple = true;
+  inp.onchange = async () => {
+    const files = [...inp.files];
+    if (!files.length) return;
+    const headline = prompt('عنوان الإعلان (سيبه فاضي وClaude يكتبه من الصورة):', '') ?? null;
+    if (headline === null) return;
+    const post = prompt('نص البوست (سيبه فاضي وClaude يكتبه):', '') ?? null;
+    if (post === null) return;
+    const budget = Number(p.budget_per_creative) || 0;
+    if (!await uiConfirm(`هيتعمل ${files.length} إعلان لـ «${p.name}» من الصور دي بميزانية ${budget} ج/يوم لكل واحد (${files.length * budget} ج/يوم) — من غير ما يتعمل كريتف جديد. تكمل؟`, { ok: 'موّل' })) return;
+    const fd = new FormData();
+    files.forEach((f) => fd.append('images', f));
+    fd.append('headline', headline); fd.append('post_text', post);
+    try {
+      const r = await fetch(`/api/products/${p.id}/own-creative`, { method: 'POST', body: fd });
+      const j = await r.json();
+      toast(j.message || j.error, !r.ok);
+    } catch (e) { toast(e.message, true); }
+  };
+  inp.click();
 }
 
 // الصور المستنية موافقتك: ✅ / ❌ لكل صورة، وبعدين «تأكيد» — الموافق عليها بس هي اللي بتتنشر
@@ -412,6 +438,8 @@ $('#products').addEventListener('click', async (e) => {
     if (!p.images.length) return toast('ارفع صور المنتج الأول', true);
     if (!await uiConfirm(`هيتعمل ${p.creatives_per_day} كريتف جديد لـ «${p.name}» ويتنشروا بميزانية ${p.budget_per_creative} ج/يوم لكل واحد. تكمل؟`)) return;
     act(b, () => api(`/products/${id}/generate`, { body: {} }));
+  } else if ('own' in b.dataset) {
+    ownCreative(p);
   } else if ('view' in b.dataset) {
     $('#creativeFilter').value = id;
     openTab('creatives');
