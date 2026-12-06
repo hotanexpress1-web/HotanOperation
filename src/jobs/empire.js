@@ -153,7 +153,21 @@ async function ensureProduct(ctx, item, plan) {
 
 async function ensureStock(ctx, item, product, plan) {
   if (product._new) { plan.push(`📦 مخزون أولي «${item.variant || ''}» 500`); return { id: null, sales_price: maxPiecePrice(ourProduct(item), item), available_quantity: 500 }; }
-  const v = await variantValues(ctx, product.id, item.variant);
+  let v = await variantValues(ctx, product.id, item.variant);
+  // لون مش موجود في Stores Empire → نضيفه لقايمة الألوان (زي الموظف ما بيعمل من الإعدادات)
+  if (!v.color) {
+    const sizes = v.f.first_field?.settings || [];
+    const name = v.parts.find((p) => !sizes.some((x) => key(x.value) === key(p)));
+    const typeId = v.f.second_field?.type_id;
+    if (name && typeId) {
+      plan.push(`🎨 لون جديد «${name}» اتضاف لألوان Stores Empire`);
+      if (!ctx.dry) {
+        await se.req('POST', '/api/settings/settings/', { type: typeId, value: name.trim() });
+        ctx.fieldCache.delete(product.id);
+        v = await variantValues(ctx, product.id, item.variant);
+      } else v = { ...v, color: { id: null, value: name } };
+    }
+  }
   if (!v.color) throw new Error(`اللون «${v.parts.join(' / ') || item.variant}» مش موجود في ألوان Stores Empire — ضيفه في «أسماء الألوان» في الإعدادات (مثال: مينت جرين=منت جرين)`);
   if (!v.size) throw new Error(`المقاس «${item.variant}» مش موجود ولا «لا يوجد»`);
   let st = ctx.storage.find((s) => s.product === product.id && s.first_field_value === v.size.id && s.second_field_value === v.color.id);
