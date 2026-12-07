@@ -84,21 +84,16 @@ function rotateCairo(ctx) {
 }
 
 function findDistrict(ctx, province, city) {
-  for (const p of [province, city]) {
-    const ar = PROVINCES[enKey(p)] || p;
-    if (p && GREATER_CAIRO.includes(key(ar))) return rotateCairo(ctx);
-  }
+  // المحافظة الأول بالكامل، والمدينة بس لو المحافظة ملهاش منطقة
   const overrides = mapSetting('se_district_map');
-  const names = [];
   for (const p of [province, city]) {
     if (!p) continue;
-    if (overrides.has(key(p))) names.push(overrides.get(key(p)));
-    if (PROVINCES[enKey(p)]) names.push(PROVINCES[enKey(p)]);
-    names.push(p);
-  }
-  for (const n of names) {
-    const d = ctx.districts.find((x) => key(x.name) === key(n));
-    if (d) return d;
+    const names = [overrides.get(key(p)), PROVINCES[enKey(p)], p].filter(Boolean);
+    if (names.some((n) => GREATER_CAIRO.includes(key(n)))) return rotateCairo(ctx);
+    for (const n of names) {
+      const d = ctx.districts.find((x) => key(x.name) === key(n));
+      if (d) return d;
+    }
   }
   return null;
 }
