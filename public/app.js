@@ -138,6 +138,7 @@ const TABS = {
   live: { t: 'الإعلانات الحالية', load: () => loadLiveAds() },
   hourly: { t: 'تقرير الساعة', load: () => loadHourly() },
   orders: { t: 'الطلبات', load: () => loadOrders() },
+  tracking: { t: 'تتبع الأوردرات', load: () => loadTracking() },
   creatives: { t: 'الكريتفات', load: () => loadCreatives() },
   reports: { t: 'التقارير', load: () => loadReports() },
   settings: { t: 'الإعدادات', load: () => loadSettings() },
@@ -701,6 +702,47 @@ function oQuery() {
   return p.toString();
 }
 const localDT = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// ───── تتبع الأوردرات ─────
+const tQuery = () => new URLSearchParams([...new FormData($('#tFilters'))].filter(([, v]) => v).map(([k, v]) => [k, /^(from|to)$/.test(k) ? new Date(v).toISOString() : v])).toString();
+const tPill = (name, color) => `<span class="tag" style="background:${color || '#555'}22;color:${color || 'var(--muted)'};border:1px solid ${color || '#555'}66">${esc(name)}</span>`;
+async function loadTracking() {
+  const r = await api('/tracking?' + tQuery());
+  $('#tLast').textContent = r.last_check ? 'آخر تحديث: ' + new Date(r.last_check.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '';
+  const sel = $('#tFilters').se_status, cur = sel.value;
+  sel.innerHTML = '<option value="">الكل</option>' + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  $('#tSummary').innerHTML = `<div><b>${num(r.total)}</b><span>أوردر</span></div>` + Object.entries(r.counts).sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `<div data-tstatus="${esc(k)}" style="cursor:pointer;${r.colors[k] ? `border-color:${r.colors[k]}88` : ''}"><b style="${r.colors[k] ? `color:${r.colors[k]}` : ''}">${num(n)}</b><span>${esc(k)} · ${Math.round((n / (r.total || 1)) * 100)}%</span></div>`).join('');
+  if (!r.orders.length) { $('#tList').innerHTML = '<div class="empty">مفيش أوردرات بالفلتر ده</div>'; return; }
+  $('#tList').innerHTML = `<div class="o-table">${r.orders.map((o) => `
+    <div class="o-row">
+      <div class="o-main">
+        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          ${o.se_status ? tPill(o.se_status, o.se_color) : '<span class="tag failed">مش لاقي فاتورة</span>'} ${o.serial ? `<span class="muted" dir="ltr">${esc(o.serial)}</span>` : ''}</div>
+        <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}`).join('<br>')}</div>
+        <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''} · ${esc(o.district || o.province || '')}</div>
+        ${o.confirmed_at ? `<div class="muted">✅ اتأكد ${new Date(o.confirmed_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}${o.confirmed_by ? ' — ' + esc(o.confirmed_by) : ''}</div>` : ''}
+      </div>
+      <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="warn-txt">الفاتورة ${num(o.se_total)} ج</span>` : ''}</div>
+    </div>`).join('')}</div>`;
+}
+$('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });
+$('#tFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-range]'); if (!b) return;
+  const f = $('#tFilters'), now = new Date(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  let from = d0, to = now;
+  if (b.dataset.range === 'yesterday') { from = new Date(d0.getTime() - 86400000); to = new Date(d0.getTime() - 60000); }
+  else if (b.dataset.range !== 'today') from = new Date(d0.getTime() - (Number(b.dataset.range) - 1) * 86400000);
+  f.from.value = iso(from); f.to.value = iso(to);
+  loadTracking().catch((x) => toast(x.message, true));
+});
+$('#tSummary').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-tstatus]'); if (!c) return;
+  const sel = $('#tFilters').se_status; sel.value = sel.value === c.dataset.tstatus ? '' : c.dataset.tstatus;
+  loadTracking().catch((x) => toast(x.message, true));
+});
+$('#tSync').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/tracking/sync', { body: {} })); if (r) { toast(`اتربط ${r.linked ?? 0} · اتحدّث ${r.refreshed ?? 0}`); loadTracking(); } });
+
 async function loadOrders() {
   if (!oProductsLoaded) {
     try {

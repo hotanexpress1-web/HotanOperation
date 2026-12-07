@@ -438,4 +438,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { pushNew, pushOne, preview, check, recent, audit };
+module.exports = { pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };

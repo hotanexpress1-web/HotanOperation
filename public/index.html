@@ -57,6 +57,7 @@
     <button data-tab="live"><svg class="ic"><use href="#i-live"/></svg><span>الإعلانات</span></button>
     <button data-tab="hourly"><svg class="ic"><use href="#i-hourly"/></svg><span>تقرير الساعة</span></button>
     <button data-tab="orders"><svg class="ic"><use href="#i-orders"/></svg><span>الطلبات</span></button>
+    <button data-tab="tracking"><svg class="ic"><use href="#i-orders"/></svg><span>تتبع الأوردرات</span></button>
     <button data-tab="creatives" class="nav-sec"><svg class="ic"><use href="#i-creatives"/></svg><span>الكريتفات</span></button>
     <button data-tab="reports" class="nav-sec"><svg class="ic"><use href="#i-reports"/></svg><span>التقارير</span><i class="badge js-pending hidden"></i></button>
     <button data-tab="settings" class="nav-sec"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
@@ -174,6 +175,29 @@
       </form>
       <div id="oSummary" class="o-summary"></div>
       <div id="oList"></div>
+    </section>
+
+    <!-- تتبع الأوردرات -->
+    <section data-page="tracking" class="hidden">
+      <div class="row-head">
+        <h2>تتبع الأوردرات في Stores Empire</h2>
+        <div class="actions"><span class="muted" id="tLast"></span><button class="btn ghost" id="tSync">⟳ حدّث دلوقتي</button></div>
+      </div>
+      <form id="tFilters" class="o-filters">
+        <label>من<input type="datetime-local" name="from"></label>
+        <label>لحد<input type="datetime-local" name="to"></label>
+        <label>الحالة<select name="se_status"><option value="">الكل</option></select></label>
+        <label>بحث<input name="q" placeholder="رقم الأوردر / الاسم / التليفون"></label>
+        <div class="o-btns">
+          <button class="btn primary">بحث</button>
+          <button type="button" class="btn ghost" data-range="today">النهارده</button>
+          <button type="button" class="btn ghost" data-range="yesterday">امبارح</button>
+          <button type="button" class="btn ghost" data-range="7">٧ أيام</button>
+          <button type="button" class="btn ghost" data-range="30">٣٠ يوم</button>
+        </div>
+      </form>
+      <div id="tSummary" class="o-summary"></div>
+      <div id="tList"></div>
     </section>
 
     <!-- التقارير -->
