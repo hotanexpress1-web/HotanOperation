@@ -705,8 +705,57 @@ const localDT = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toI
 // ───── تتبع الأوردرات ─────
 const tQuery = () => new URLSearchParams([...new FormData($('#tFilters'))].filter(([, v]) => v).map(([k, v]) => [k, /^(from|to)$/.test(k) ? new Date(v).toISOString() : v])).toString();
 const tPill = (name, color) => `<span class="tag" style="background:${color || '#555'}22;color:${color || 'var(--muted)'};border:1px solid ${color || '#555'}66">${esc(name)}</span>`;
+let tOutcomes = {};
+const smoney = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(Math.round(n || 0)))} ج`;
+function financeBox(f) {
+  const card = (label, val, cls = '', sub = '') => `<div class="fin-card ${cls}"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  return `
+    <div class="fin-row">
+      ${card('📣 صرف الإعلانات', smoney(f.ad_spend))}
+      ${card('💵 المحصّل', smoney(f.collected))}
+      ${card('📦 تكلفة البضاعة', smoney(f.product_cost))}
+      ${card('🚚 الشحن', smoney(f.ship_cost))}
+      ${card('💰 ربح قبل الإعلانات', smoney(f.gross), f.gross >= 0 ? 'pos' : 'neg')}
+      ${card(f.net >= 0 ? '🟢 صافي الربح' : '🔴 صافي الخسارة', smoney(f.net), f.net >= 0 ? 'pos big' : 'neg big', 'بعد الإعلانات — من الأوردرات اللي خلصت بس')}
+      ${card('⏳ لسه في الطريق', smoney(f.pending_value), '', 'قيمة قيد التسليم + المتابعة')}
+    </div>
+    <div class="fin-row counts">
+      ${card('أوردرات', num(f.orders))}
+      ${card('✅ اتسلّم', num(f.delivered), 'pos', f.delivery_rate != null ? `نسبة التسليم ${f.delivery_rate}%` : '')}
+      ${card('⛔ رفض / تهرب', num(f.refused), 'neg')}
+      ${card('🚫 اتلغى', num(f.cancelled))}
+      ${card('🚚 قيد التسليم', num(f.in_delivery), '', 'تم التأكيد ومفيش موقف')}
+      ${card('🔁 متابعة', num(f.follow), '', 'مغلق / لم يرد / تدوير')}
+      ${card('🕓 لم يتم التأكيد', num(f.unconfirmed))}
+    </div>
+    ${f.missing_cost ? `<div class="warn-txt">⚠️ ${f.missing_cost} أوردر متسلّم منتجه ملوش «تكلفة القطعة» — الربح متحسب من غير تكلفة. حطها في كارت المنتج.</div>` : ''}`;
+}
+function outcomeTag(o) {
+  if (!o.outcome) return '';
+  const d = tOutcomes[o.outcome.outcome] || {};
+  const extra = o.outcome.outcome === 'postponed' && o.outcome.postponed_to ? ` (${o.outcome.postponed_to})` : o.outcome.outcome === 'partial' ? ` (${o.outcome.qty} قطعة)` : '';
+  return tPill(`${d.icon || ''} ${d.label || o.outcome.outcome}${extra}`, d.color);
+}
+function outcomeForm(o) {
+  const cur = o.outcome || {};
+  return `<form class="oc-form hidden" data-ocform="${esc(o.id)}">
+    <select name="outcome"><option value="">— من غير موقف —</option>${Object.entries(tOutcomes).map(([k, d]) => `<option value="${k}" ${cur.outcome === k ? 'selected' : ''}>${d.icon} ${d.label}</option>`).join('')}</select>
+    <label data-for="partial">القطع المتسلّمة<input name="qty" type="number" min="1" value="${cur.qty ?? ''}"></label>
+    <label data-for="partial delivered_less refused_paid delivered">المبلغ اللي اتدفع (شامل الشحن)<input name="collected" type="number" min="0" value="${cur.collected ?? ''}" placeholder="${num(o.amount)}"></label>
+    <label data-for="postponed">لحد يوم<input name="postponed_to" type="date" value="${cur.postponed_to ?? ''}"></label>
+    <label>ملاحظة<input name="note" value="${esc(cur.note || '')}"></label>
+    <button class="btn small primary">حفظ</button>
+  </form>`;
+}
+const ocToggle = (form) => { const v = form.outcome.value; form.querySelectorAll('[data-for]').forEach((l) => l.classList.toggle('hidden', !l.dataset.for.split(' ').includes(v))); };
+
 async function loadTracking() {
   const r = await api('/tracking?' + tQuery());
+  tOutcomes = r.outcomes || {};
+  $('#tFinance').innerHTML = financeBox(r.finance);
+  const osel = $('#tFilters').outcome, ocur = osel.value;
+  osel.innerHTML = '<option value="">الكل</option><option value="none">من غير موقف</option>' + Object.entries(tOutcomes).map(([k, d]) => `<option value="${k}" ${k === ocur ? 'selected' : ''}>${d.icon} ${d.label}</option>`).join('');
+  if (ocur === 'none') osel.value = 'none';
   $('#tLast').textContent = r.last_check ? 'آخر تحديث: ' + new Date(r.last_check.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '';
   const sel = $('#tFilters').se_status, cur = sel.value;
   sel.innerHTML = '<option value="">الكل</option>' + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
@@ -717,14 +766,18 @@ async function loadTracking() {
     <div class="o-row">
       <div class="o-main">
         <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-          ${o.se_status ? tPill(o.se_status, o.se_color) : '<span class="tag failed">مش لاقي فاتورة</span>'} ${o.serial ? `<span class="muted" dir="ltr">${esc(o.serial)}</span>` : ''}</div>
+          ${o.se_status ? tPill(o.se_status, o.se_color) : '<span class="tag failed">مش لاقي فاتورة</span>'} ${outcomeTag(o)} ${o.serial ? `<span class="muted" dir="ltr">${esc(o.serial)}</span>` : ''}</div>
         <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}`).join('<br>')}</div>
         <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''} · ${esc(o.district || o.province || '')}</div>
         ${o.robot_error ? `<div class="warn-txt">🤖 الروبوت مسجلهوش: ${esc(o.robot_error)}</div>` : ''}
         ${o.confirmed_at ? `<div class="muted">✅ اتأكد ${new Date(o.confirmed_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}${o.confirmed_by ? ' — ' + esc(o.confirmed_by) : ''}</div>` : ''}
       </div>
-      <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="muted">الفاتورة ${num(o.se_total)} ج</span>` : ''}</div>
+      <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="muted">الفاتورة ${num(o.se_total)} ج</span>` : ''}
+        ${o.calc && tOutcomes[o.outcome.outcome]?.final && o.outcome.outcome !== 'cancelled' ? `<span class="${o.calc.profit >= 0 ? 'pos-txt' : 'warn-txt'}">${o.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(o.calc.profit))}</span>` : ''}
+        <button type="button" class="btn small ghost" data-oc="${esc(o.id)}">📝 الموقف</button></div>
+      ${outcomeForm(o)}
     </div>`).join('')}</div>`;
+  $$('#tList [data-ocform]').forEach(ocToggle);
 }
 $('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });
 $('#tFilters').addEventListener('click', (e) => {
@@ -741,6 +794,19 @@ $('#tSummary').addEventListener('click', (e) => {
   const c = e.target.closest('[data-tstatus]'); if (!c) return;
   const sel = $('#tFilters').se_status; sel.value = sel.value === c.dataset.tstatus ? '' : c.dataset.tstatus;
   loadTracking().catch((x) => toast(x.message, true));
+});
+$('#tList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-oc]'); if (!b) return;
+  const f = $$('#tList [data-ocform]').find((x) => x.dataset.ocform === b.dataset.oc);
+  f.classList.toggle('hidden');
+});
+$('#tList').addEventListener('change', (e) => { const f = e.target.closest('[data-ocform]'); if (f && e.target.name === 'outcome') ocToggle(f); });
+$('#tList').addEventListener('submit', async (e) => {
+  const f = e.target.closest('[data-ocform]'); if (!f) return;
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(f)); body.id = f.dataset.ocform;
+  const r = await act(f.querySelector('button'), () => api('/tracking/outcome', { body }));
+  if (r) { toast(r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
 });
 $('#tSync').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/tracking/sync', { body: {} })); if (r) { toast(`اتربط ${r.linked ?? 0} · اتحدّث ${r.refreshed ?? 0}`); loadTracking(); } });
 

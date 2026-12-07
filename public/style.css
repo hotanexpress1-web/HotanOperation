@@ -584,3 +584,22 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .paste-box small { color: var(--muted); flex-basis: 100%; }
 .paste-box textarea { flex-basis: 100%; min-height: 70px; direction: ltr; font-size: 12px; }
 .filled { outline: 2px solid var(--green); outline-offset: 1px; transition: outline-color 2s; }
+
+/* ───── تتبع الأوردرات: الموقف المالي + موقف كل أوردر ───── */
+.fin-box { margin-bottom: 14px; display: grid; gap: 8px; }
+.fin-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.fin-card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fin-card span { color: var(--muted); font-size: 12px; }
+.fin-card b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin-card small { color: var(--muted); font-size: 11px; }
+.fin-card.pos b { color: #28A745; } .fin-card.neg b { color: #DC3545; }
+.fin-card.big { border-width: 2px; } .fin-card.big.pos { border-color: #28A74588; } .fin-card.big.neg { border-color: #DC354588; }
+.fin-card.big b { font-size: 22px; }
+.fin-row.counts .fin-card b { font-size: 16px; }
+.pos-txt { color: #28A745; font-weight: 600; }
+.oc-form { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px; margin-top: 8px; border-top: 1px dashed var(--line-soft); }
+.oc-form select, .oc-form input { min-width: 0; }
+.oc-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+.oc-form.hidden, .oc-form .hidden { display: none; }
+#tList .o-row { flex-wrap: wrap; } #tList .o-main { flex: 1 1 60%; } .oc-form { flex-basis: 100%; }
+#tList .o-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

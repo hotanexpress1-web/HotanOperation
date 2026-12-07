@@ -106,21 +106,30 @@ function list(f = {}) {
   const q = String(f.q || '').trim().toLowerCase().replace(/^#/, '');
   const rows = ord.search({ ...f, q: '', status: 'ok' });
   const links = new Map(db.prepare('SELECT * FROM se_links').all().map((l) => [l.order_id, l]));
+  const outcomes = require('./outcomes');
+  const outs = new Map(db.prepare('SELECT * FROM order_outcomes').all().map((o) => [o.order_id, o]));
+  const rawById = new Map(rows.map((r) => [r.order_id, r]));
   const robot = new Map(db.prepare('SELECT order_id, status, error FROM empire_orders').all().map((r) => [r.order_id, r]));
   const view = ord.view(rows).map((o) => {
     const l = links.get(o.id) || {};
     return { ...o, serial: l.serial || null, se_status: l.invoice_id ? l.status_name : null, se_color: l.status_color || null,
       district: l.district || null, branch: l.branch || null, confirmed_at: l.confirmed_at || null, confirmed_by: l.confirmed_by || null,
       se_total: l.total || null, checked_at: l.checked_at || null,
-      robot_error: !l.invoice_id && robot.get(o.id)?.status === 'failed' ? robot.get(o.id).error : null };
+      robot_error: !l.invoice_id && robot.get(o.id)?.status === 'failed' ? robot.get(o.id).error : null,
+      outcome: outs.get(o.id) || null, calc: outs.get(o.id) ? outcomes.calc(rawById.get(o.id), outs.get(o.id)) : null };
   });
   const shown = q ? view.filter((o) => [o.name, o.customer, o.phone, o.province, o.city, o.address, o.serial, o.district].join(' ').toLowerCase().replace(/#/g, '').includes(q)) : view;
   const counts = {};
   for (const o of shown) { const k = o.se_status || 'مش لاقي فاتورة'; counts[k] = (counts[k] || 0) + 1; }
   const want = f.se_status;
-  const out = want ? shown.filter((o) => (o.se_status || 'مش لاقي فاتورة') === want) : shown;
+  let out = want ? shown.filter((o) => (o.se_status || 'مش لاقي فاتورة') === want) : shown;
+  if (f.outcome) out = out.filter((o) => (f.outcome === 'none' ? !o.outcome : o.outcome?.outcome === f.outcome));
+  // الموقف المالي لنفس الفلتر (من غير فلتر الحالة)
+  const cairoDay = (iso) => (iso ? new Date(new Date(iso).getTime() + 2 * 3600e3).toISOString().slice(0, 10) : null);
+  const shownIds = new Set(shown.map((o) => o.id));
+  const fin = outcomes.finance(rows.filter((r) => shownIds.has(r.order_id)), links, { from: cairoDay(f.from), to: cairoDay(f.to) });
   const colors = Object.fromEntries(db.prepare('SELECT DISTINCT status_name, status_color FROM se_links WHERE status_name IS NOT NULL').all().map((r) => [r.status_name, r.status_color]));
-  return { total: shown.length, counts, colors, orders: out.slice(0, 500), last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
+  return { finance: fin, outcomes: outcomes.OUTCOMES, total: shown.length, counts, colors, orders: out.slice(0, 500), last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
 }
 
 module.exports = { sync, list, findInvoice, save };

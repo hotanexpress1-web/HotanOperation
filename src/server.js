@@ -391,7 +391,8 @@ app.get('/api/orders', wrap((req) => {
   };
 }));
 // تتبع الأوردرات (حالة فاتورة كل أوردر في Stores Empire)
-app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '' })));
+app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '', outcome: req.query.outcome || '' })));
+app.post('/api/tracking/outcome', wrap((req) => require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body)));
 app.post('/api/tracking/sync', wrap(() => require('./jobs/tracking').sync({ linkLimit: 150, refreshLimit: 300 })));
 app.get('/api/orders/products', wrap(() => require('./jobs/orders').productNames()));
 app.get('/api/orders.xlsx', (req, res) => {
