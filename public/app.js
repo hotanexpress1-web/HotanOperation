@@ -808,6 +808,21 @@ $('#tList').addEventListener('submit', async (e) => {
   const r = await act(f.querySelector('button'), () => api('/tracking/outcome', { body }));
   if (r) { toast(r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
 });
+$('#tSheet').addEventListener('click', () => {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx';
+  inp.onchange = async () => {
+    if (!inp.files[0]) return;
+    const fd = new FormData(); fd.append('file', inp.files[0]);
+    $('#tSheet').disabled = true;
+    try {
+      const r = await fetch('/api/tracking/sheet', { method: 'POST', body: fd }); const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      const box = $('#tSheetRes'); box.textContent = j.message; box.classList.remove('hidden');
+      loadTracking();
+    } catch (e) { toast(e.message, true); } finally { $('#tSheet').disabled = false; }
+  };
+  inp.click();
+});
 $('#tSync').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/tracking/sync', { body: {} })); if (r) { toast(`اتربط ${r.linked ?? 0} · اتحدّث ${r.refreshed ?? 0}`); loadTracking(); } });
 
 async function loadOrders() {

@@ -24,6 +24,7 @@ const OUTCOMES = {
   refused:         { label: 'رفض',                icon: '⛔', color: '#DC3545', final: true },
   evaded:          { label: 'تهرب',               icon: '🏃', color: '#C82333', final: true },
   cancelled:       { label: 'لاغي',               icon: '🚫', color: '#6C757D', final: true },
+  out_for_delivery:{ label: 'خرج للتوصيل',        icon: '🛵', color: '#0D6EFD', final: false },
   closed:          { label: 'مغلق',               icon: '📵', color: '#495057', final: false },
   no_answer:       { label: 'لم يتم الرد',        icon: '📞', color: '#868E96', final: false },
   postponed:       { label: 'تدوير ليوم تالي',    icon: '🔁', color: '#6F42C1', final: false },
@@ -102,7 +103,7 @@ function finance(rows, links, { from, to } = {}) {
     else if (['refused', 'refused_paid', 'evaded'].includes(oc)) f.refused++;
     else if (oc === 'cancelled' || l.status_name === 'ملغي') f.cancelled++;
     else if (['closed', 'no_answer', 'postponed'].includes(oc)) { f.follow++; f.pending_value += c.amount; }
-    else if (l.status_name === 'تم التأكيد') { f.in_delivery++; f.pending_value += c.amount; }
+    else if (oc === 'out_for_delivery' || l.status_name === 'تم التأكيد') { f.in_delivery++; f.pending_value += c.amount; }
     else f.unconfirmed++;
     if (out && OUTCOMES[oc]?.final) {
       f.collected += c.collected; f.product_cost += c.cost; f.ship_cost += c.shipLoss; f.gross += c.profit;

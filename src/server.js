@@ -392,6 +392,15 @@ app.get('/api/orders', wrap((req) => {
 }));
 // تتبع الأوردرات (حالة فاتورة كل أوردر في Stores Empire)
 app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '', outcome: req.query.outcome || '' })));
+app.post('/api/tracking/sheet', multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }).single('file'), async (req, res) => {
+  try {
+    if (!req.file) throw new Error('ارفع ملف Excel');
+    await require('./jobs/tracking').sync({ linkLimit: 80, refreshLimit: 0 }).catch(() => {});
+    const fu = require('./jobs/followup');
+    const r = fu.apply(require('./xlsxRead').read(req.file.buffer));
+    res.json({ ok: true, ...r, message: fu.summary(r, req.file.originalname) });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 app.post('/api/tracking/outcome', wrap((req) => require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body)));
 app.post('/api/tracking/sync', wrap(() => require('./jobs/tracking').sync({ linkLimit: 150, refreshLimit: 300 })));
 app.get('/api/orders/products', wrap(() => require('./jobs/orders').productNames()));
@@ -664,7 +673,15 @@ async function handleTelegram(u) {
   }
   // رسايل الجروب بتيجي message، وبوستات التشانل بتيجي channel_post (والتشانل مفيهاش غير الأدمن بيكتبوا)
   const m = u.message || u.channel_post;
-  if (!m || !m.text) return;
+  if (!m) return;
+  // جروب المتابعة: الشيت اليومي (Excel) ← مواقف الأوردرات
+  const fchat = String(settings.get('followup_chat_id') || '');
+  if (m.document && fchat && String(m.chat.id) === fchat) {
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: '⏳ بقرا الشيت...' }).catch(() => {});
+    await require('./jobs/followup').fromTelegram(m.document, m.chat.id).catch((e) => telegram.call('sendMessage', { chat_id: m.chat.id, text: '❌ مقدرتش أقرا الشيت: ' + e.message }));
+    return;
+  }
+  if (!m.text) return;
   // كلمات من غير «/» كمان: top up / شحن / رصيد / امبارح …
   const ALIAS = { 'top up': '/topup', topup: '/topup', 'شحن': '/topup', 'اشحن': '/topup', 'رصيد': '/balance', 'الرصيد': '/balance', 'امبارح': '/yesterday', 'تقرير امبارح': '/yesterday', 'الخسرانين': '/check', 'شيت': '/sheet', 'الشيت': '/sheet', 'شيت الاوردرات': '/sheet', 'شيت الأوردرات': '/sheet', 'شيت اوردرات': '/sheet', 'sheet': '/sheet' };
   const plain = m.text.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -675,6 +692,16 @@ async function handleTelegram(u) {
   // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
     await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
+    return;
+  }
+  // /followup من جروب جديد: يبقى جروب المتابعة — بشرط اللي كتبه يكون عضو في جروب الإدارة
+  if (cmd === '/followup' || plain === 'متابعة' || plain === 'جروب المتابعة') {
+    if (String(m.chat.id) === allowed) { await telegram.send('ابعت /followup في جروب المتابعة نفسه (مش هنا)'); return; }
+    const mem = m.from ? await telegram.call('getChatMember', { chat_id: allowed, user_id: m.from.id }).catch(() => null) : null;
+    if (!mem || ['left', 'kicked'].includes(mem.status)) { await telegram.call('sendMessage', { chat_id: m.chat.id, text: 'الأمر ده لأدمن البراند بس' }); return; }
+    settings.setMany({ followup_chat_id: String(m.chat.id) });
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: '✅ الجروب ده بقى جروب المتابعة.\nابعتوا الشيت اليومي هنا (ملف Excel) وأنا هلاقي أوردراتنا وأحط موقف كل واحد في اللوحة، وأرد بملخص.\n\nمهم: خلّوا البوت «أدمن» في الجروب علشان يشوف الملفات.' });
+    await telegram.send(`👥 جروب «${m.chat.title || m.chat.id}» اتسجل جروب المتابعة`);
     return;
   }
   if (String(m.chat.id) !== allowed) return;
