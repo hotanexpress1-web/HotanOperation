@@ -120,4 +120,4 @@ function list(f = {}) {
   return { total: view.length, counts, colors, orders: out.slice(0, 500), last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
 }
 
-module.exports = { sync, list };
+module.exports = { sync, list, findInvoice, save };

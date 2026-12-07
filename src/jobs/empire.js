@@ -333,11 +333,17 @@ async function one(row, cache) {
   try {
     const ctx = await ctxFor(cache, JSON.parse(row.details || '{}'));
     const r = await processOrder(row, { ...ctx, dry: false });
-    const id = r.invoice?.id || r.invoice?.invoice_number || null;
-    up.run(row.order_id, row.name, 'done', id ? String(id) : null, row.amount, null, tries);
-    log('info', `Stores Empire: ${row.name} اتسجل فاتورة ${id || ''}`);
+    // رقم الفاتورة: الموقع مش بيرجّعه مع الحفظ → ندوّر عليها (فاتورة العميل اللي فيها «Shopify #رقم») ونربطها بالتتبع
+    let serial = r.invoice?.serial_number || null;
+    try {
+      const tr = require('./tracking');
+      const f = await tr.findInvoice(row);
+      if (f) { tr.save(row.order_id, f.inv, f.branch); serial = f.inv.serial_number || serial; }
+    } catch (e) { log('warn', `رقم فاتورة ${row.name}: ${e.message}`); }
+    up.run(row.order_id, row.name, 'done', serial, row.amount, null, tries);
+    log('info', `Stores Empire: ${row.name} اتسجل فاتورة ${serial || ''}`);
     const fixed = r.plan.find((l) => l.startsWith('⚠️ المحافظة'));
-    await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — ${Math.round(row.amount)} ج${fixed ? '\n' + fixed : ''}\n${r.plan.filter((l) => l !== fixed).join('\n')}`, { cat: 'empire' }).catch(() => {});
+    await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — فاتورة ${serial || '(الرقم هيظهر في التتبع)'} — ${Math.round(row.amount)} ج${fixed ? '\n' + fixed : ''}\n${r.plan.filter((l) => l !== fixed).join('\n')}`, { cat: 'empire' }).catch(() => {});
     return true;
   } catch (e) {
     up.run(row.order_id, row.name, 'failed', null, row.amount, e.message, tries);
