@@ -605,3 +605,6 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .oc-form.hidden, .oc-form .hidden { display: none; }
 #tList .o-row { flex-wrap: wrap; } #tList .o-main { flex: 1 1 60%; } .oc-form { flex-basis: 100%; }
 #tList .o-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+.t-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.t-pager .muted:last-child { margin-inline-start: auto; }

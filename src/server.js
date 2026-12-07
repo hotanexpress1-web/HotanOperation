@@ -391,7 +391,7 @@ app.get('/api/orders', wrap((req) => {
   };
 }));
 // تتبع الأوردرات (حالة فاتورة كل أوردر في Stores Empire)
-app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '', outcome: req.query.outcome || '' })));
+app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '', outcome: req.query.outcome || '', page: req.query.page, per: req.query.per })));
 app.get('/api/tracking/followup-check', wrap(async () => {
   const tg = require('./clients/telegram');
   const chat = settings.get('followup_chat_id');

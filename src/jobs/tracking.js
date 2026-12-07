@@ -122,7 +122,8 @@ function list(f = {}) {
   const shown = q ? view.filter((o) => [o.name, o.customer, o.phone, o.province, o.city, o.address, o.serial, o.district].join(' ').toLowerCase().replace(/#/g, '').includes(q)) : view;
   const counts = {};
   for (const o of shown) { const k = o.se_status || 'مش لاقي فاتورة'; counts[k] = (counts[k] || 0) + 1; }
-  const want = f.se_status;
+  const all = f.se_status === '*';              // «كل الأوردرات»
+  const want = all ? '' : f.se_status;
   let out = want ? shown.filter((o) => (o.se_status || 'مش لاقي فاتورة') === want) : shown;
   if (f.outcome) out = out.filter((o) => (f.outcome === 'none' ? !o.outcome : o.outcome?.outcome === f.outcome));
   // الموقف المالي لنفس الفلتر (من غير فلتر الحالة)
@@ -131,8 +132,13 @@ function list(f = {}) {
   const fin = outcomes.finance(rows.filter((r) => shownIds.has(r.order_id)), links, { from: cairoDay(f.from), to: cairoDay(f.to) });
   const colors = Object.fromEntries(db.prepare('SELECT DISTINCT status_name, status_color FROM se_links WHERE status_name IS NOT NULL').all().map((r) => [r.status_name, r.status_color]));
   // القايمة بتظهر بس مع فلتر (حالة / موقف / بحث) — الملخص والموقف المالي دايمًا
-  const filtered = !!(q || want || f.outcome);
-  return { finance: fin, outcomes: outcomes.OUTCOMES, total: shown.length, counts, colors, filtered, matched: filtered ? out.length : 0, orders: filtered ? out.slice(0, 300) : [], last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
+  const filtered = !!(q || want || all || f.outcome);
+  // صفحات: كل صفحة 25 / 50 / 100 أوردر
+  const per = [25, 50, 100].includes(Number(f.per)) ? Number(f.per) : 25;
+  const pages = Math.max(1, Math.ceil(out.length / per));
+  const page = Math.min(pages, Math.max(1, parseInt(f.page, 10) || 1));
+  return { finance: fin, outcomes: outcomes.OUTCOMES, total: shown.length, counts, colors, filtered, matched: filtered ? out.length : 0,
+    page, pages, per, orders: filtered ? out.slice((page - 1) * per, page * per) : [], last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
 }
 
 module.exports = { sync, list, findInvoice, save };

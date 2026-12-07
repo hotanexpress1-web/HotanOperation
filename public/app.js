@@ -768,6 +768,18 @@ function outcomeForm(o) {
 }
 const ocToggle = (form) => { const v = form.outcome.value; form.querySelectorAll('[data-for]').forEach((l) => l.classList.toggle('hidden', !l.dataset.for.split(' ').includes(v))); };
 
+// أزرار الصفحات (السابق / الأرقام / التالي)
+function tPager(r) {
+  const from = (r.page - 1) * r.per + 1, to = from + r.orders.length - 1;
+  const info = `<span class="muted">${num(from)}–${num(to)} من ${num(r.matched)} أوردر</span>`;
+  if (r.pages <= 1) return `<div class="t-pager">${info}</div>`;
+  const nums = [...new Set([1, r.page - 2, r.page - 1, r.page, r.page + 1, r.page + 2, r.pages])].filter((n) => n >= 1 && n <= r.pages).sort((a, b) => a - b);
+  let btns = '', prev = 0;
+  for (const n of nums) { if (n - prev > 1) btns += '<span class="muted">…</span>'; btns += `<button type="button" class="btn small ${n === r.page ? 'primary' : 'ghost'}" data-tpage="${n}">${num(n)}</button>`; prev = n; }
+  return `<div class="t-pager"><button type="button" class="btn small ghost" data-tpage="${r.page - 1}" ${r.page <= 1 ? 'disabled' : ''}>→ السابق</button>${btns}<button type="button" class="btn small ghost" data-tpage="${r.page + 1}" ${r.page >= r.pages ? 'disabled' : ''}>التالي ←</button>${info}</div>`;
+}
+const tGo = (page = 1) => { $('#tFilters').page.value = page; return loadTracking().catch((x) => toast(x.message, true)); };
+
 async function loadTracking() {
   const r = await api('/tracking?' + tQuery());
   tOutcomes = r.outcomes || {};
@@ -777,12 +789,13 @@ async function loadTracking() {
   if (ocur === 'none') osel.value = 'none';
   $('#tLast').textContent = r.last_check ? 'آخر تحديث: ' + new Date(r.last_check.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '';
   const sel = $('#tFilters').se_status, cur = sel.value;
-  sel.innerHTML = '<option value="">الكل</option>' + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
-  $('#tSummary').innerHTML = `<div><b>${num(r.total)}</b><span>أوردر</span></div>` + Object.entries(r.counts).sort((a, b) => b[1] - a[1])
+  sel.innerHTML = `<option value="">— اختار —</option><option value="*" ${cur === '*' ? 'selected' : ''}>📋 كل الأوردرات</option>` + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  $('#tSummary').innerHTML = `<div data-tstatus="*" style="cursor:pointer" title="اعرض كل الأوردرات"><b>${num(r.total)}</b><span>أوردر · اعرضهم كلهم</span></div>` + Object.entries(r.counts).sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `<div data-tstatus="${esc(k)}" style="cursor:pointer;${r.colors[k] ? `border-color:${r.colors[k]}88` : ''}"><b style="${r.colors[k] ? `color:${r.colors[k]}` : ''}">${num(n)}</b><span>${esc(k)} · ${Math.round((n / (r.total || 1)) * 100)}%</span></div>`).join('');
-  if (!r.filtered) { $('#tList').innerHTML = '<div class="empty">🔎 اختار <b>حالة</b> أو <b>موقف</b> (أو دوس على أي رقم فوق)، أو اكتب <b>رقم الفاتورة</b> / رقم الأوردر / التليفون في البحث — علشان الأوردرات تظهر</div>'; return; }
+  if (!r.filtered) { $('#tList').innerHTML = '<div class="empty">🔎 اختار <b>📋 كل الأوردرات</b> أو <b>حالة</b> أو <b>موقف</b> (أو دوس على أي رقم فوق)، أو اكتب <b>رقم الفاتورة</b> / رقم الأوردر / التليفون في البحث — علشان الأوردرات تظهر</div>'; return; }
+  $('#tFilters').page.value = r.page;
   if (!r.orders.length) { $('#tList').innerHTML = '<div class="empty">مفيش أوردرات بالفلتر ده</div>'; return; }
-  $('#tList').innerHTML = `<div class="o-table">${r.orders.map((o) => `
+  $('#tList').innerHTML = `${tPager(r)}<div class="o-table">${r.orders.map((o) => `
     <div class="o-row">
       <div class="o-main">
         <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
@@ -796,14 +809,15 @@ async function loadTracking() {
         ${o.calc && tOutcomes[o.outcome.outcome]?.final && o.outcome.outcome !== 'cancelled' ? `<span class="${o.calc.profit >= 0 ? 'pos-txt' : 'warn-txt'}">${o.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(o.calc.profit))}</span>` : ''}
         <button type="button" class="btn small ghost" data-oc="${esc(o.id)}">📝 الموقف</button></div>
       ${outcomeForm(o)}
-    </div>`).join('')}</div>${r.matched > r.orders.length ? `<div class="empty">بيظهر أول ${num(r.orders.length)} من ${num(r.matched)} — ضيّق الفلتر بالتاريخ أو البحث</div>` : ''}`;
+    </div>`).join('')}</div>${tPager(r)}`;
   $$('#tList [data-ocform]').forEach(ocToggle);
 }
 $('#tFinance').addEventListener('click', (e) => {
   const b = e.target.closest('[data-help]'); if (!b) return;
   uiAlert(FIN_HELP[b.dataset.help] || '', b.parentElement.querySelector('span').textContent.trim());
 });
-$('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });
+$('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); tGo(1); });
+$('#tFilters').addEventListener('change', (e) => { if (['se_status', 'outcome', 'per'].includes(e.target.name)) tGo(1); });
 $('#tFilters').addEventListener('click', (e) => {
   const b = e.target.closest('[data-range]'); if (!b) return;
   const f = $('#tFilters'), now = new Date(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
@@ -812,14 +826,16 @@ $('#tFilters').addEventListener('click', (e) => {
   if (b.dataset.range === 'yesterday') { from = new Date(d0.getTime() - 86400000); to = new Date(d0.getTime() - 60000); }
   else if (b.dataset.range !== 'today') from = new Date(d0.getTime() - (Number(b.dataset.range) - 1) * 86400000);
   f.from.value = iso(from); f.to.value = iso(to);
-  loadTracking().catch((x) => toast(x.message, true));
+  tGo(1);
 });
 $('#tSummary').addEventListener('click', (e) => {
   const c = e.target.closest('[data-tstatus]'); if (!c) return;
   const sel = $('#tFilters').se_status; sel.value = sel.value === c.dataset.tstatus ? '' : c.dataset.tstatus;
-  loadTracking().catch((x) => toast(x.message, true));
+  tGo(1);
 });
 $('#tList').addEventListener('click', (e) => {
+  const pg = e.target.closest('[data-tpage]');
+  if (pg) { tGo(Number(pg.dataset.tpage)).then(() => $('#tList').scrollIntoView({ behavior: 'smooth', block: 'start' })); return; }
   const b = e.target.closest('[data-oc]'); if (!b) return;
   const f = $$('#tList [data-ocform]').find((x) => x.dataset.ocform === b.dataset.oc);
   f.classList.toggle('hidden');
