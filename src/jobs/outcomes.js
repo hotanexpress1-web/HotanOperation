@@ -95,7 +95,7 @@ function adSpend(from, to) {
 // الموقف المالي لمجموعة أوردرات (نفس فلتر صفحة التتبع)
 function finance(rows, links, { from, to } = {}) {
   const outs = new Map(db.prepare('SELECT * FROM order_outcomes').all().map((o) => [o.order_id, o]));
-  const f = { orders: rows.length, delivered: 0, refused: 0, cancelled: 0, in_delivery: 0, follow: 0, unconfirmed: 0,
+  const f = { orders: rows.length, delivered: 0, refused: 0, cancelled: 0, cancelled_confirm: 0, cancelled_delivery: 0, in_delivery: 0, follow: 0, unconfirmed: 0,
     collected: 0, product_cost: 0, ship_cost: 0, gross: 0, pending_value: 0, missing_cost: 0 };
   for (const row of rows) {
     const out = outs.get(row.order_id), l = links.get(row.order_id) || {};
@@ -103,7 +103,8 @@ function finance(rows, links, { from, to } = {}) {
     const oc = out?.outcome;
     if (['delivered', 'partial', 'delivered_less'].includes(oc)) f.delivered++;
     else if (['refused', 'refused_paid', 'evaded'].includes(oc)) f.refused++;
-    else if (oc === 'cancelled' || l.status_name === 'ملغي' || /cancel/i.test(l.district || '')) f.cancelled++; // منطقة «Cancelled» في Stores Empire = ملغي
+    else if (oc === 'cancelled') { f.cancelled++; f.cancelled_delivery++; }                       // لاغي وقت التوصيل (من الشيت/اللوحة)
+    else if (l.status_name === 'ملغي' || /cancel/i.test(l.district || '')) { f.cancelled++; f.cancelled_confirm++; } // اتلغى في التأكيد (منطقة Cancelled أو حالة ملغي)
     else if (['closed', 'no_answer', 'postponed'].includes(oc)) { f.follow++; f.pending_value += c.amount; }
     else if (oc === 'out_for_delivery' || l.status_name === 'تم التأكيد') { f.in_delivery++; f.pending_value += c.amount; }
     else f.unconfirmed++;

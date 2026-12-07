@@ -723,7 +723,8 @@ function financeBox(f) {
       ${card('أوردرات', num(f.orders))}
       ${card('✅ اتسلّم', num(f.delivered), 'pos', f.delivery_rate != null ? `نسبة التسليم ${f.delivery_rate}%` : '')}
       ${card('⛔ رفض / تهرب', num(f.refused), 'neg')}
-      ${card('🚫 اتلغى', num(f.cancelled))}
+      ${card('📞🚫 اتلغى في التأكيد', num(f.cancelled_confirm), 'neg', f.orders ? `${Math.round((f.cancelled_confirm / f.orders) * 100)}% من الأوردرات · منطقة Cancelled` : '')}
+      ${card('🚫 لاغي وقت التوصيل', num(f.cancelled_delivery))}
       ${card('🚚 قيد التسليم', num(f.in_delivery), '', 'تم التأكيد ومفيش موقف')}
       ${card('🔁 متابعة', num(f.follow), '', 'مغلق / لم يرد / تدوير')}
       ${card('🕓 لم يتم التأكيد', num(f.unconfirmed))}
