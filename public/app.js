@@ -707,27 +707,45 @@ const tQuery = () => new URLSearchParams([...new FormData($('#tFilters'))].filte
 const tPill = (name, color) => `<span class="tag" style="background:${color || '#555'}22;color:${color || 'var(--muted)'};border:1px solid ${color || '#555'}66">${esc(name)}</span>`;
 let tOutcomes = {};
 const smoney = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(Math.round(n || 0)))} ج`;
+// شرح كل كارت (بيظهر في بوب أب لما تدوس على ❗)
+const FIN_HELP = {
+  ad_spend: 'كل اللي اتصرف على إعلانات فيسبوك في الفترة اللي مختارها (من / لحد). لو مفيش تاريخ = كل الصرف.',
+  collected: 'الفلوس اللي اتحصّلت فعلًا من الأوردرات اللي خلصت: استلم، استلم جزئي، استلم بقيمة أقل، ورفض ودفع الشحن. شامل الشحن اللي العميل دفعه.',
+  product_cost: 'تكلفة القطع اللي اتسلّمت بس، محسوبة من «تكلفة القطعة» في كارت المنتج. المرفوض والمرتجع مش داخل فيها.',
+  ship_cost: 'اللي بندفعه لشركة الشحن: على كل أوردر اتسلّم وعلى كل رفض. التهرب واللاغي مفيش عليهم شحن.',
+  gross: 'المحصّل − الشحن − تكلفة البضاعة، للأوردرات اللي خلصت بس. ده الربح قبل ما نخصم الإعلانات.',
+  net: 'ربح قبل الإعلانات − صرف الإعلانات. ده الكسبان أو الخسران الحقيقي في الفترة دي.',
+  pending_value: 'قيمة الأوردرات اللي لسه ماخلصتش (قيد التسليم + المتابعة). فلوس متوقعة ومش داخلة في الربح لسه.',
+  orders: 'عدد كل الأوردرات اللي في الفلتر الحالي (التاريخ والحالة والموقف).',
+  delivered: 'الأوردرات اللي اتسلّمت: استلم + استلم جزئي + استلم بقيمة أقل. نسبة التسليم = اتسلّم ÷ (اتسلّم + رفض/تهرب).',
+  refused: 'الأوردرات اللي خرجت ومتسلّمتش: رفض، رفض ودفع الشحن، وتهرب.',
+  cancelled_confirm: 'اتلغت قبل الشحن — حالتها «ملغي» في Stores Empire أو المنطقة Cancelled. مفيش عليها شحن.',
+  cancelled_delivery: 'الأوردرات اللي متسجّل لها موقف «لاغي» وقت التوصيل (من اللوحة أو شيت المتابعة).',
+  in_delivery: 'اتأكدت في Stores Empire (أو موقفها «خرج للتوصيل») ولسه مستنية نتيجة التسليم.',
+  follow: 'محتاجة متابعة: موقفها مغلق، أو لم يتم الرد، أو تدوير ليوم تالي.',
+  unconfirmed: 'لسه متأكدتش في Stores Empire ومفيش لها أي موقف.',
+};
 function financeBox(f) {
-  const card = (label, val, cls = '', sub = '') => `<div class="fin-card ${cls}"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const card = (key, label, val, cls = '', sub = '') => `<div class="fin-card ${cls}"><button type="button" class="fin-help" data-help="${key}" title="الكارت ده بيعمل إيه؟" aria-label="شرح ${esc(label)}">!</button><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   return `
     <div class="fin-row">
-      ${card('📣 صرف الإعلانات', smoney(f.ad_spend), '', f.spend_at ? 'اتحدّث ' + new Date(f.spend_at).toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '')}
-      ${card('💵 المحصّل', smoney(f.collected))}
-      ${card('📦 تكلفة البضاعة', smoney(f.product_cost))}
-      ${card('🚚 الشحن', smoney(f.ship_cost), '', 'اللي اتدفع لشركة الشحن (استلام + رفض)')}
-      ${card('💰 ربح قبل الإعلانات', smoney(f.gross), f.gross >= 0 ? 'pos' : 'neg')}
-      ${card(f.net >= 0 ? '🟢 صافي الربح' : '🔴 صافي الخسارة', smoney(f.net), f.net >= 0 ? 'pos big' : 'neg big', 'بعد الإعلانات — من الأوردرات اللي خلصت بس')}
-      ${card('⏳ لسه في الطريق', smoney(f.pending_value), '', 'قيمة قيد التسليم + المتابعة')}
+      ${card('ad_spend', '📣 صرف الإعلانات', smoney(f.ad_spend), '', f.spend_at ? 'اتحدّث ' + new Date(f.spend_at).toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '')}
+      ${card('collected', '💵 المحصّل', smoney(f.collected))}
+      ${card('product_cost', '📦 تكلفة البضاعة', smoney(f.product_cost))}
+      ${card('ship_cost', '🚚 الشحن', smoney(f.ship_cost), '', 'اللي اتدفع لشركة الشحن (استلام + رفض)')}
+      ${card('gross', '💰 ربح قبل الإعلانات', smoney(f.gross), f.gross >= 0 ? 'pos' : 'neg')}
+      ${card('net', f.net >= 0 ? '🟢 صافي الربح' : '🔴 صافي الخسارة', smoney(f.net), f.net >= 0 ? 'pos big' : 'neg big', 'بعد الإعلانات — من الأوردرات اللي خلصت بس')}
+      ${card('pending_value', '⏳ لسه في الطريق', smoney(f.pending_value), '', 'قيمة قيد التسليم + المتابعة')}
     </div>
     <div class="fin-row counts">
-      ${card('أوردرات', num(f.orders))}
-      ${card('✅ اتسلّم', num(f.delivered), 'pos', f.delivery_rate != null ? `نسبة التسليم ${f.delivery_rate}%` : '')}
-      ${card('⛔ رفض / تهرب', num(f.refused), 'neg')}
-      ${card('📞🚫 اتلغى في التأكيد', num(f.cancelled_confirm), 'neg', f.orders ? `${Math.round((f.cancelled_confirm / f.orders) * 100)}% من الأوردرات · منطقة Cancelled` : '')}
-      ${card('🚫 لاغي وقت التوصيل', num(f.cancelled_delivery))}
-      ${card('🚚 قيد التسليم', num(f.in_delivery), '', 'تم التأكيد ومفيش موقف')}
-      ${card('🔁 متابعة', num(f.follow), '', 'مغلق / لم يرد / تدوير')}
-      ${card('🕓 لم يتم التأكيد', num(f.unconfirmed))}
+      ${card('orders', 'أوردرات', num(f.orders))}
+      ${card('delivered', '✅ اتسلّم', num(f.delivered), 'pos', f.delivery_rate != null ? `نسبة التسليم ${f.delivery_rate}%` : '')}
+      ${card('refused', '⛔ رفض / تهرب', num(f.refused), 'neg')}
+      ${card('cancelled_confirm', '📞🚫 اتلغى في التأكيد', num(f.cancelled_confirm), 'neg', f.orders ? `${Math.round((f.cancelled_confirm / f.orders) * 100)}% من الأوردرات · منطقة Cancelled` : '')}
+      ${card('cancelled_delivery', '🚫 لاغي وقت التوصيل', num(f.cancelled_delivery))}
+      ${card('in_delivery', '🚚 قيد التسليم', num(f.in_delivery), '', 'تم التأكيد ومفيش موقف')}
+      ${card('follow', '🔁 متابعة', num(f.follow), '', 'مغلق / لم يرد / تدوير')}
+      ${card('unconfirmed', '🕓 لم يتم التأكيد', num(f.unconfirmed))}
     </div>
     ${f.missing_cost ? `<div class="warn-txt">⚠️ ${f.missing_cost} أوردر متسلّم منتجه ملوش «تكلفة القطعة» — الربح متحسب من غير تكلفة. حطها في كارت المنتج.</div>` : ''}`;
 }
@@ -781,6 +799,10 @@ async function loadTracking() {
     </div>`).join('')}</div>${r.matched > r.orders.length ? `<div class="empty">بيظهر أول ${num(r.orders.length)} من ${num(r.matched)} — ضيّق الفلتر بالتاريخ أو البحث</div>` : ''}`;
   $$('#tList [data-ocform]').forEach(ocToggle);
 }
+$('#tFinance').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-help]'); if (!b) return;
+  uiAlert(FIN_HELP[b.dataset.help] || '', b.parentElement.querySelector('span').textContent.trim());
+});
 $('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });
 $('#tFilters').addEventListener('click', (e) => {
   const b = e.target.closest('[data-range]'); if (!b) return;
