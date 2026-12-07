@@ -720,9 +720,10 @@ async function loadTracking() {
           ${o.se_status ? tPill(o.se_status, o.se_color) : '<span class="tag failed">مش لاقي فاتورة</span>'} ${o.serial ? `<span class="muted" dir="ltr">${esc(o.serial)}</span>` : ''}</div>
         <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}`).join('<br>')}</div>
         <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''} · ${esc(o.district || o.province || '')}</div>
+        ${o.robot_error ? `<div class="warn-txt">🤖 الروبوت مسجلهوش: ${esc(o.robot_error)}</div>` : ''}
         ${o.confirmed_at ? `<div class="muted">✅ اتأكد ${new Date(o.confirmed_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}${o.confirmed_by ? ' — ' + esc(o.confirmed_by) : ''}</div>` : ''}
       </div>
-      <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="warn-txt">الفاتورة ${num(o.se_total)} ج</span>` : ''}</div>
+      <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="muted">الفاتورة ${num(o.se_total)} ج</span>` : ''}</div>
     </div>`).join('')}</div>`;
 }
 $('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });
