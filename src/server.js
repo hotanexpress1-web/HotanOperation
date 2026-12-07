@@ -392,6 +392,15 @@ app.get('/api/orders', wrap((req) => {
 }));
 // تتبع الأوردرات (حالة فاتورة كل أوردر في Stores Empire)
 app.get('/api/tracking', wrap((req) => require('./jobs/tracking').list({ ...ordersQ(req), se_status: req.query.se_status || '', outcome: req.query.outcome || '' })));
+app.get('/api/tracking/followup-check', wrap(async () => {
+  const tg = require('./clients/telegram');
+  const chat = settings.get('followup_chat_id');
+  if (!chat) return { linked: false };
+  const me = await tg.call('getMe', {});
+  const mem = await tg.call('getChatMember', { chat_id: chat, user_id: me.id }).catch((e) => ({ error: e.message }));
+  const info = await tg.call('getChat', { chat_id: chat }).catch(() => ({}));
+  return { linked: true, chat, title: info.title, type: info.type, bot: me.username, status: mem.status, error: mem.error, reads_all: me.can_read_all_group_messages };
+}));
 app.post('/api/tracking/sheet', multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }).single('file'), async (req, res) => {
   try {
     if (!req.file) throw new Error('ارفع ملف Excel');
