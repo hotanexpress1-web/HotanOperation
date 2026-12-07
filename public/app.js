@@ -762,6 +762,7 @@ async function loadTracking() {
   sel.innerHTML = '<option value="">الكل</option>' + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
   $('#tSummary').innerHTML = `<div><b>${num(r.total)}</b><span>أوردر</span></div>` + Object.entries(r.counts).sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `<div data-tstatus="${esc(k)}" style="cursor:pointer;${r.colors[k] ? `border-color:${r.colors[k]}88` : ''}"><b style="${r.colors[k] ? `color:${r.colors[k]}` : ''}">${num(n)}</b><span>${esc(k)} · ${Math.round((n / (r.total || 1)) * 100)}%</span></div>`).join('');
+  if (!r.filtered) { $('#tList').innerHTML = '<div class="empty">🔎 اختار <b>حالة</b> أو <b>موقف</b> (أو دوس على أي رقم فوق)، أو اكتب <b>رقم الفاتورة</b> / رقم الأوردر / التليفون في البحث — علشان الأوردرات تظهر</div>'; return; }
   if (!r.orders.length) { $('#tList').innerHTML = '<div class="empty">مفيش أوردرات بالفلتر ده</div>'; return; }
   $('#tList').innerHTML = `<div class="o-table">${r.orders.map((o) => `
     <div class="o-row">
@@ -777,7 +778,7 @@ async function loadTracking() {
         ${o.calc && tOutcomes[o.outcome.outcome]?.final && o.outcome.outcome !== 'cancelled' ? `<span class="${o.calc.profit >= 0 ? 'pos-txt' : 'warn-txt'}">${o.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(o.calc.profit))}</span>` : ''}
         <button type="button" class="btn small ghost" data-oc="${esc(o.id)}">📝 الموقف</button></div>
       ${outcomeForm(o)}
-    </div>`).join('')}</div>`;
+    </div>`).join('')}</div>${r.matched > r.orders.length ? `<div class="empty">بيظهر أول ${num(r.orders.length)} من ${num(r.matched)} — ضيّق الفلتر بالتاريخ أو البحث</div>` : ''}`;
   $$('#tList [data-ocform]').forEach(ocToggle);
 }
 $('#tFilters').addEventListener('submit', (e) => { e.preventDefault(); loadTracking().catch((x) => toast(x.message, true)); });

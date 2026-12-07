@@ -130,7 +130,9 @@ function list(f = {}) {
   const shownIds = new Set(shown.map((o) => o.id));
   const fin = outcomes.finance(rows.filter((r) => shownIds.has(r.order_id)), links, { from: cairoDay(f.from), to: cairoDay(f.to) });
   const colors = Object.fromEntries(db.prepare('SELECT DISTINCT status_name, status_color FROM se_links WHERE status_name IS NOT NULL').all().map((r) => [r.status_name, r.status_color]));
-  return { finance: fin, outcomes: outcomes.OUTCOMES, total: shown.length, counts, colors, orders: out.slice(0, 500), last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
+  // القايمة بتظهر بس مع فلتر (حالة / موقف / بحث) — الملخص والموقف المالي دايمًا
+  const filtered = !!(q || want || f.outcome);
+  return { finance: fin, outcomes: outcomes.OUTCOMES, total: shown.length, counts, colors, filtered, matched: filtered ? out.length : 0, orders: filtered ? out.slice(0, 300) : [], last_check: (db.prepare('SELECT MAX(checked_at) t FROM se_links').get() || {}).t };
 }
 
 module.exports = { sync, list, findInvoice, save };
