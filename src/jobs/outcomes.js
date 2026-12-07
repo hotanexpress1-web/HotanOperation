@@ -103,7 +103,7 @@ function finance(rows, links, { from, to } = {}) {
     const oc = out?.outcome;
     if (['delivered', 'partial', 'delivered_less'].includes(oc)) f.delivered++;
     else if (['refused', 'refused_paid', 'evaded'].includes(oc)) f.refused++;
-    else if (oc === 'cancelled' || l.status_name === 'ملغي') f.cancelled++;
+    else if (oc === 'cancelled' || l.status_name === 'ملغي' || /cancel/i.test(l.district || '')) f.cancelled++; // منطقة «Cancelled» في Stores Empire = ملغي
     else if (['closed', 'no_answer', 'postponed'].includes(oc)) { f.follow++; f.pending_value += c.amount; }
     else if (oc === 'out_for_delivery' || l.status_name === 'تم التأكيد') { f.in_delivery++; f.pending_value += c.amount; }
     else f.unconfirmed++;

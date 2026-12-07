@@ -112,7 +112,8 @@ function list(f = {}) {
   const robot = new Map(db.prepare('SELECT order_id, status, error FROM empire_orders').all().map((r) => [r.order_id, r]));
   const view = ord.view(rows).map((o) => {
     const l = links.get(o.id) || {};
-    return { ...o, serial: l.serial || null, se_status: l.invoice_id ? l.status_name : null, se_color: l.status_color || null,
+    const cancelledZone = /cancel/i.test(l.district || '');
+    return { ...o, serial: l.serial || null, se_status: l.invoice_id ? (cancelledZone ? 'ملغي' : l.status_name) : null, se_color: cancelledZone ? '#DC3545' : l.status_color || null,
       district: l.district || null, branch: l.branch || null, confirmed_at: l.confirmed_at || null, confirmed_by: l.confirmed_by || null,
       se_total: l.total || null, checked_at: l.checked_at || null,
       robot_error: !l.invoice_id && robot.get(o.id)?.status === 'failed' ? robot.get(o.id).error : null,
