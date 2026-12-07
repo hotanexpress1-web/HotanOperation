@@ -56,7 +56,8 @@ app.use((req, res, next) => (req.method === 'GET' && /^\/ops(\?|$)/.test(req.ori
 app.use('/ops', opsRouter);
 app.use(express.json({ limit: '2mb' }));
 app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// الصفحة والسكريبت: المتصفح يسأل كل مرة (no-cache) علشان أي تحديث يظهر على طول من غير Ctrl+F5
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
 
 // ───── تسجيل الدخول ─────
 const sessionToken = () => crypto.createHmac('sha256', SECRET).update('admin:' + ADMIN_PASSWORD).digest('hex');
