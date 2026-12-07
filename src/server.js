@@ -401,12 +401,12 @@ app.get('/api/tracking/followup-check', wrap(async () => {
   const info = await tg.call('getChat', { chat_id: chat }).catch(() => ({}));
   return { linked: true, chat, title: info.title, type: info.type, bot: me.username, status: mem.status, error: mem.error, reads_all: me.can_read_all_group_messages };
 }));
-app.post('/api/tracking/sheet', multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }).single('file'), async (req, res) => {
+app.post('/api/tracking/sheet', multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } }).single('file'), async (req, res) => {
   try {
     if (!req.file) throw new Error('ارفع ملف Excel');
     await require('./jobs/tracking').sync({ linkLimit: 80, refreshLimit: 0 }).catch(() => {});
     const fu = require('./jobs/followup');
-    const r = fu.apply(require('./xlsxRead').read(req.file.buffer));
+    const r = fu.apply(await fu.readAny(req.file.buffer, req.file.originalname, req.file.mimetype));
     res.json({ ok: true, ...r, message: fu.summary(r, req.file.originalname) });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -685,9 +685,10 @@ async function handleTelegram(u) {
   if (!m) return;
   // جروب المتابعة: الشيت اليومي (Excel) ← مواقف الأوردرات
   const fchat = String(settings.get('followup_chat_id') || '');
-  if (m.document && fchat && String(m.chat.id) === fchat) {
+  const sheetFile = m.document || (m.photo && m.photo[m.photo.length - 1]);
+  if (sheetFile && fchat && String(m.chat.id) === fchat) {
     await telegram.call('sendMessage', { chat_id: m.chat.id, text: '⏳ بقرا الشيت...' }).catch(() => {});
-    await require('./jobs/followup').fromTelegram(m.document, m.chat.id).catch((e) => telegram.call('sendMessage', { chat_id: m.chat.id, text: '❌ مقدرتش أقرا الشيت: ' + e.message }));
+    await require('./jobs/followup').fromTelegram(sheetFile, m.chat.id).catch((e) => telegram.call('sendMessage', { chat_id: m.chat.id, text: '❌ مقدرتش أقرا الشيت: ' + e.message }));
     return;
   }
   if (!m.text) return;

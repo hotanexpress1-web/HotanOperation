@@ -809,7 +809,7 @@ $('#tList').addEventListener('submit', async (e) => {
   if (r) { toast(r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
 });
 $('#tSheet').addEventListener('click', () => {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx';
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.pdf,image/*';
   inp.onchange = async () => {
     if (!inp.files[0]) return;
     const fd = new FormData(); fd.append('file', inp.files[0]);

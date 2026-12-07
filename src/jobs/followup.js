@@ -83,18 +83,51 @@ ${res.rows} فاتورة — ${res.ours} بتوعنا${res.notFound ? ` (${res.n
 ${lines.length ? '\n' + lines.join('\n') : ''}${res.kept.length ? `\n\n🔒 سبت موقفهم النهائي زي ما هو: ${res.kept.join('، ')}` : ''}${res.unknown.length ? `\n\n❓ مش فاهم الموقف — حطه من اللوحة:\n• ${res.unknown.slice(0, 20).join('\n• ')}` : ''}`;
 }
 
-// ملف من تليجرام
+// صورة أو PDF للشيت ← Claude يقرا الجدول ← نفس شكل الإكسيل
+async function extractRows(buf, mime) {
+  const claude = require('../clients/claude');
+  const block = mime === 'application/pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } }
+    : { type: 'image', source: { type: 'base64', media_type: mime, data: buf.toString('base64') } };
+  const out = await claude.ask({
+    maxTokens: 12000,
+    system: 'بتقرا جداول شيتات شحن مصرية بدقة. رد JSON بس.',
+    messages: [{ role: 'user', content: [block, { type: 'text', text: `ده شيت متابعة توصيل. طلّع كل صف فيه رقم فاتورة:
+- serial: رقم الفاتورة زي ما هو بالظبط (حروف وأرقام، مثلاً D12626193 أو A1232675)
+- phone: رقم الهاتف (الأرقام بس)
+- amount: اجمالي السعر (رقم)
+- note: خانة «الملاحظة» / الموقف زي ما هي مكتوبة بالظبط — ولو فاضية اكتب ""
+متخمّنش حاجة مش مكتوبة، ومتصلّحش الإملاء.
+{"rows":[{"serial":"…","phone":"…","amount":0,"note":"…"}]}` }] }],
+  });
+  const rows = (claude.extractJson(out)?.rows || []).filter((r) => r && r.serial);
+  return [{ name: 'من الصورة', rows: [['رقم الفاتورة', 'رقم الهاتف', 'اجمالي السعر', 'الملاحظة'], ...rows.map((r) => [String(r.serial).trim(), String(r.phone || ''), Number(r.amount) || null, r.note || null])] }];
+}
+
+// أي ملف شيت (Excel / PDF / صورة) ← جداول
+async function readAny(buf, name, mime) {
+  if (/\.xlsx$/i.test(name || '') || /spreadsheetml/.test(mime || '')) return require('../xlsxRead').read(buf);
+  if (/\.pdf$/i.test(name || '') || mime === 'application/pdf') return extractRows(buf, 'application/pdf');
+  const m = /^image\/(jpeg|png|webp|gif)$/.test(mime || '') ? mime : /\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i.test(name || '') ? 'image/webp' : 'image/jpeg';
+  return extractRows(buf, m);
+}
+
+// ملف من تليجرام (مستند أو صورة)
 async function fromTelegram(doc, chatId) {
   const tg = require('../clients/telegram');
   const settings = require('../settings');
-  if (!/\.xlsx$/i.test(doc.file_name || '')) return tg.call('sendMessage', { chat_id: chatId, text: 'ابعتي الشيت ملف Excel (.xlsx) 🙏' });
+  const name = doc.file_name || 'صورة', mime = doc.mime_type || (doc.width ? 'image/jpeg' : '');
+  if (!/\.(xlsx|pdf|jpe?g|png|webp)$/i.test(name) && !/^(image\/|application\/pdf|application\/vnd\.openxmlformats)/.test(mime)) {
+    return tg.call('sendMessage', { chat_id: chatId, text: 'ابعتي الشيت Excel أو PDF أو صورة 🙏' });
+  }
   await require('./tracking').sync({ linkLimit: 80, refreshLimit: 0 }).catch(() => {}); // نتأكد إن أرقام الفواتير الجديدة اتربطت
   const f = await tg.call('getFile', { file_id: doc.file_id });
   const r = await fetch(`https://api.telegram.org/file/bot${settings.get('telegram_token')}/${f.file_path}`);
   const buf = Buffer.from(await r.arrayBuffer());
-  const res = apply(require('../xlsxRead').read(buf));
-  log('info', `شيت المتابعة «${doc.file_name}»: ${res.ours} من ${res.rows} — ${JSON.stringify(res.byOutcome)}`);
-  await tg.call('sendMessage', { chat_id: chatId, text: summary(res, doc.file_name) });
+  const res = apply(await readAny(buf, name, mime));
+  log('info', `شيت المتابعة «${name}»: ${res.ours} من ${res.rows} — ${JSON.stringify(res.byOutcome)}`);
+  const imgNote = /xlsx/i.test(name) || /spreadsheetml/.test(mime) ? '' : '\n\n🔎 الشيت ده اتقرا من صورة/PDF — راجعي الأرقام لو حاجة غريبة';
+  await tg.call('sendMessage', { chat_id: chatId, text: summary(res, name) + imgNote });
 }
 
-module.exports = { parseNote, apply, summary, fromTelegram };
+module.exports = { parseNote, apply, summary, fromTelegram, readAny };
