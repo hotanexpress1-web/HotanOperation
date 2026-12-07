@@ -114,6 +114,7 @@ function finance(rows, links, { from, to } = {}) {
     }
   }
   f.ad_spend = Math.round(adSpend(from, to));
+  f.spend_at = require('./util').getState('insights_at') || null;
   f.net = Math.round(f.gross - f.ad_spend);
   const done = f.delivered + f.refused;
   f.delivery_rate = done ? Math.round((f.delivered / done) * 100) : null;

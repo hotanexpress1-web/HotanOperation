@@ -38,7 +38,13 @@ function start() {
   recoverInterrupted().catch((e) => log('warn', 'استرجاع بعد restart: ' + e.message));
   // الأوبريشن: سحب الأوردرات الجديدة/المتعدلة من Shopify كل دقيقتين (احتياطي للـ webhook اللحظي)، وحالة شحنات بوسطة كل نص ساعة
   cron.schedule('*/2 * * * *', () => require('./ops/core').pollShopify().catch((e) => log('warn', 'الأوبريشن — سحب Shopify: ' + e.message)));
-  cron.schedule('3,18,33,48 * * * *', () => require('./jobs/tracking').sync().catch((e) => log('warn', 'تتبع الأوردرات: ' + e.message)));
+  cron.schedule('3,18,33,48 * * * *', async () => {
+    // صرف الإعلانات أول بأول لصفحة التتبع: النهارده كل ربع ساعة، وكل ساعة كمان امبارح (فيسبوك بيعدّل أرقامه متأخر)
+    await require('./jobs/analyze').syncInsights(new Date().getMinutes() < 10 ? 1 : 0)
+      .then(() => require('./jobs/util').setState('insights_at', new Date().toISOString()))
+      .catch((e) => log('warn', 'سحب صرف الإعلانات: ' + e.message));
+    await require('./jobs/tracking').sync().catch((e) => log('warn', 'تتبع الأوردرات: ' + e.message));
+  });
   cron.schedule('7,37 * * * *', () => require('./ops/core').pollBosta().catch((e) => log('warn', 'الأوبريشن — بوسطة: ' + e.message)));
   cron.schedule('* * * * *', async () => {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة

@@ -711,7 +711,7 @@ function financeBox(f) {
   const card = (label, val, cls = '', sub = '') => `<div class="fin-card ${cls}"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   return `
     <div class="fin-row">
-      ${card('📣 صرف الإعلانات', smoney(f.ad_spend))}
+      ${card('📣 صرف الإعلانات', smoney(f.ad_spend), '', f.spend_at ? 'اتحدّث ' + new Date(f.spend_at).toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '')}
       ${card('💵 المحصّل', smoney(f.collected))}
       ${card('📦 تكلفة البضاعة', smoney(f.product_cost))}
       ${card('🚚 الشحن', smoney(f.ship_cost), '', 'اللي اتدفع لشركة الشحن (استلام + رفض)')}
