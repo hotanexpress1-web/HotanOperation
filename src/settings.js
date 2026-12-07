@@ -55,7 +55,8 @@ const DEFAULTS = {
   se_delivery: '80',          // تكلفة الشحن في الفاتورة
   se_invoice_status: '2',     // الحالة الافتراضية (لم يتم التأكيد)
   se_color_map: 'مينت جرين=منت جرين\nزيتي فاتح=زيتي',   // اسم اللون في Shopify=اسمه في Stores Empire
-  se_district_map: '',        // اسم المحافظة في Shopify=اسمها في Stores Empire
+  se_district_map: '',
+  se_check_gov: '1',          // Claude يراجع المحافظة من العنوان ويصلحها لو العميل اختار غلط        // اسم المحافظة في Shopify=اسمها في Stores Empire
   // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
   ...require('./notify').DEFAULTS,
 };

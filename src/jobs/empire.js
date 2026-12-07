@@ -103,6 +103,37 @@ function findDistrict(ctx, province, city) {
   return null;
 }
 
+// Claude بيقرا المدينة والعنوان ويقول المحافظة الصح — لو مش متأكد بنسيب اختيار العميل
+const GOVS = ['القاهرة', 'الجيزة', 'القليوبية', 'الاسكندرية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الاسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'اسيوط', 'سوهاج', 'قنا', 'الاقصر', 'اسوان', 'البحر الاحمر', 'الوادي الجديد', 'مطروح', 'شمال سيناء', 'جنوب سيناء'];
+async function checkGovernorate(province, city, address) {
+  if (settings.get('se_check_gov') === '0' || (!city && !address)) return {};
+  const chosenAr = PROVINCES[enKey(province)] || province || '';
+  try {
+    const claude = require('../clients/claude');
+    const out = await claude.ask({
+      maxTokens: 300,
+      system: 'انت خبير في جغرافيا مصر (المحافظات والمراكز والمدن والأحياء والقرى). رد JSON بس.',
+      messages: [{ role: 'user', content: `عميل مصري ملا بيانات الشحن كده:
+المحافظة اللي اختارها: ${chosenAr || '—'}
+المدينة: ${city || '—'}
+العنوان: ${address || '—'}
+
+العنوان والمدينة في أنهي محافظة فعلًا؟ اختار من: ${GOVS.join('، ')}.
+- لو المدينة/العنوان واضحين إنهم في محافظة تانية غير اللي اختارها (مثلاً «مدينة نصر» = القاهرة، «الهرم» أو «6 أكتوبر» = الجيزة، «شبرا الخيمة» أو «الخانكة» = القليوبية، «المنصورة» = الدقهلية) → sure=true.
+- لو العنوان مش واضح أو اسم مكان موجود في أكتر من محافظة → sure=false.
+{"governorate":"…","sure":true,"reason":"كلمتين: ليه"}` }],
+    });
+    const j = claude.extractJson(out) || {};
+    const g = GOVS.find((x) => key(x) === key(j.governorate));
+    if (!g) return {};
+    const changed = !!(j.sure && key(g) !== key(chosenAr));
+    return { gov: changed ? g : null, changed, reason: String(j.reason || '').slice(0, 80) };
+  } catch (e) {
+    log('warn', 'مراجعة المحافظة: ' + e.message);
+    return {};
+  }
+}
+
 // قيم المقاسات والألوان اللي المنتج بيقبلها
 async function fields(ctx, productId) {
   if (!ctx.fieldCache.has(productId)) ctx.fieldCache.set(productId, await se.req('GET', `/api/storage/storage/get_product_settings/?product_id=${productId}`));
@@ -223,8 +254,13 @@ async function ensureClient(ctx, o, d, plan) {
 async function processOrder(row, ctx) {
   const d = JSON.parse(row.details || '{}');
   const plan = [];
-  const district = findDistrict(ctx, d.province || row.province, d.city);
-  if (!district) throw new Error(`المحافظة «${d.province || row.province || '—'}» مش موجودة في مناطق Stores Empire — ضيفها أو اكتبها في «أسماء المحافظات» في الإعدادات`);
+  // مراجعة المحافظة من العنوان: عملاء كتير بيختاروا محافظة غلط في Shopify
+  const chosen = d.province || row.province;
+  const fix = await checkGovernorate(chosen, d.city, d.address);
+  const gov = fix.gov || chosen;
+  if (fix.changed) plan.push(`⚠️ المحافظة اتصلحت: العميل اختار «${PROVINCES[enKey(chosen)] || chosen}» بس العنوان في «${fix.gov}» (${fix.reason})`);
+  const district = findDistrict(ctx, gov, d.city);
+  if (!district) throw new Error(`المحافظة «${gov || '—'}» مش موجودة في مناطق Stores Empire — ضيفها أو اكتبها في «أسماء المحافظات» في الإعدادات`);
   plan.push(`📍 ${district.name}`);
   // العميل الأول — علشان يتسجل حتى لو حصلت مشكلة في المخزون
   const client = await ensureClient(ctx, row, d, plan);
@@ -305,7 +341,8 @@ async function one(row, cache) {
     const id = r.invoice?.id || r.invoice?.invoice_number || null;
     up.run(row.order_id, row.name, 'done', id ? String(id) : null, row.amount, null, tries);
     log('info', `Stores Empire: ${row.name} اتسجل فاتورة ${id || ''}`);
-    await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — ${Math.round(row.amount)} ج\n${r.plan.join('\n')}`, { cat: 'empire' }).catch(() => {});
+    const fixed = r.plan.find((l) => l.startsWith('⚠️ المحافظة'));
+    await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — ${Math.round(row.amount)} ج${fixed ? '\n' + fixed : ''}\n${r.plan.filter((l) => l !== fixed).join('\n')}`, { cat: 'empire' }).catch(() => {});
     return true;
   } catch (e) {
     up.run(row.order_id, row.name, 'failed', null, row.amount, e.message, tries);
