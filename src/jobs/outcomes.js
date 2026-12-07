@@ -1,7 +1,8 @@
 // موقف التسليم لكل أوردر (بيتسجل من لوحتنا) + ربح كل أوردر اتسلّم + الموقف المالي الكامل
 // الحسبة: الشحن اللي العميل بيدفعه بيروح لشركة الشحن، فإيراد المنتج = المحصّل − الشحن.
 // ربح الأوردر المتسلّم = (المحصّل − الشحن) − القطع المتسلّمة × تكلفة القطعة.
-// الرفض والتهرب: بنخسر الشحن (شركة الشحن بتاخده رايح جاي). «رفض ودفع الشحن»: العميل غطّى الشحن.
+// بندفع الشحن في: الاستلام (العميل بيدفعه معاه) والرفض (خامه / رفض يدفع الشحن). «رفض ودفع الشحن»: العميل غطّاه.
+// تهرب ولاغي والمتابعة: الأوردر متسلّمش ← مفيش شحن علينا.
 const { db } = require('../db');
 const settings = require('../settings');
 
@@ -73,7 +74,8 @@ function calc(row, out) {
     case 'delivered_less': r.collected = out.collected; r.cost = costAll; break;
     case 'partial': r.collected = out.collected; r.cost = avgCost * Math.min(out.qty, pieces); r.pieces = out.qty; break;
     case 'refused_paid': r.collected = out.collected ?? ship; break;
-    case 'refused': case 'evaded': r.shipLoss = ship; break;
+    case 'refused': r.shipLoss = ship; break; // رفض (خامه / رفض يدفع الشحن) ← احنا بندفع الشحن
+    case 'evaded': return r;                  // تهرب: متسلّمش ← مفيش شحن علينا
     default: return r; // لاغي/متابعة: مفيش حركة فلوس
   }
   // المحصّل بيروح منه الشحن لشركة الشحن

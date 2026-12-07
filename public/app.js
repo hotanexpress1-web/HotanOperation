@@ -714,7 +714,7 @@ function financeBox(f) {
       ${card('📣 صرف الإعلانات', smoney(f.ad_spend))}
       ${card('💵 المحصّل', smoney(f.collected))}
       ${card('📦 تكلفة البضاعة', smoney(f.product_cost))}
-      ${card('🚚 الشحن', smoney(f.ship_cost))}
+      ${card('🚚 الشحن', smoney(f.ship_cost), '', 'اللي اتدفع لشركة الشحن (استلام + رفض)')}
       ${card('💰 ربح قبل الإعلانات', smoney(f.gross), f.gross >= 0 ? 'pos' : 'neg')}
       ${card(f.net >= 0 ? '🟢 صافي الربح' : '🔴 صافي الخسارة', smoney(f.net), f.net >= 0 ? 'pos big' : 'neg big', 'بعد الإعلانات — من الأوردرات اللي خلصت بس')}
       ${card('⏳ لسه في الطريق', smoney(f.pending_value), '', 'قيمة قيد التسليم + المتابعة')}
