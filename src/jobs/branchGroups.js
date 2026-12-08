@@ -58,4 +58,21 @@ async function notifyOrder(row, info = {}) {
   for (const c of chats) await tg.call('sendMessage', { chat_id: c, text }).catch((e) => log('warn', `جروب ${c}: ${e.message}`));
 }
 
-module.exports = { notifyOrder, addBranchChat, addAllChat, removeChat, branchNames, branchChats, allChats };
+// تجربة: رسالة أوردر وهمية في كل جروب متسجل
+async function testAll() {
+  const tg = require('../clients/telegram');
+  const n = await branchNames();
+  const fake = { name: '#TEST', created_at: new Date().toISOString(), amount: 478,
+    details: JSON.stringify({ customer: 'عميل تجربة', phone: '01000000000', province: 'القاهرة', city: 'مدينة نصر', address: 'عنوان تجربة — مش أوردر حقيقي', items: [{ title: 'هودي شتوي', variant: 'اسود', qty: 2 }] }) };
+  const out = [];
+  const send = async (chat, label, branch) => {
+    const text = '🧪 تجربة — مش أوردر حقيقي\n\n' + orderText(fake, { serial: 'D-TEST', branch, branchName: label, district: 'القاهره والجيزه والقليوبيه 1' });
+    try { await tg.call('sendMessage', { chat_id: chat, text }); out.push({ chat, label, ok: true }); }
+    catch (e) { out.push({ chat, label, ok: false, error: e.message }); }
+  };
+  for (const [b, chats] of Object.entries(branchChats())) for (const c of chats || []) await send(c, n[b] || 'فرع ' + b, b);
+  for (const c of allChats()) await send(c, 'كل الفروع (مجمّع)', '');
+  return { names: n, sent: out };
+}
+
+module.exports = { testAll, notifyOrder, addBranchChat, addAllChat, removeChat, branchNames, branchChats, allChats };

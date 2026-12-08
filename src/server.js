@@ -456,6 +456,7 @@ app.post('/api/tracking/outcome', wrap(async (req) => {
   if (ss.RESET.includes(req.body.outcome)) return { ...(await ss.resetOrder(String(req.body.id || ''), req.body.outcome)), reset: true };
   return require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body);
 }));
+app.post('/api/tracking/branch-test', wrap(() => require('./jobs/branchGroups').testAll()));
 // رسالة لجروب المتابعة (تقارير)
 app.post('/api/tracking/followup-message', wrap(async (req) => {
   const chat = settings.get('followup_chat_id');
