@@ -338,6 +338,11 @@ app.get('/api/creatives', wrap((req) => {
   return db.prepare(`SELECT c.*, p.name product_name FROM creatives c JOIN products p ON p.id=c.product_id ${where} ORDER BY c.id DESC LIMIT 300`).all(...args)
     .map((c) => ({ ...c, files: JSON.parse(c.files || '[]'), stats: creativeStats(c.id, cairoDate(-2)) }));
 }));
+app.get('/api/creatives/:id/issues', wrap(async (req) => {
+  const c = db.prepare('SELECT meta_ad_id FROM creatives WHERE id=?').get(req.params.id);
+  if (!c?.meta_ad_id) throw new Error('الكريتف ملوش إعلان على فيسبوك');
+  return meta.adIssues(c.meta_ad_id);
+}));
 app.post('/api/creatives/:id/pause', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), false); return { ok: true }; }));
 app.post('/api/creatives/:id/activate', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), true); return { ok: true }; }));
 app.post('/api/creatives/:id/budget', wrap(async (req) => {

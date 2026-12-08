@@ -329,7 +329,7 @@ async function adStatuses(adIds) {
     // ?ids= اتلغى في v26 — بنجيبهم من إعلانات الحساب بفلتر على الـ ids
     const { act } = cfg();
     const d = await graph('GET', `${act}/ads`, {
-      fields: 'id,effective_status,ad_review_feedback,adset{daily_budget}',
+      fields: 'id,effective_status,ad_review_feedback,issues_info,adset{daily_budget,issues_info}',
       filtering: JSON.stringify([{ field: 'id', operator: 'IN', value: ids }]),
       limit: 100,
     });
@@ -339,7 +339,10 @@ async function adStatuses(adIds) {
       if (!a) continue;
       const fb = a.ad_review_feedback?.global || a.ad_review_feedback || null;
       const bud = Number(a.adset?.daily_budget);
-      out[id] = { budget: bud > 0 ? bud / 100 : null, status: a.effective_status || null, review: fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null };
+      // «With issues»: سبب المشكلة من فيسبوك (على الإعلان أو مجموعته)
+      const issues = [...(a.issues_info || []), ...(a.adset?.issues_info || [])].map((i) => i.error_summary || i.error_message).filter(Boolean);
+      const rev = fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null;
+      out[id] = { budget: bud > 0 ? bud / 100 : null, status: a.effective_status || null, review: [rev, ...new Set(issues)].filter(Boolean).join(' | ') || null };
     }
   }
   return out;
@@ -356,7 +359,9 @@ async function adsetBudget(adsetId) {
   return fromMinor(d.daily_budget);
 }
 
-module.exports = { videoSource,
+// تفاصيل مشكلة إعلان واحد (للفحص)
+const adIssues = (adId) => graph('GET', adId, { fields: 'effective_status,issues_info,ad_review_feedback,adset{effective_status,daily_budget,issues_info}' });
+module.exports = { adIssues, videoSource,
   graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,
