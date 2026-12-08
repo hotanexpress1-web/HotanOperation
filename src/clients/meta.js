@@ -64,14 +64,43 @@ async function createSlideshow(imageUrls, { onCreated, existingId } = {}) {
     id = data.id;
     if (onCreated) onCreated(id);
   }
-  for (let i = 0; i < 60; i++) { // لحد 6 دقايق
+  return waitVideo(id);
+}
+
+// بيستنى فيسبوك يجهّز الفيديو (لحد 6 دقايق)
+async function waitVideo(id) {
+  for (let i = 0; i < 60; i++) {
     const st = await graph('GET', id, { fields: 'status' });
     const s = st.status?.video_status;
     if (s === 'ready') return id;
-    if (s === 'error') throw new Error('Meta: فشل تجهيز الفيديو');
+    if (s === 'error') {
+      const why = st.status?.processing_phase?.errors?.[0]?.message || st.status?.uploading_phase?.errors?.[0]?.message || '';
+      throw new Error('Meta: فشل تجهيز الفيديو' + (why ? ' — ' + why : ''));
+    }
     await new Promise((r) => setTimeout(r, 6000));
   }
   throw new Error('Meta: الفيديو اتأخر في التجهيز — هحاول أنشره تاني لوحدي بعد ربع ساعة');
+}
+
+// فيديو صاحب المشروع (اترفع على اللوحة): فيسبوك بيسحبه من اللينك العام بتاعه
+async function uploadVideoUrl(fileUrl, { name, onCreated, existingId } = {}) {
+  const { act } = cfg();
+  let id = existingId;
+  if (!id) {
+    const data = await graph('POST', `${act}/advideos`, { file_url: fileUrl, name: name || undefined });
+    id = data.id;
+    if (onCreated) onCreated(id);
+  }
+  return waitVideo(id);
+}
+
+// صورة الغلاف اللي فيسبوك اختارها للفيديو (null لو لسه مفيش)
+async function videoThumb(id) {
+  try {
+    const d = await graph('GET', `${id}/thumbnails`, { fields: 'uri,is_preferred' });
+    const list = d.data || [];
+    return (list.find((t) => t.is_preferred) || list[0])?.uri || null;
+  } catch { return null; }
 }
 
 // حملة لكل منتج لكل هدف: رسايل (ENGAGEMENT) أو موقع Shopify (SALES بالبيكسل / TRAFFIC من غيره)
@@ -209,18 +238,30 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
 }
 
 // link = لينك المنتج على Shopify (بالـ UTM) لإعلانات الموقع، أو فاضي لإعلانات الرسايل
-async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl, link }) {
+// cards = [{ imageHash, headline }] → إعلان كاروسيل (من 2 لـ 10 كروت)
+async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl, link, cards }) {
   const { act, page } = cfg();
   const cta = ctaFor(link);
   const spec = { page_id: page };
-  if (videoId) {
+  const dest = link || (settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`);
+  if (cards && cards.length) {
+    if (cards.length < 2) throw new Error('الكاروسيل محتاج صورتين على الأقل');
+    spec.link_data = {
+      message,
+      link: dest,
+      child_attachments: cards.slice(0, 10).map((c) => ({ link: dest, image_hash: c.imageHash, name: String(c.headline || headline || '').slice(0, 80), call_to_action: cta })),
+      multi_share_optimized: true,
+      multi_share_end_card: false,
+      call_to_action: cta,
+    };
+  } else if (videoId) {
     spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, call_to_action: cta };
   } else {
     spec.link_data = {
       image_hash: imageHash,
       message,
       name: headline,
-      link: link || (settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`),
+      link: dest,
       call_to_action: cta,
     };
   }
@@ -362,7 +403,7 @@ async function adsetBudget(adsetId) {
 // تفاصيل مشكلة إعلان واحد (للفحص)
 const adIssues = (adId) => graph('GET', adId, { fields: 'effective_status,issues_info,ad_review_feedback,adset{effective_status,daily_budget,issues_info}' });
 module.exports = { adIssues, videoSource,
-  graph, cfg, uploadImage, createSlideshow, ensureCampaign, createAdSet, createCreative, createAd,
+  graph, cfg, uploadImage, createSlideshow, uploadVideoUrl, videoThumb, waitVideo, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,
 };

@@ -11,15 +11,18 @@ const tg = (t, extra = {}) => telegram.send(t, { cat: 'review', ...extra }).catc
 const panelUrl = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 
 // plan: { page: 'pipeline' | 'add' | null, ads: true/false }
-async function hold(product, ids, plan) {
+// approved = كريتفات من صورك/فيديوهاتك: مش محتاجة موافقة، بس بتستنى الدفعة عشان تتنشر معاها
+async function hold(product, ids, plan, approved = []) {
   const st = db.prepare("UPDATE creatives SET status='review', review_ok=NULL, review_plan=? WHERE id=?");
   for (const id of ids) st.run(JSON.stringify(plan), id);
+  const ok = db.prepare("UPDATE creatives SET status='review', review_ok=1, review_plan=? WHERE id=?");
+  for (const id of approved) ok.run(JSON.stringify(plan), id);
   const after = [plan.page && '🛒 تتضاف لصفحة Shopify', plan.ads && '📣 تتعمل إعلانات'].filter(Boolean).join(' و') || 'تفضل مسودة';
-  await tg(`👀 «${product.name}»: اتعمل ${ids.length} كريتف ومستنيين موافقتك قبل أي نشر\nبعد الموافقة الصور الموافق عليها بس هـ${after}.\n\nدوس ✅ أو ❌ تحت كل صورة، أو راجعهم من كارت المنتج في اللوحة${panelUrl() ? `:\n${panelUrl()}` : '.'}`);
+  await tg(`👀 «${product.name}»: اتعمل ${ids.length} كريتف ومستنيين موافقتك قبل أي نشر\nبعد الموافقة الصور الموافق عليها بس هـ${after}.${approved.length ? `\n(ومعاهم ${approved.length} من صورك/فيديوهاتك — دول متوافق عليهم وهيتنشروا مع الدفعة)` : ''}\n\nدوس ✅ أو ❌ تحت كل صورة، أو راجعهم من كارت المنتج في اللوحة${panelUrl() ? `:\n${panelUrl()}` : '.'}`);
   for (const id of ids) {
     const c = db.prepare('SELECT * FROM creatives WHERE id=?').get(id);
     const file = JSON.parse(c.files || '[]')[0];
-    const cap = `C${c.id} · ${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} — «${product.name}»\n📝 ${c.headline || ''}\n💡 ${c.angle || '-'}`;
+    const cap = `C${c.id} · ${require('./media').kindLabel(c.kind)} — «${product.name}»\n📝 ${c.headline || ''}\n💡 ${c.angle || '-'}`;
     const kb = { reply_markup: { inline_keyboard: [[{ text: '✅ تمام', callback_data: `rv:${c.id}:yes` }, { text: '❌ امسحها', callback_data: `rv:${c.id}:no` }]] } };
     if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'review', ...kb }).catch(() => tg(cap, kb));
     else await tg(cap, kb);

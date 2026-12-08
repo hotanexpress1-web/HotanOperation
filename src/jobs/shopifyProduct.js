@@ -69,7 +69,8 @@ async function createForProduct(productId, opts = {}) {
   if (!imgs.length && !(opts.imageUrls || []).length) throw new Error(`«${p.name}» مفيهوش صور — ارفع الصور الأول`);
   // opts.creativeIds → صور الكريتف (كل صورة عليها علامة [C123] عشان تتمسح لوحدها بعدين)
   const cm = creativeMedia(p, opts.creativeIds || []);
-  const imageUrls = [...cm.media, ...(opts.imageUrls || []), ...imgs.map((i) => publicUrl('products/' + i.file))].slice(0, 15);
+  // «صوري بس»: كريتف الصورة نسخة من صورة المنتج (own_…) — منحطّهاش مرتين
+  const imageUrls = [...cm.media, ...(opts.imageUrls || []), ...imgs.filter((i) => !cm.files.includes('own_' + i.file)).map((i) => publicUrl('products/' + i.file))].slice(0, 15);
   const firstUrl = typeof imageUrls[0] === 'string' ? imageUrls[0] : imageUrls[0].url;
   const price = toNum(p.price);
   if (!price) throw new Error(`«${p.name}» مفيهوش سعر صحيح`);
@@ -156,15 +157,15 @@ async function addImages(productId, imageUrls) {
 // ───── صور الكريتف على صفحة المنتج: كل صورة متعلّمة بـ [C123] في الـ alt ─────
 const mark = (id) => `[C${id}]`;
 function creativeMedia(p, creativeIds) {
-  const ids = [], media = [];
+  const ids = [], media = [], files = [];
   for (const id of creativeIds) {
     const c = db.prepare("SELECT id, files FROM creatives WHERE id=? AND kind='image'").get(id);
     const f = c && JSON.parse(c.files || '[]')[0];
     if (!f) continue;
-    ids.push(c.id);
+    ids.push(c.id); files.push(f);
     media.push({ url: publicUrl('creatives/' + f), alt: `${p.name} ${mark(c.id)}` });
   }
-  return { ids, media };
+  return { ids, media, files };
 }
 function markOnShopify(ids, v = 1) {
   for (const id of ids) db.prepare('UPDATE creatives SET on_shopify=? WHERE id=?').run(v, id);

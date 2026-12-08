@@ -56,7 +56,7 @@ function creativesSheet(from) {
   const rows = list.map((c) => {
     const s = creativeStats(c.id, from).recent;
     return [
-      `C${c.id}`, c.pname, c.ad_goal === 'website' ? 'موقع Shopify' : 'رسايل', c.kind === 'video' ? 'فيديو' : 'صورة', c.angle || '', c.headline || '',
+      `C${c.id}`, c.pname, c.ad_goal === 'website' ? 'موقع Shopify' : 'رسايل', ({ video: 'فيديو', clip: 'فيديو من عندك', carousel: 'كاروسيل' }[c.kind] || 'صورة'), c.angle || '', c.headline || '',
       STATUS[c.status] || c.status, n(c.daily_budget), c.batch_date,
       n(s.spend), n(s.impressions), n(s.clicks), r2(s.ctr), n(s.cpm), r2(s.frequency),
       n(s.link_clicks), n(s.lpv), n(s.cost_per_lpv), n(s.atc), n(s.checkout), n(s.px_purchases), n(s.px_value),

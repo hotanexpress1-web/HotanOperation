@@ -30,7 +30,9 @@ Claude يرجّع **بلوك كود واحد** JSON بالشكل ده، وصاح
   "shop_url": "",
   "creatives_per_day": 5,
   "budget_per_creative": 300,
-  "video_enabled": "1",
+  "media_source": "generate",
+  "image_ad_mode": "each",
+  "video_mode": "generate",
   "age_min": 18,
   "age_max": 35,
   "genders": "all",
@@ -45,10 +47,15 @@ Claude يرجّع **بلوك كود واحد** JSON بالشكل ده، وصاح
 | `ad_goal` | `website` (Shopify) أو `messages` (رسايل) |
 | `shop_url` | فاضي = السيستم يعمل الصفحة على Shopify |
 | `ask_weight` | `""` تلقائي · `"1"` اسأل عن الوزن · `"0"` متسألش |
-| `video_enabled` | `"1"` أو `"0"` |
+| `media_source` | `generate` (Gemini يعمل صور جديدة) أو `own` (صور صاحب المشروع زي ما هي) |
+| `image_ad_mode` | `each` (كل صورة إعلان) أو `carousel` (كل الصور في إعلان كاروسيل واحد) |
+| `video_mode` | `generate` (slideshow) · `own` (فيديوهاته، كل فيديو إعلان) · `both` · `none` |
 | `genders` | `all` / `male` / `female` |
 | `geo_regions` | `[]` = مصر كلها، أو أسماء المحافظات بالعربي (`["القاهرة","الجيزة"]`) |
 | `advantage_audience` | `""` زي الإعدادات · `"0"` دقيق · `"1"` Advantage+ |
 | `qty_offers` | عدد القطع والسعر الإجمالي |
 
 أي خانة مش موجودة في الكود بتفضل زي ما هي في النافذة.
+
+> الكود القديم اللي فيه `video_enabled` (`"1"`/`"0"`) لسه شغال: بيتحوّل لـ `video_mode` = `generate`/`none`.
+> سيب `media_source` و`image_ad_mode` و`video_mode` على الافتراضي إلا لو صاحب المشروع قال غير كده.

@@ -368,11 +368,19 @@
     <label>اسأل العميل عن وزنه في صفحة المنتج
       <select name="ask_weight"><option value="">تلقائي — لو المنتج فيه مقاسات</option><option value="1">أيوه، الوزن إجباري</option><option value="0">لأ، متسألش</option></select>
     </label>
+    <div class="two">
+      <label>📸 صور الإعلانات
+        <select name="media_source"><option value="generate">✨ Gemini يعمل صور جديدة من صوري</option><option value="own">📸 صوري بس (زي ما هي، من غير موافقة)</option></select>
+      </label>
+      <label>🖼 إعلانات الصور
+        <select name="image_ad_mode"><option value="each">كل صورة إعلان لوحدها</option><option value="carousel">🎠 كل الصور في إعلان واحد (كاروسيل)</option></select>
+      </label>
+    </div>
     <div class="three">
-      <label>كريتف في اليوم<input name="creatives_per_day" type="number" min="1" max="10" value="5"></label>
-      <label>ميزانية الكريتف (ج/يوم)<input name="budget_per_creative" type="number" min="50" value="300"></label>
-      <label>واحد منهم فيديو
-        <select name="video_enabled"><option value="1">أيوه</option><option value="0">لأ</option></select>
+      <label>كريتف في اليوم <small>(لـ Gemini)</small><input name="creatives_per_day" type="number" min="1" max="10" value="5"></label>
+      <label>ميزانية الإعلان (ج/يوم)<input name="budget_per_creative" type="number" min="50" value="300"></label>
+      <label>🎬 الفيديو
+        <select name="video_mode"><option value="generate">فيديو السيستم (slideshow)</option><option value="own">📹 فيديوهاتي (كل فيديو إعلان)</option><option value="both">الاتنين</option><option value="none">من غير فيديو</option></select>
       </label>
     </div>
     <div class="three">
@@ -399,6 +407,9 @@
     </label>
     <label id="newImgsLbl">صور المنتج الأساسية (اختياري — بتترفع مع الحفظ، وتقدر تزوّد بعدين من الكارت)
       <input type="file" id="newImgs" accept="image/jpeg,image/png,image/webp" multiple>
+    </label>
+    <label>فيديوهات المنتج (اختياري — mp4 أو mov، كل فيديو بيبقى إعلان لوحده لو «الفيديو» = فيديوهاتي أو الاتنين)
+      <input type="file" id="newVids" accept="video/mp4,video/quicktime,video/webm,.mov,.m4v" multiple>
     </label>
     </div>
     <div class="dlg-foot">

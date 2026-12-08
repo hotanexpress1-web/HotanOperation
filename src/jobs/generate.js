@@ -205,23 +205,38 @@ async function generateForProduct(product, { force = false, publish = true, skip
     const r = await require('./shopifyProduct').createForProduct(product.id);
     return { skipped: r.pending ? 'عملت صفحة Shopify كمسودة — وافق عليها على تليجرام وبعدها دوس «اعمل كريتف» تاني' : 'Shopify' };
   }
+  const M = require('./media');
+  const own = M.mediaSource(product) === 'own';
   const refs = loadRefImages(product.id);
-  if (!refs.length) throw new Error(`«${product.name}» مفيهوش صور أساسية`);
+  if (!refs.length && !(own && M.wantsOwnVideo(product) && M.unusedVideos(product.id).length)) throw new Error(`«${product.name}» مفيهوش صور أساسية`);
 
   // سقف الأمان على إجمالي الصرف اليومي
   const cap = Number(settings.get('daily_spend_cap')) || Infinity;
   const room = cap - committedBudget();
-  let count = Math.min(product.creatives_per_day, Math.floor(room / product.budget_per_creative));
+  const roomAds = Math.floor(room / product.budget_per_creative);
+  // «صوري بس»: الإعلانات من صورك وفيديوهاتك الجديدة (اللي معملتش بيها إعلان قبل كده)
+  const ownPlan = own ? M.planOwn(product, roomAds) : null;
+  if (own && !ownPlan.ads && roomAds > 0) {
+    return { skipped: 'مفيش صور أو فيديوهات جديدة من عندك — كل اللي رفعته اتعمل بيه إعلانات قبل كده. ارفع جديد' };
+  }
+  let count = own ? ownPlan.ads : Math.min(product.creatives_per_day, roomAds);
   if (count <= 0) {
     const msg = `⚠️ «${product.name}»: مفيش كريتف جديد النهارده عشان إجمالي ميزانيات الإعلانات الشغالة وصل للسقف (${cap} ج/يوم). وقّف إعلانات خسرانة أو ارفع السقف من الإعدادات.`;
     await telegram.send(msg, { cat: 'publishing' }).catch(() => {});
     return { skipped: 'السقف' };
   }
-  const withVideo = !!product.video_enabled && count >= 3;
+  const withVideo = !own && M.wantsGenVideo(product) && count >= 3;
+  // فيديوهاتك المرفوعة (وضع «ولّد صور»): كل فيديو إعلان لوحده في حدود السقف
+  const clips = own ? ownPlan.clips : (M.wantsOwnVideo(product) ? M.unusedVideos(product.id).slice(0, Math.max(0, roomAds - count)) : []);
+  const clipsLeft = own ? 0 : (M.wantsOwnVideo(product) ? M.unusedVideos(product.id).length - clips.length : 0);
   const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
+  const carousel = M.imageAdMode(product) === 'carousel';
+  const what = own
+    ? [ownPlan.images.length && `${ownPlan.images.length} صورة من صورك${carousel && ownPlan.images.length >= 2 ? ' (في إعلان كاروسيل)' : ' (كل صورة إعلان)'}`, ownPlan.slideshow && 'فيديو slideshow من صورك', clips.length && `${clips.length} فيديو من فيديوهاتك (كل فيديو إعلان)`].filter(Boolean).join(' + ')
+    : `${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''}${carousel ? ' — الصور هتتجمع في إعلان كاروسيل' : ''}${clips.length ? ` + ${clips.length} فيديو من فيديوهاتك (كل فيديو إعلان)` : ''}`;
   await tg(publish
-    ? `🎨 بدأت أشتغل على «${product.name}»\nهعمل ${count} كريتف${withVideo ? ' (منهم فيديو واحد)' : ''} — كل واحد إعلان لوحده بميزانية ${product.budget_per_creative} ج/يوم.\nالإجمالي: ${count * product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳`
-    : `🎨 بدأت أعمل ${count} كريتف لـ «${product.name}»${withVideo ? ' (منهم فيديو واحد)' : ''} — من غير إعلانات (هيفضلوا مسودة).`);
+    ? `🎨 بدأت أشتغل على «${product.name}»\nهعمل: ${what}\nكل إعلان بميزانية ${product.budget_per_creative} ج/يوم.\n\nهبعتلك هنا مع كل إعلان يتنشر ⏳${(own ? ownPlan.skipped : clipsLeft) > 0 ? `\n⚠️ ${own ? ownPlan.skipped : clipsLeft} من صورك/فيديوهاتك هتستنى الدفعة الجاية عشان سقف الأمان` : ''}`
+    : `🎨 بدأت أعمل لـ «${product.name}»: ${what} — من غير إعلانات (هيفضلوا مسودة).`);
 
   // الاستهداف التفصيلي (مرة واحدة للمنتج وبعدين بيتحفظ)
   try {
@@ -252,9 +267,11 @@ async function generateForProduct(product, { force = false, publish = true, skip
     await tg(`⚠️ مقدرتش أجهز الاهتمامات لـ «${product.name}» (${e.message}) — هكمّل بالسن والنوع بس.`);
   }
 
-  const plan = await planConcepts(product, count, withVideo);
-  const created = [];
+  const created = [];   // كريتفات Gemini (محتاجة موافقتك)
+  const ownIds = [];    // من صورك وفيديوهاتك (من غير موافقة)
   const imageFiles = [];
+  const plan = own ? { images: [] } : await planConcepts(product, count, withVideo);
+  if (own) ownIds.push(...await M.buildOwnImages(product, ownPlan, today));
   for (const concept of plan.images) {
     try {
       const img = await makeImage(product, concept, refs);
@@ -298,19 +315,23 @@ async function generateForProduct(product, { force = false, publish = true, skip
     }
   }
 
-  if (!created.length) {
+  if (clips.length) ownIds.push(...await M.buildClips(product, clips, today));
+
+  if (!created.length && !ownIds.length) {
     await tg(`❌ «${product.name}»: مفيش ولا كريتف اتعمل — شوف «السجل» في اللوحة.`);
     return { created: 0, published: 0 };
   }
-  if (created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل).`);
+  if (!own && created.length < count) await tg(`⚠️ اتعمل ${created.length} من ${count} كريتف بس (الباقي فشل في الصور — التفاصيل في السجل).`);
 
-  // موافقة الصور: كل حاجة بتقف هنا لحد ما توافق (من اللوحة أو تليجرام) — ومفيش حاجة بتتنشر على Shopify ولا فيسبوك قبلها
+  // موافقة الصور: صور Gemini بتقف هنا لحد ما توافق (من اللوحة أو تليجرام) — ومفيش حاجة بتتنشر على Shopify ولا فيسبوك قبلها
+  // صورك وفيديوهاتك مش محتاجين موافقة: لو فيه صور Gemini مستنية، بيستنوا معاها (متوافق عليهم) ويتنشروا مع بعض
   const review = require('./review');
-  if (review.enabled() && !skipReview) {
+  if (review.enabled() && !skipReview && created.length) {
     const page = onCreated ? 'pipeline' : (addToPage && product.shopify_product_id && product.shopify_status === 'active') ? 'add' : null;
-    await review.hold(product, created, { page, ads: !!publish });
-    return { created: created.length, published: 0, review: true };
+    await review.hold(product, created, { page, ads: !!publish }, ownIds);
+    return { created: created.length + ownIds.length, published: 0, review: true };
   }
+  created.push(...ownIds);
 
   if (onCreated) await onCreated(created);
   else if (addToPage && product.shopify_product_id && product.shopify_status === 'active') {
@@ -334,6 +355,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
 async function publishWithReport(product, created) {
   const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
   let ok = 0;
+  created = require('./media').groupCarousel(product, created);
   for (let i = 0; i < created.length; i++) {
     const id = created[i];
     const good = await publishCreative(id);
@@ -341,12 +363,13 @@ async function publishWithReport(product, created) {
     const n = `${i + 1} من ${created.length}`;
     if (good) {
       ok++;
-      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
+      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${require('./media').kindLabel(c.kind)} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
       const file = JSON.parse(c.files || '[]')[0];
       // الفيديو: نبعته نفسه لو فيسبوك ادّانا لينكه، وإلا أول صورة منه
-      const vsrc = c.kind === 'video' && c.meta_video_id ? await require('../clients/meta').videoSource(c.meta_video_id) : null;
-      if (vsrc) await telegram.sendVideo(vsrc, cap, { cat: 'publishing' }).catch(() => (file ? telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }) : tg(cap)).catch(() => tg(cap)));
-      else if (file) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }).catch(() => tg(cap));
+      const vsrc = ['video', 'clip'].includes(c.kind) && c.meta_video_id ? await require('../clients/meta').videoSource(c.meta_video_id) : null;
+      const photo = c.kind === 'clip' ? null : file; // الفيديو المرفوع ملفه فيديو مش صورة
+      if (vsrc) await telegram.sendVideo(vsrc, cap, { cat: 'publishing' }).catch(() => (photo ? telegram.sendPhoto(publicUrl('creatives/' + photo), cap, { cat: 'publishing' }) : tg(cap)).catch(() => tg(cap)));
+      else if (photo) await telegram.sendPhoto(publicUrl('creatives/' + file), cap, { cat: 'publishing' }).catch(() => tg(cap));
       else await tg(cap);
     } else {
       await tg(`❌ الإعلان ${n} فشل — C${c.id}\n${(c.error || '').slice(0, 300)}`);
@@ -365,6 +388,12 @@ async function runDaily({ productId, force = false } = {}) {
     const lines = [];
     for (const p of products) {
       try {
+        // «صوري بس» ومفيش جديد: مش غلط — مفيش حاجة تتعمل النهارده
+        const M = require('./media');
+        if (M.mediaSource(p) === 'own' && !M.unusedImages(p.id).length && !(M.wantsOwnVideo(p) && M.unusedVideos(p.id).length)) {
+          lines.push(`• ${p.name}: 📸 مفيش صور أو فيديوهات جديدة من عندك — ارفع جديد عشان يتعمل إعلانات`);
+          continue;
+        }
         // نفس فحص زرار النشر: لو البيكسل/الرصيد/الحساب فيهم مشكلة منصرفش على كريتفات هتفشل
         const pf = await require('./pipeline').preflight(p.id, { creative: true, shopify: false, ads: true });
         if (pf.errors.length) { lines.push(`• ${p.name}: ⛔ موقف (متصرفش حاجة)\n   - ${pf.errors.join('\n   - ')}`); continue; }

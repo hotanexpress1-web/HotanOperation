@@ -61,7 +61,20 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
   const perDay = Number(p.creatives_per_day) || 0, budget = Number(p.budget_per_creative) || 0;
   const website = shopify || p.ad_goal === 'website';
 
-  if (creative) {
+  const M = require('./media');
+  const own = M.mediaSource(p) === 'own';
+  const newVids = M.wantsOwnVideo(p) ? M.unusedVideos(p.id).length : 0;
+  if (creative && own) {
+    // «صوري بس»: مش محتاج Gemini — محتاج صور أو فيديوهات جديدة متعملش بيها إعلان قبل كده
+    const newImgs = M.unusedImages(p.id).length;
+    if (!newImgs && !newVids) errors.push(imgs
+      ? 'كل صورك وفيديوهاتك اتعمل بيها إعلانات قبل كده — ارفع صور أو فيديوهات جديدة (أو غيّر «صور الإعلانات» لـ «ولّد صور جديدة»)'
+      : 'مفيش صور ولا فيديوهات للمنتج — ارفعهم الأول من كارت المنتج');
+    if (!imgs && (shopify || website)) errors.push('صفحة Shopify محتاجة صورة واحدة على الأقل للمنتج — ارفع صورة');
+    if (!settings.get('anthropic_key')) warnings.push('مفتاح Claude مش متحط — نص الإعلانات هيبقى اسم المنتج والسعر بس');
+    if (M.videoMode(p) === 'own' && !newVids && newImgs) warnings.push('اخترت «فيديوهاتي» بس مفيش فيديو جديد مرفوع — هيتعمل إعلانات صور بس');
+  }
+  if (creative && !own) {
     if (!imgs) errors.push('مفيش صور للمنتج — ارفع صور الهودي الأول');
     if (!settings.get('anthropic_key')) errors.push('مفتاح Claude مش متحط في الإعدادات');
     if (!settings.get('gemini_key')) errors.push('مفتاح Gemini مش متحط في الإعدادات');
@@ -111,7 +124,7 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
         } catch (e) { warnings.push('مقدرتش أتأكد من البيكسل: ' + e.message); }
       } else if (website) warnings.push('مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic (زيارات) مش Conversion (شرا)');
 
-      const n = creative ? perDay : db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='draft'").get(p.id).n;
+      const n = creative ? (own ? M.planOwn(p, 1e9).ads : perDay + newVids) : db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='draft'").get(p.id).n;
       const total = n * budget;
       try {
         const b = await require('./balance').getBalance();
@@ -123,7 +136,7 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
       const cap = Number(settings.get('daily_spend_cap')) || Infinity;
       const room = cap - require('./generate').committedBudget();
       if (room < budget) errors.push(`إجمالي ميزانيات الإعلانات الشغالة وصل لسقف الأمان (${cap} ج/يوم) — ارفعه من الإعدادات أو وقّف إعلانات`);
-      else if (creative && room < total) warnings.push(`سقف الأمان هيسمح بـ ${Math.floor(room / budget)} إعلان بس من ${perDay}`);
+      else if (creative && room < total) warnings.push(`سقف الأمان هيسمح بـ ${Math.floor(room / budget)} إعلان بس من ${n}`);
     }
     const recent = db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND created_at >= datetime('now','-30 minutes')").get(p.id).n;
     if (creative && recent) warnings.push(`اتعمل ${recent} كريتف للمنتج ده في آخر نص ساعة — متأكد إنك عايز دفعة تانية؟`);

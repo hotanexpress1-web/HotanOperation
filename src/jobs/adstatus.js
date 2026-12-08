@@ -75,11 +75,11 @@ async function feedPosts() {
 // فيديو فشل عشان فيسبوك اتأخر في تجهيزه → نعيد النشر بنفس الفيديو (لحد 4 مرات)
 async function retryVideos() {
   const rows = db.prepare(`SELECT c.id, p.name FROM creatives c JOIN products p ON p.id=c.product_id
-    WHERE c.kind='video' AND c.status='failed' AND c.meta_video_id IS NOT NULL AND c.error LIKE '%اتأخر في التجهيز%' AND COALESCE(c.feed_tries,0) < 4`).all();
+    WHERE c.kind IN ('video','clip') AND c.status='failed' AND c.meta_video_id IS NOT NULL AND c.error LIKE '%اتأخر في التجهيز%' AND COALESCE(c.feed_tries,0) < 4`).all();
   for (const r of rows) {
     db.prepare('UPDATE creatives SET feed_tries=COALESCE(feed_tries,0)+1 WHERE id=?').run(r.id);
     try {
-      await require('./publish').publishCreative(r.id);
+      if (!await require('./publish').publishCreative(r.id)) continue; // لسه فاشل — المحاولة الجاية بعد ربع ساعة
       db.prepare('UPDATE creatives SET feed_tries=0 WHERE id=?').run(r.id);
       const cap = `✅ فيديو C${r.id} («${r.name}») اتجهّز واتنشر إعلانه`;
       const vid = db.prepare('SELECT meta_video_id FROM creatives WHERE id=?').get(r.id).meta_video_id;

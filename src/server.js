@@ -126,7 +126,7 @@ app.get('/api/overview', wrap((req) => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'media_source', 'image_ad_mode', 'video_mode'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -137,7 +137,8 @@ app.get('/api/products', wrap((req) => {
     const ws = db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND c.ad_goal='website' AND i.date>=?`).get(p.id, since).s;
     return {
       ...p,
-      images: db.prepare('SELECT id, file FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
+      images: db.prepare('SELECT id, file, ad_used FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
+      videos: db.prepare('SELECT id, file, ad_used FROM product_videos WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
       week_orders: o.n, week_revenue: Math.round(o.rev), week_cpo: o.n ? Math.round(ws / o.n) : null,
@@ -177,6 +178,12 @@ function checkGoal(o) {
     o.geo_regions = JSON.stringify([...new Set(ok)]);
   }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
+  if ('media_source' in o && !['generate', 'own'].includes(o.media_source)) throw new Error('اختيار «صور الإعلانات» غلط');
+  if ('image_ad_mode' in o && !['each', 'carousel'].includes(o.image_ad_mode)) throw new Error('اختيار «إعلانات الصور» غلط');
+  if ('video_mode' in o && !['generate', 'own', 'both', 'none'].includes(o.video_mode)) throw new Error('اختيار «الفيديو» غلط');
+  // video_enabled (القديم) ماشي مع video_mode: فيديو السيستم = generate أو both
+  if ('video_mode' in o) o.video_enabled = ['generate', 'both'].includes(o.video_mode) ? 1 : 0;
+  else if ('video_enabled' in o) o.video_mode = Number(o.video_enabled) ? 'generate' : 'none';
   if (o.ask_weight === '') o.ask_weight = null;
   if (o.advantage_audience === '') o.advantage_audience = null;
   if (o.shop_url && !/^https?:\/\/\S+$/.test(o.shop_url)) throw new Error('لينك المنتج لازم يبدأ بـ https://');
@@ -320,6 +327,31 @@ app.post('/api/products/:id/own-creative', uploadCreative.array('images', 10), (
     .then((r) => log('info', `كريتف جاهز: ${JSON.stringify(r)}`)).catch((e) => log('error', `كريتف جاهز: ${e.message}`));
   res.json({ ok: true, message: `اترفع ${files.length} — بيتنشر دلوقتي، النتيجة هتوصلك على تليجرام` });
 });
+// فيديوهات المنتج: كل فيديو بيتعمل بيه إعلان لوحده (لو «الفيديو» = فيديوهاتي أو الاتنين)
+const uploadVideo = multer({
+  storage: multer.diskStorage({
+    destination: path.join(DATA_DIR, 'media', 'products'),
+    filename: (req, file, cb) => cb(null, `v${req.params.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${(path.extname(file.originalname) || '.mp4').toLowerCase().replace(/^\.(?!mp4$|mov$|m4v$|webm$).*/, '.mp4')}`),
+  }),
+  limits: { fileSize: 500 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^video\/(mp4|quicktime|webm|x-m4v)$/.test(file.mimetype)),
+});
+app.post('/api/products/:id/videos', uploadVideo.array('videos', 10), wrap((req) => {
+  if (!db.prepare('SELECT id FROM products WHERE id=?').get(req.params.id)) throw new Error('المنتج مش موجود');
+  for (const f of req.files || []) db.prepare('INSERT INTO product_videos (product_id, file) VALUES (?, ?)').run(req.params.id, f.filename);
+  if (!(req.files || []).length) throw new Error('ارفع فيديو mp4 أو mov');
+  log('info', `المنتج #${req.params.id}: اترفع ${(req.files || []).length} فيديو`);
+  return { uploaded: req.files.length };
+}));
+app.delete('/api/videos/:id', wrap((req) => {
+  const v = db.prepare('SELECT * FROM product_videos WHERE id=?').get(req.params.id);
+  if (v) {
+    // لو اتعمل بيه إعلان، الملف بيفضل (نسخة الكريتف ليها لينك لوحدها) — بنمسح نسخة المنتج بس
+    fs.rmSync(path.join(DATA_DIR, 'media', 'products', v.file), { force: true });
+    db.prepare('DELETE FROM product_videos WHERE id=?').run(v.id);
+  }
+  return { ok: true };
+}));
 app.delete('/api/images/:id', wrap((req) => {
   const img = db.prepare('SELECT * FROM product_images WHERE id=?').get(req.params.id);
   if (img) {

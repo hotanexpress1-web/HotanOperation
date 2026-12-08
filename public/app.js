@@ -8,7 +8,7 @@ const MODES = {
   analyze_only: { label: '🟡 تحليل بس', hint: 'الإعلانات الحالية شغالة وبتتحلل — من غير كريتف جديد' },
   off: { label: '🔴 مقفول', hint: 'مفيش كريتف جديد ولا تحليل' },
 };
-const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر', review: 'مستني موافقتك', rejected: 'اترفضت' };
+const STATUS = { live: 'شغال', paused: 'متوقف', failed: 'فشل', draft: 'مسودة', publishing: 'بيتنشر', review: 'مستني موافقتك', rejected: 'اترفضت', grouped: 'جوه كاروسيل' };
 let APPROVAL = true; // إعداد «استنى موافقتي على الصور»
 const REVIEW = {};   // قراراتك على الصور قبل ما تبعتها: { creativeId: true/false }
 // حالة الإعلان على فيسبوك نفسه
@@ -19,6 +19,12 @@ const FB = {
   CAMPAIGN_PAUSED: ['Campaign paused', 'الحملة متوقفة', 'off'], ARCHIVED: ['Archived', 'متأرشف', 'off'], DELETED: ['Deleted', 'اتمسح', 'off'],
 };
 const fbPill = (c) => { if (!c.meta_status) return ''; const f = FB[c.meta_status] || [c.meta_status, c.meta_status, 'off']; return `<span class="fb-pill ${f[2]}" title="${esc(f[1])}${c.meta_review ? ' — ' + esc(c.meta_review) : ''}">FB: ${f[0]}</span>`; };
+// صورة الكريتف في اللوحة — الفيديو المرفوع (clip) ملفه فيديو مش صورة
+const isVid = (f) => /\.(mp4|mov|m4v|webm)$/i.test(String(f || ''));
+const cImg = (f) => (!f ? '' : isVid(f) ? `<video src="/media/creatives/${esc(f)}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="/media/creatives/${esc(f)}" loading="lazy">`);
+const KBADGE = { video: ['▶', '▶ فيديو'], clip: ['📹', '📹 فيديوك'], carousel: ['🎠', '🎠 كاروسيل'] };
+const kBadge = (k, long) => (KBADGE[k] ? `<span>${KBADGE[k][long ? 1 : 0]}</span>` : '');
+const KIND_TXT = { image: '🖼 صورة', video: '🎬 فيديو', clip: '📹 فيديو من عندك', carousel: '🎠 كاروسيل' };
 
 let products = [];
 
@@ -188,6 +194,18 @@ async function loadHome() {
   renderProducts();
 }
 
+// اختيارات الميديا للمنتج (صور الإعلانات / إعلانات الصور / الفيديو)
+const vMode = (p) => (['generate', 'own', 'both', 'none'].includes(p.video_mode) ? p.video_mode : (Number(p.video_enabled) ? 'generate' : 'none'));
+const VMODE_TXT = { generate: '🎬 فيديو السيستم (slideshow)', own: '📹 فيديوهاتي (كل فيديو إعلان)', both: '🎬 + 📹 الاتنين', none: 'من غير فيديو' };
+const newImgs = (p) => p.images.filter((i) => !i.ad_used).length;
+const newVids = (p) => (p.videos || []).filter((v) => !v.ad_used).length;
+const ownNew = (p) => [newImgs(p) && `${newImgs(p)} صورة جديدة`, ['own', 'both'].includes(vMode(p)) && newVids(p) && `${newVids(p)} فيديو`].filter(Boolean).join(' + ') || 'مفيش جديد — ارفع';
+function mediaHint(p) {
+  const src = p.media_source === 'own' ? '📸 صوري بس' : '✨ Gemini يعمل صور جديدة';
+  const ads = p.image_ad_mode === 'carousel' ? '🎠 الصور في إعلان كاروسيل واحد' : '🖼 كل صورة إعلان لوحدها';
+  return `${src} · ${ads} · ${VMODE_TXT[vMode(p)]}`;
+}
+
 function renderProducts() {
   const box = $('#products');
   if (!products.length) { box.innerHTML = '<div class="empty">ضيف أول منتج وارفع صوره الأساسية</div>'; return; }
@@ -198,8 +216,9 @@ function renderProducts() {
         <button class="btn small ghost" data-edit>تعديل</button>
       </div>
       <div class="thumbs">
-        ${p.images.map((i) => `<div class="thumb"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delimg="${i.id}" title="مسح">✕</button></div>`).join('')}
-        <label class="thumb add" title="رفع صور">+<input type="file" accept="image/*" multiple hidden data-upload></label>
+        ${p.images.map((i) => `<div class="thumb ${p.media_source === 'own' && i.ad_used ? 'used' : ''}"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delimg="${i.id}" title="مسح">✕</button></div>`).join('')}
+        ${(p.videos || []).map((v) => `<div class="thumb ${v.ad_used ? 'used' : ''}"><video src="/media/products/${esc(v.file)}#t=0.5" muted playsinline preload="metadata"></video><span class="vbadge">▶</span><button data-delvid="${v.id}" title="مسح">✕</button></div>`).join('')}
+        <label class="thumb add" title="رفع صور أو فيديوهات">+<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.m4v" multiple hidden data-upload></label>
       </div>
       <div class="modes">
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
@@ -208,6 +227,7 @@ function renderProducts() {
       ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint warn-txt">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
+      <div class="mode-hint">${mediaHint(p)}</div>
       <div class="mode-hint">📍 ${(() => { try { const a = JSON.parse(p.geo_regions || '[]'); return a.length ? a.length + ' محافظة' : 'مصر كلها'; } catch { return 'مصر كلها'; } })()}</div>
       <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
       <div class="p-stats">
@@ -221,7 +241,7 @@ function renderProducts() {
       ${reviewBox(p)}
       ${adsTable(p)}
       <div class="pipe">
-        <label><input type="checkbox" data-step="creative" checked> 🎨 كريتف جديد <small>(${num(p.creatives_per_day)})</small></label>
+        <label><input type="checkbox" data-step="creative" checked> ${p.media_source === 'own' ? `📸 إعلانات من صورك <small>(${ownNew(p)})</small>` : `🎨 كريتف جديد <small>(${num(p.creatives_per_day)}${newVids(p) && ['own', 'both'].includes(vMode(p)) ? ` + ${newVids(p)} فيديو` : ''})</small>`}</label>
         <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : '(بصور الكريتف)'}</small></label>
         <label><input type="checkbox" data-step="ads" checked> 📣 إعلان <small data-adkind>${p.ad_goal === 'website' || p.shop_url ? 'Conversion' : 'رسايل'}</small></label>
         <button class="btn primary" data-pipe>🚀 نشر</button>
@@ -273,7 +293,7 @@ function reviewBox(p) {
       <div class="rv-grid">
         ${list.map((c) => `
           <div class="rv-item ${st(c) === true ? 'yes' : st(c) === false ? 'no' : ''}" data-rv="${c.id}">
-            <a href="/media/creatives/${esc(c.files[0] || '')}" target="_blank" class="rv-img">${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}${c.kind === 'video' ? '<span>▶ فيديو</span>' : ''}</a>
+            <a href="/media/creatives/${esc(c.files[0] || '')}" target="_blank" class="rv-img">${cImg(c.files[0])}${kBadge(c.kind, true)}</a>
             <div class="rv-cap"><b>C${c.id}</b> ${esc(c.headline || '')}</div>
             <details class="rv-post"><summary>البوست</summary><div>${esc(c.post_text || '').replace(/\n/g, '<br>')}</div></details>
             <div class="rv-btns">
@@ -302,7 +322,7 @@ function adsTable(p) {
   const cost = (s, a) => { const r = res(s, a); return r ? Math.round(s.spend / r) : null; };
   const row = (a) => `
     <div class="ad-row ${a.status}" data-cid="${a.id}">
-      <div class="ad-img">${a.files[0] ? `<img src="/media/creatives/${esc(a.files[0])}" loading="lazy">` : ''}${a.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="ad-img">${cImg(a.files[0])}${kBadge(a.kind)}</div>
       <div class="ad-main">
         <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
         ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
@@ -352,12 +372,24 @@ $('#products').addEventListener('click', async (e) => {
     const st = {};
     card.querySelectorAll('[data-step]').forEach((c) => { st[c.dataset.step] = c.checked; });
     if (!st.creative && !st.shopify && !st.ads) return toast('علّم على خطوة واحدة على الأقل', true);
-    if (st.creative && !p.images.length) return toast('ارفع صور المنتج الأول', true);
+    const own = p.media_source === 'own';
+    const vids = ['own', 'both'].includes(vMode(p)) ? newVids(p) : 0;
+    if (st.creative && own && !newImgs(p) && !vids) return toast(p.images.length || (p.videos || []).length ? 'كل صورك وفيديوهاتك اتعمل بيها إعلانات قبل كده — ارفع جديد' : 'ارفع صور أو فيديوهات المنتج الأول', true);
+    if (st.creative && !own && !p.images.length) return toast('ارفع صور المنتج الأول', true);
     const lines = [];
-    if (st.creative) lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد`);
+    const carousel = p.image_ad_mode === 'carousel';
+    if (st.creative && own) {
+      const n = newImgs(p);
+      if (n) lines.push(`📸 ${n} صورة من صورك هتتعمل إعلانات ${carousel && n >= 2 ? `— كلهم في إعلان كاروسيل واحد${n > 10 ? ' (كل 10 صور كاروسيل)' : ''}` : '— كل صورة إعلان لوحدها'} (من غير موافقة)`);
+      if (n && ['generate', 'both'].includes(vMode(p))) lines.push('🎬 + فيديو slideshow من صورك (إعلان لوحده)');
+      if (vids) lines.push(`📹 ${vids} فيديو من فيديوهاتك — كل فيديو إعلان لوحده`);
+    } else if (st.creative) {
+      lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد${carousel ? ' — الصور هتتجمع في إعلان كاروسيل واحد' : ''}`);
+      if (vids) lines.push(`📹 + ${vids} فيديو من فيديوهاتك — كل فيديو إعلان لوحده`);
+    }
     if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
-    if (st.ads) lines.push(`📣 ${st.creative ? `${p.creatives_per_day} إعلان` : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل واحد${st.creative ? ` — الإجمالي ${p.creatives_per_day * p.budget_per_creative} ج/يوم` : ''}`);
-    if (st.creative && APPROVAL) lines.push('\n👀 الصور هتستنى موافقتك هنا (أو على تليجرام) — مفيش حاجة هتتنشر قبلها');
+    if (st.ads) lines.push(`📣 ${st.creative ? 'الإعلانات' : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل إعلان${st.creative && !own ? ` — حوالي ${(carousel ? 2 : p.creatives_per_day) * p.budget_per_creative + vids * p.budget_per_creative} ج/يوم` : ''}`);
+    if (st.creative && APPROVAL && !own) lines.push('\n👀 الصور هتستنى موافقتك هنا (أو على تليجرام) — مفيش حاجة هتتنشر قبلها');
     if (!await uiConfirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
     pipeBtn.disabled = true;
     try {
@@ -424,6 +456,10 @@ $('#products').addEventListener('click', async (e) => {
   if (b.dataset.mode) {
     await act(null, () => api(`/products/${id}/mode`, { body: { mode: b.dataset.mode } }), MODES[b.dataset.mode].label);
     loadHome();
+  } else if (b.dataset.delvid) {
+    if (!await uiConfirm('تمسح الفيديو ده؟ (لو اتعمل بيه إعلان، الإعلان بيفضل زي ما هو)')) return;
+    await act(b, () => api(`/videos/${b.dataset.delvid}`, { method: 'DELETE' }));
+    loadHome();
   } else if (b.dataset.delimg) {
     if (!await uiConfirm('تمسح الصورة دي؟')) return;
     await act(b, () => api(`/images/${b.dataset.delimg}`, { method: 'DELETE' }));
@@ -455,12 +491,30 @@ $('#products').addEventListener('click', async (e) => {
 $('#products').addEventListener('change', async (e) => {
   if (!e.target.matches('[data-upload]')) return;
   const id = e.target.closest('.product').dataset.id;
-  const fd = new FormData();
-  for (const f of e.target.files) fd.append('images', f);
-  toast('بيرفع الصور...');
-  await act(null, () => api(`/products/${id}/images`, { body: fd }), 'الصور اترفعت ✅');
+  await uploadMedia(id, [...e.target.files]);
   loadHome();
 });
+
+// صور وفيديوهات المنتج: الصور لـ /images والفيديوهات لـ /videos
+async function uploadMedia(id, files) {
+  const vids = files.filter((f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name));
+  const imgs = files.filter((f) => !vids.includes(f));
+  const big = vids.find((f) => f.size > 500 * 1024 * 1024);
+  if (big) { toast(`الفيديو «${big.name}» أكبر من 500 ميجا — صغّره الأول`, true); return; }
+  const out = [];
+  if (imgs.length) {
+    const fd = new FormData(); imgs.forEach((f) => fd.append('images', f));
+    toast('بيرفع الصور...');
+    try { const r = await api(`/products/${id}/images`, { body: fd }); out.push(`${r.uploaded} صورة`); } catch (x) { toast('الصور مترفعتش: ' + x.message, true); }
+  }
+  if (vids.length) {
+    const fd = new FormData(); vids.forEach((f) => fd.append('videos', f));
+    toast(`بيرفع ${vids.length} فيديو... (ممكن ياخد دقايق — متقفلش الصفحة)`);
+    try { const r = await api(`/products/${id}/videos`, { body: fd }); out.push(`${r.uploaded} فيديو`); } catch (x) { toast('الفيديو مترفعش: ' + x.message + ' (mp4 أو mov، أقل من 500 ميجا)', true); }
+  }
+  if (out.length) toast(`اترفع ${out.join(' و')} ✅`);
+  return out;
+}
 
 // ───── المحافظات ─────
 // القايمة جوه الصفحة نفسها (مش محتاجة السيرفر) — نفس اللي في src/geo.js
@@ -510,9 +564,10 @@ function openProduct(p) {
     f.querySelector(`[name=geo_mode][value=${sel.length ? 'some' : 'all'}]`).checked = true;
     geoSync();
   });
+  f.video_mode.value = p ? vMode(p) : 'generate';
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   $('#pasteArea').classList.add('hidden'); $('#pasteArea').value = '';
-  $('#newImgs').value = '';
+  $('#newImgs').value = ''; $('#newVids').value = '';
   $$('.filled', f).forEach((el) => el.classList.remove('filled'));
   dlg.showModal();
 }
@@ -530,7 +585,7 @@ function parseProductCode(text) {
 }
 function fillProduct(j) {
   const f = $('#productForm');
-  const ALIAS = { title: 'name', notes: 'creative_notes', interests: 'interest_keywords', cost: 'unit_cost', compare_at_price: 'old_price', gender: 'genders', video: 'video_enabled' };
+  const ALIAS = { title: 'name', notes: 'creative_notes', interests: 'interest_keywords', cost: 'unit_cost', compare_at_price: 'old_price', gender: 'genders', video: 'video_enabled', media: 'media_source', image_ads: 'image_ad_mode', video_source: 'video_mode' };
   const list = (v, sep) => (Array.isArray(v) ? v.join(sep) : v);
   let n = 0;
   for (let [k, v] of Object.entries(j)) {
@@ -546,6 +601,8 @@ function fillProduct(j) {
       });
       n++; continue;
     }
+    // الكود القديم: video_enabled → اختيار «الفيديو» (لو الكود مفيهوش video_mode)
+    if (k === 'video_enabled') { if ('video_mode' in j) continue; k = 'video_mode'; v = (v === true || String(v) === '1') ? 'generate' : 'none'; }
     const el = f.elements[k];
     if (!el || el instanceof RadioNodeList || el.type === 'hidden' || el.type === 'file') continue;
     if (k === 'qty_offers') v = Array.isArray(v) ? v.map((o) => (typeof o === 'object' ? `${o.qty} = ${o.total}` : o)).join('\n') : v;
@@ -597,7 +654,7 @@ $('#productForm').addEventListener('submit', async (e) => {
   delete body.geo_mode; delete body.geo;
   if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
   body.geo_regions = geoSome ? geoSel : [];
-  for (const k of ['creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max']) body[k] = Number(body[k]);
+  for (const k of ['creatives_per_day', 'budget_per_creative', 'age_min', 'age_max']) body[k] = Number(body[k]);
   body.unit_cost = body.unit_cost === '' ? null : Number(body.unit_cost);
   // الأخطاء بتظهر جوه النافذة (التوست بيبقى ورا النافذة ومش باين)
   const err = $('#productErr');
@@ -606,13 +663,10 @@ $('#productForm').addEventListener('submit', async (e) => {
   try {
     const r = await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
     // الصور اللي اخترتها في النافذة بتترفع بعد الحفظ
-    const files = $('#newImgs').files;
-    if (files.length) {
-      const fd = new FormData();
-      for (const fl of files) fd.append('images', fl);
-      await api(`/products/${id || r.id}/images`, { body: fd }).catch((x) => toast('المنتج اتحفظ بس الصور مترفعتش: ' + x.message, true));
-    }
-    dlg.close(); toast(r?.message || (files.length ? `اتحفظ ✅ و${files.length} صورة اترفعت` : 'اتحفظ ✅')); loadHome();
+    const files = [...$('#newImgs').files, ...$('#newVids').files];
+    dlg.close();
+    const up = files.length ? await uploadMedia(id || r.id, files) : [];
+    toast(r?.message || (up?.length ? `اتحفظ ✅ واترفع ${up.join(' و')}` : 'اتحفظ ✅')); loadHome();
   } catch (x) {
     err.textContent = '⚠️ ' + x.message;
     err.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -638,9 +692,9 @@ async function loadCreatives() {
     const s = c.stats.lifetime, r = c.stats.recent;
     return `<div class="creative" data-id="${c.id}">
       <div class="media">
-        ${c.files[0] ? `<img src="/media/creatives/${esc(c.files[0])}" loading="lazy">` : ''}
+        ${cImg(c.files[0])}
         <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span>
-        <span class="kind">${c.kind === 'video' ? '🎬 فيديو' : '🖼 صورة'} · ${c.ad_goal === 'website' ? '🛒' : '💬'} · C${c.id}</span>
+        <span class="kind">${KIND_TXT[c.kind] || KIND_TXT.image} · ${c.ad_goal === 'website' ? '🛒' : '💬'} · C${c.id}</span>
         ${c.meta_status ? `<span class="fb-on-media">${fbPill(c)}</span>` : ''}
       </div>
       <div class="body">
@@ -967,7 +1021,7 @@ function laRow(p, c, a, flat) {
   return `
     <div class="la-row ${live ? '' : 'off'}" data-id="${a.id}">
       <label class="la-check" title="${live ? 'اختار عشان توقفه مع غيره' : ''}">${live ? `<input type="checkbox" data-la-sel="${a.id}" ${LA.sel.has(a.id) ? 'checked' : ''}>` : ''}</label>
-      <div class="ad-img la-img">${a.file ? `<img src="/media/creatives/${esc(a.file)}" loading="lazy">` : ''}${a.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="ad-img la-img">${cImg(a.file)}${kBadge(a.kind)}</div>
       <div class="la-name">
         <div><b>C${a.id}</b>${flat ? ` · ${esc(p.name)} ${GOAL[c.goal].i}` : ''} <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)}</div>
         <div class="muted la-angle">${esc(a.angle || a.headline || '')}</div>
@@ -1123,7 +1177,7 @@ function renderHourly(snap) {
   const scen = (at) => d.rates.map((r, i) => `<span class="${i === ri ? 'cur' : ''}">${r}%: ${pl(at[i])}</span>`).join('');
   const card = (c) => `
     <div class="h-card ${VERDICT[c.verdict]?.c || ''}">
-      <div class="ad-img">${c.file ? `<img src="/media/creatives/${esc(c.file)}" loading="lazy">` : ''}${c.kind === 'video' ? '<span>▶</span>' : ''}</div>
+      <div class="ad-img">${cImg(c.file)}${kBadge(c.kind)}</div>
       <div class="h-main">
         <div class="h-title"><b>C${c.id}</b> · ${esc(c.product)} ${c.goal === 'website' ? '🛒' : '💬'} <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span></div>
         ${c.angle ? `<div class="muted h-angle">${esc(c.angle)}</div>` : ''}

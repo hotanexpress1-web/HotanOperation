@@ -40,8 +40,29 @@ async function publishCreative(creativeId) {
       db.prepare('UPDATE products SET meta_campaign_id=? WHERE id=?').run(campaignId, product.id);
     }
 
-    let imageHash, videoId, thumbUrl;
-    if (c.kind === 'video') {
+    let imageHash, videoId, thumbUrl, cards;
+    if (c.kind === 'clip') {
+      // فيديو صاحب المشروع زي ما هو
+      videoId = await meta.uploadVideoUrl(publicUrl('creatives/' + files[0]), {
+        name: `C${c.id} · ${product.name}`,
+        existingId: c.meta_video_id,
+        onCreated: (id) => db.prepare('UPDATE creatives SET meta_video_id=? WHERE id=?').run(id, c.id),
+      });
+      thumbUrl = await meta.videoThumb(videoId);
+      if (!thumbUrl) {
+        const img = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id);
+        if (!img) throw new Error('فيسبوك لسه معملش غلاف للفيديو ومفيش صورة للمنتج أحطها غلاف');
+        thumbUrl = publicUrl('products/' + img.file);
+      }
+    } else if (c.kind === 'carousel') {
+      // كل الصور في إعلان واحد — عنوان كل كارت من الكريتف بتاع الصورة
+      const parts = db.prepare('SELECT files, headline FROM creatives WHERE grouped_in=? ORDER BY id').all(c.id);
+      const heads = new Map(parts.map((x) => [JSON.parse(x.files || '[]')[0], x.headline]));
+      cards = [];
+      for (const f of files.slice(0, 10)) {
+        cards.push({ imageHash: await meta.uploadImage(fs.readFileSync(path.join(DATA_DIR, 'media', 'creatives', f))), headline: heads.get(f) || c.headline });
+      }
+    } else if (c.kind === 'video') {
       videoId = await meta.createSlideshow(files.map((f) => publicUrl('creatives/' + f)), {
         existingId: c.meta_video_id,
         onCreated: (id) => db.prepare('UPDATE creatives SET meta_video_id=? WHERE id=?').run(id, c.id),
@@ -62,7 +83,7 @@ async function publishCreative(creativeId) {
       require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`, { cat: 'publishing' }).catch(() => {});
       adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
     }
-    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link });
+    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link, cards });
     const adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
 
     let postId = null;

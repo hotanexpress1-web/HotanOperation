@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS creatives (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
   batch_date TEXT,
-  kind TEXT NOT NULL DEFAULT 'image',        -- image | video
+  kind TEXT NOT NULL DEFAULT 'image',        -- image | video (slideshow) | clip (فيديو مرفوع) | carousel
   angle TEXT,
   headline TEXT,
   post_text TEXT,
@@ -163,7 +163,21 @@ function CREATE_EXTRA() {
     // أول مرة: صور الكريتف القديمة للمنتجات اللي ليها صفحة كانت بتتضاف للصفحة — نعلّمها عشان زرار «🗑 من Shopify» يظهر
     if (!had) db.exec("UPDATE creatives SET on_shopify=1 WHERE kind='image' AND status IN ('live','paused','draft','failed') AND product_id IN (SELECT id FROM products WHERE shopify_product_id IS NOT NULL)");
   }
-  add('creatives', 'scene_key', 'TEXT');                            // المشهد/الكادر اللي اتاخد من بنك الأفكار (عشان ميتكررش)
+  add('creatives', 'scene_key', 'TEXT');
+  // ميديا صاحب المشروع: صوره تتعمل بيها إعلانات بدل صور Gemini، وفيديوهاته كل واحد إعلان لوحده
+  add('products', 'media_source', "TEXT NOT NULL DEFAULT 'generate'");  // generate (Gemini يعمل صور) | own (صوري بس)
+  add('products', 'image_ad_mode', "TEXT NOT NULL DEFAULT 'each'");     // each (كل صورة إعلان) | carousel (كل الصور في إعلان واحد)
+  add('products', 'video_mode', 'TEXT');                                // generate (slideshow) | own (فيديوهاتي) | both | none — فاضي = زي video_enabled
+  add('product_images', 'ad_used', 'INTEGER NOT NULL DEFAULT 0');       // الصورة اتعمل بيها إعلان (وضع «صوري بس») — متتكررش
+  db.exec(`CREATE TABLE IF NOT EXISTS product_videos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    file TEXT NOT NULL,                      -- في media/products
+    ad_used INTEGER NOT NULL DEFAULT 0,      -- اتعمل بيه إعلان خلاص
+    created_at TEXT DEFAULT (datetime('now'))
+  )`);
+  // كاروسيل: صور الدفعة بتتجمع في كريتف واحد kind='carousel' — والصور نفسها status='grouped' وgrouped_in=رقمه
+  add('creatives', 'grouped_in', 'INTEGER');                            // المشهد/الكادر اللي اتاخد من بنك الأفكار (عشان ميتكررش)
   // تقرير السحب والربح كل ساعة — نسخة محفوظة من كل تقرير عشان يتعرض في اللوحة (صفحة «تقرير الساعة»)
   db.exec(`CREATE TABLE IF NOT EXISTS spend_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

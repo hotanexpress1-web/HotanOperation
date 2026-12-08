@@ -153,7 +153,7 @@ section[data-page] { animation: fade .22s ease; }
 .p-head .price { color: var(--muted); font-size: 13px; }
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
 .thumb { position: relative; width: 62px; height: 62px; border-radius: 12px; overflow: hidden; background: var(--bg2); border: 1px solid var(--line-soft); margin: 0; }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; }
 .thumb button { position: absolute; top: 3px; left: 3px; background: rgba(0,0,0,.65); border: 0; color: #fff; border-radius: 7px; width: 22px; height: 22px; line-height: 20px; cursor: pointer; font-size: 12px; padding: 0; }
 .thumb.add { display: grid; place-items: center; border: 1.5px dashed var(--line); cursor: pointer; color: var(--muted); font-size: 24px; font-weight: 400; transition: .15s; }
 .thumb.add:hover { border-color: var(--accent); color: var(--accent); }
@@ -181,7 +181,7 @@ section[data-page] { animation: fade .22s ease; }
 .ad-row { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .ad-row.paused, .ad-row.failed { opacity: .75; }
 .ad-img { position: relative; width: 48px; height: 60px; flex: none; border-radius: 9px; overflow: hidden; background: var(--panel2); }
-.ad-img img { width: 100%; height: 100%; object-fit: cover; }
+.ad-img img, .ad-img video { width: 100%; height: 100%; object-fit: cover; }
 .ad-img span { position: absolute; inset: auto 4px 4px auto; background: rgba(0,0,0,.6); color: #fff; font-size: 10px; border-radius: 4px; padding: 0 4px; }
 .ad-main { flex: 1; min-width: 0; }
 .ad-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -203,7 +203,7 @@ section[data-page] { animation: fade .22s ease; }
 .creative-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; }
 .creative { background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); }
 .creative .media { aspect-ratio: 4/5; background: var(--bg2); position: relative; }
-.creative .media img { width: 100%; height: 100%; object-fit: cover; }
+.creative .media img, .creative .media video { width: 100%; height: 100%; object-fit: cover; }
 .creative .tag { position: absolute; top: 8px; right: 8px; padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
 .tag { display: inline-block; }
 .tag.live { background: var(--green); color: #052a1b; }
@@ -571,7 +571,7 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .rv-item.yes { border-color: var(--green); }
 .rv-item.no { border-color: var(--red); opacity: .55; }
 .rv-img { position: relative; display: block; aspect-ratio: 4/5; border-radius: 8px; overflow: hidden; background: var(--panel2); }
-.rv-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-img img, .rv-img video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rv-img span { position: absolute; inset-inline-start: 6px; bottom: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
 .rv-cap { font-size: 12px; line-height: 1.4; }
 .rv-post summary { font-size: 11px; color: var(--muted); cursor: pointer; }
@@ -608,3 +608,8 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 
 .t-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
 .t-pager .muted:last-child { margin-inline-start: auto; }
+
+/* ميديا صاحب المشروع: فيديو المنتج في الكارت + علامة «اتعمل بيها إعلان» */
+.thumb .vbadge { position: absolute; bottom: 3px; right: 3px; background: rgba(0,0,0,.65); color: #fff; border-radius: 6px; font-size: 10px; padding: 1px 5px; }
+.thumb.used::after { content: '✓ اتعمل إعلان'; position: absolute; inset: auto 0 0 0; background: rgba(0,0,0,.55); color: #fff; font-size: 9px; text-align: center; padding: 1px 0; }
+.thumb.used .vbadge { bottom: 15px; }
