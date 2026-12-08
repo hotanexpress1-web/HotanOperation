@@ -495,6 +495,50 @@ $('#products').addEventListener('change', async (e) => {
   loadHome();
 });
 
+// نافذة المنتج: الصور والفيديوهات بتتجمع فوق بعض (اختار واحدة واحدة أو كذا مرة، أو اسحبهم وارميهم على الخانة)
+// كل ملف بيظهر صغير وعليه ✕ تشيله بيه — وبيترفعوا كلهم مع «حفظ»
+const picks = { img: [], vid: [] };
+const pickKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+function addPicks(kind, files) {
+  const isV = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+  const added = [];
+  for (const f of files) {
+    const k = isV(f) ? 'vid' : f.type.startsWith('image/') ? 'img' : null;
+    if (!k) continue;
+    if (picks[k].some((x) => pickKey(x) === pickKey(f))) continue;
+    f._url = URL.createObjectURL(f);
+    picks[k].push(f); added.push(f.name);
+  }
+  renderPicks();
+  if (added.length) toast(`اتضاف: ${added.join('، ')} ✅ (${picks.img.length} صورة · ${picks.vid.length} فيديو)`);
+}
+function renderPicks() {
+  for (const k of ['img', 'vid']) {
+    const box = $(k === 'img' ? '#newImgsList' : '#newVidsList');
+    if (!box) continue;
+    box.innerHTML = picks[k].map((f, i) => `<div class="pick" title="${esc(f.name)}">${k === 'img' ? `<img src="${f._url}">` : `<video src="${f._url}#t=0.5" muted playsinline preload="metadata"></video><span class="vbadge">▶</span>`}<button type="button" data-unpick="${k}:${i}" title="شيل">✕</button></div>`).join('')
+      + (picks[k].length ? `<small class="pick-count">${picks[k].length} ${k === 'img' ? 'صورة' : 'فيديو'}</small>` : '');
+  }
+}
+for (const [id, k] of [['#newImgs', 'img'], ['#newVids', 'vid']]) {
+  const inp = $(id);
+  inp.addEventListener('change', () => { addPicks(k, [...inp.files]); inp.value = ''; });
+  const zone = inp.closest('label');
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drop-on'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drop-on'));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('drop-on'); addPicks(k, [...e.dataTransfer.files]); });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unpick]');
+  if (!b) return;
+  e.preventDefault();
+  const [k, i] = b.dataset.unpick.split(':');
+  const [f] = picks[k].splice(Number(i), 1);
+  if (f?._url) URL.revokeObjectURL(f._url);
+  renderPicks();
+  toast(`اتشالت: ${f?.name || ''}`);
+});
+
 // صور وفيديوهات المنتج: الصور لـ /images والفيديوهات لـ /videos
 async function uploadMedia(id, files) {
   const vids = files.filter((f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name));
@@ -567,7 +611,7 @@ function openProduct(p) {
   f.video_mode.value = p ? vMode(p) : 'generate';
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   $('#pasteArea').classList.add('hidden'); $('#pasteArea').value = '';
-  $('#newImgs').value = ''; $('#newVids').value = '';
+  $('#newImgs').value = ''; $('#newVids').value = ''; picks.img = []; picks.vid = []; renderPicks();
   $$('.filled', f).forEach((el) => el.classList.remove('filled'));
   dlg.showModal();
 }
@@ -663,7 +707,7 @@ $('#productForm').addEventListener('submit', async (e) => {
   try {
     const r = await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
     // الصور اللي اخترتها في النافذة بتترفع بعد الحفظ
-    const files = [...$('#newImgs').files, ...$('#newVids').files];
+    const files = [...picks.img, ...picks.vid];
     dlg.close();
     const up = files.length ? await uploadMedia(id || r.id, files) : [];
     toast(r?.message || (up?.length ? `اتحفظ ✅ واترفع ${up.join(' و')}` : 'اتحفظ ✅')); loadHome();
