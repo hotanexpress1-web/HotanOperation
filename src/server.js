@@ -443,11 +443,25 @@ app.post('/api/tracking/sheet', multer({ storage: multer.memoryStorage(), limits
     if (!req.file) throw new Error('ارفع ملف Excel');
     await require('./jobs/tracking').sync({ linkLimit: 80, refreshLimit: 0 }).catch(() => {});
     const fu = require('./jobs/followup');
-    const r = fu.apply(await fu.readAny(req.file.buffer, req.file.originalname, req.file.mimetype));
+    const r = await fu.apply(await fu.readAny(req.file.buffer, req.file.originalname, req.file.mimetype));
     res.json({ ok: true, ...r, message: fu.summary(r, req.file.originalname) });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
-app.post('/api/tracking/outcome', wrap((req) => require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body)));
+app.post('/api/tracking/outcome', wrap(async (req) => {
+  const ss = require('./jobs/seStatus');
+  // تدوير / مغلق / لم يرد / تهرب ← يرجع «لم يتم التأكيد» هنا وفي Stores Empire
+  if (ss.RESET.includes(req.body.outcome)) return { ...(await ss.resetOrder(String(req.body.id || ''), req.body.outcome)), reset: true };
+  return require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body);
+}));
+app.post('/api/empire/reset-invoice', wrap(async (req) => ({ ok: await require('./jobs/seStatus').resetInvoice(String(req.body.serial || '').trim()) })));
+// مرة واحدة: المواقف القديمة (تدوير/مغلق/لم يرد/تهرب) ترجع لم يتم التأكيد
+app.post('/api/tracking/reset-old', wrap(async () => {
+  const ss = require('./jobs/seStatus');
+  const rows = db.prepare(`SELECT order_id, outcome FROM order_outcomes WHERE outcome IN (${ss.RESET.map(() => '?').join(',')})`).all(...ss.RESET);
+  const out = { total: rows.length, ok: 0, fail: [] };
+  for (const r of rows) { try { await ss.resetOrder(r.order_id, r.outcome); out.ok++; } catch (e) { out.fail.push(e.message); } }
+  return out;
+}));
 app.post('/api/tracking/sync', wrap(() => require('./jobs/tracking').sync({ linkLimit: 150, refreshLimit: 300 })));
 app.get('/api/orders/products', wrap(() => require('./jobs/orders').productNames()));
 app.get('/api/orders.xlsx', (req, res) => {

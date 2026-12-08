@@ -34,8 +34,14 @@ function parseNote(raw, amount) {
 }
 
 // الشيت ← تحديث المواقف. بيرجّع ملخص للرد في الجروب
-function apply(sheets, { dry = false } = {}) {
-  const res = { rows: 0, ours: 0, byOutcome: {}, unknown: [], kept: [], notFound: 0 };
+async function apply(sheets, { dry = false } = {}) {
+  const ss = require('./seStatus');
+  const res = { rows: 0, ours: 0, byOutcome: {}, unknown: [], kept: [], notFound: 0, reset: 0, resetOthers: 0, resetFail: [] };
+  // تدوير / مغلق / لم يرد / تهرب ← الفاتورة ترجع «لم يتم التأكيد» في Stores Empire (حتى لو مش أوردرنا)
+  const resetSE = async (serial, label) => {
+    if (dry) return true;
+    try { await ss.resetInvoice(serial); return true; } catch (e) { res.resetFail.push(`${label || serial}: ${e.message}`); return false; }
+  };
   const links = db.prepare('SELECT order_id, serial FROM se_links WHERE serial IS NOT NULL').all();
   const bySerial = new Map(links.map((l) => [String(l.serial).toUpperCase(), l.order_id]));
   const orders = db.prepare("SELECT order_id, name, amount, details FROM shopify_orders WHERE cancelled=0 AND created_at >= datetime('now','-60 days')").all();
@@ -55,7 +61,12 @@ function apply(sheets, { dry = false } = {}) {
       res.rows++;
       let oid = bySerial.get(serial);
       if (!oid && cPhone >= 0) { const o = byPhone.get(local10(r[cPhone])); if (o) oid = o.order_id; }
-      if (!oid) { res.notFound++; continue; }
+      if (!oid) {
+        res.notFound++;
+        const pn = parseNote(cNote >= 0 ? r[cNote] : null, Number(r[cAmount]) || 0);
+        if (pn && ss.RESET.includes(pn.outcome) && (await resetSE(serial))) res.resetOthers++;
+        continue;
+      }
       res.ours++;
       const ord = byId.get(oid) || db.prepare('SELECT order_id, name, amount FROM shopify_orders WHERE order_id=?').get(oid);
       const note = cNote >= 0 ? r[cNote] : null;
@@ -65,6 +76,12 @@ function apply(sheets, { dry = false } = {}) {
       const cur = outcomes.getOutcome(oid);
       if (cur && outcomes.OUTCOMES[cur.outcome]?.final && !outcomes.OUTCOMES[p.outcome]?.final) { res.kept.push(`${ord?.name} (${outcomes.OUTCOMES[cur.outcome].label})`); continue; }
       res.byOutcome[p.outcome] = (res.byOutcome[p.outcome] || 0) + 1;
+      if (ss.RESET.includes(p.outcome)) {
+        // يرجع «لم يتم التأكيد» هنا وهناك (من غير موقف عندنا)
+        if (!dry) db.prepare('DELETE FROM order_outcomes WHERE order_id=?').run(oid);
+        if (await resetSE(serial, ord?.name)) res.reset++;
+        continue;
+      }
       if (!dry) {
         const tomorrow = new Date(Date.now() + 26 * 3600e3).toISOString().slice(0, 10);
         try { outcomes.setOutcome(oid, { ...p, postponed_to: p.outcome === 'postponed' ? tomorrow : null, note: note ? `من الشيت: ${String(note).trim()}` : 'من الشيت: خرج للتوصيل' }); }
@@ -77,10 +94,12 @@ function apply(sheets, { dry = false } = {}) {
 
 function summary(res, fileName) {
   const O = outcomes.OUTCOMES;
+  const resetLine = res.reset || res.resetOthers || res.resetFail.length
+    ? `\n\n🔄 رجعت «لم يتم التأكيد» في Stores Empire: ${res.reset} من أوردراتنا${res.resetOthers ? ` + ${res.resetOthers} فاتورة تانية` : ''} (تدوير / مغلق / لم يرد / تهرب)${res.resetFail.length ? `\n⚠️ مقدرتش أرجّع: ${res.resetFail.slice(0, 10).join('، ')}` : ''}` : '';
   const lines = Object.entries(res.byOutcome).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${O[k]?.icon || ''} ${O[k]?.label || k}: ${n}`);
   return `📋 قريت الشيت${fileName ? ` «${fileName}»` : ''}
 ${res.rows} فاتورة — ${res.ours} بتوعنا${res.notFound ? ` (${res.notFound} مش بتوعنا)` : ''}
-${lines.length ? '\n' + lines.join('\n') : ''}${res.kept.length ? `\n\n🔒 سبت موقفهم النهائي زي ما هو: ${res.kept.join('، ')}` : ''}${res.unknown.length ? `\n\n❓ مش فاهم الموقف — حطه من اللوحة:\n• ${res.unknown.slice(0, 20).join('\n• ')}` : ''}`;
+${lines.length ? '\n' + lines.join('\n') : ''}${res.kept.length ? `\n\n🔒 سبت موقفهم النهائي زي ما هو: ${res.kept.join('، ')}` : ''}${resetLine}${res.unknown.length ? `\n\n❓ مش فاهم الموقف — حطه من اللوحة:\n• ${res.unknown.slice(0, 20).join('\n• ')}` : ''}`;
 }
 
 // صورة أو PDF للشيت ← Claude يقرا الجدول ← نفس شكل الإكسيل
@@ -124,7 +143,7 @@ async function fromTelegram(doc, chatId) {
   const f = await tg.call('getFile', { file_id: doc.file_id });
   const r = await fetch(`https://api.telegram.org/file/bot${settings.get('telegram_token')}/${f.file_path}`);
   const buf = Buffer.from(await r.arrayBuffer());
-  const res = apply(await readAny(buf, name, mime));
+  const res = await apply(await readAny(buf, name, mime));
   log('info', `شيت المتابعة «${name}»: ${res.ours} من ${res.rows} — ${JSON.stringify(res.byOutcome)}`);
   const imgNote = /xlsx/i.test(name) || /spreadsheetml/.test(mime) ? '' : '\n\n🔎 الشيت ده اتقرا من صورة/PDF — راجعي الأرقام لو حاجة غريبة';
   await tg.call('sendMessage', { chat_id: chatId, text: summary(res, name) + imgNote });

@@ -900,7 +900,7 @@ $('#tList').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = Object.fromEntries(new FormData(f)); body.id = f.dataset.ocform;
   const r = await act(f.querySelector('button'), () => api('/tracking/outcome', { body }));
-  if (r) { toast(r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
+  if (r) { toast(r.reset ? `🔄 رجع «لم يتم التأكيد»${r.se ? ' هنا وفي Stores Empire (' + r.serial + ')' : ''}` : r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
 });
 $('#tSheet').addEventListener('click', () => {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.pdf,image/*';
