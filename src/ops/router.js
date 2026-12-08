@@ -398,7 +398,7 @@ router.post('/api/sync', wrap(async () => {
 
 // ───── الصفحة نفسها ─────
 router.get('/style.css', (req, res) => res.sendFile(path.join(PUB, 'style.css')));
-router.use(express.static(path.join(PUB, 'ops'), { index: 'index.html' }));
-router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));
+router.use(express.static(path.join(PUB, 'ops-old'), { index: 'index.html' }));
+router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops-old', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));
 
 module.exports = router;

@@ -13,30 +13,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="ops.css">
+<link rel="stylesheet" href="op.css">
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
-  <symbol id="i-orders" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
   <symbol id="i-stock" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></symbol>
-  <symbol id="i-pick" viewBox="0 0 24 24"><path d="M9 5h10M9 12h10M9 19h10"/><path d="m3.5 5 1.2 1.2L7 4M3.5 12l1.2 1.2L7 11M3.5 19l1.2 1.2L7 18"/></symbol>
   <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.6.2 4.4 2 5 4.9"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4"/><path d="M5 12h10"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></symbol>
-  <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.4 1.9 1.6 3.2 3.5 4l1-1 2 .8v1.2c-3.6.4-7.2-3-7-6.5h1.2l.8 2z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
-  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
 </svg>
 
 <section id="login" class="hidden">
   <form id="loginForm" class="login-card">
     <div class="logo-mark">H</div>
     <h1>الأوبريشن</h1>
-    <p class="muted">Hotan Express — الطلبات والمخزن والشحن</p>
+    <p class="muted">Hotan Express</p>
     <input name="username" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="off" spellcheck="false" dir="ltr" required>
     <input type="password" name="password" placeholder="كلمة السر" autocomplete="current-password" required>
     <button class="btn primary">دخول</button>
@@ -48,112 +44,103 @@
   <header class="topbar">
     <div class="brand"><span class="logo-mark sm">H</span><span class="page-title" id="pageTitle"></span></div>
     <div class="top-right">
-      <span class="live-dot" id="liveDot" title="بيتحدّث لوحده">● مباشر</span>
-      <button class="me-chip" id="meBtn" type="button"><span id="meIcon"></span><span id="meName"></span></button>
+      <button class="att-chip hidden" id="attChip" type="button"></button>
+      <button class="me-chip" id="meBtn" type="button"><span>👤</span><span id="meName"></span></button>
     </div>
   </header>
 
   <nav id="nav" class="nav" aria-label="القايمة">
     <div class="nav-brand"><span class="logo-mark sm">H</span> الأوبريشن</div>
-    <button data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>الشغل</span><i class="badge js-work hidden"></i></button>
-    <button data-tab="orders"><svg class="ic"><use href="#i-orders"/></svg><span>الأوردرات</span></button>
-    <button data-tab="picking" data-roles="admin,warehouse"><svg class="ic"><use href="#i-pick"/></svg><span>التجهيز</span></button>
-    <button data-tab="stock" data-roles="admin,warehouse"><svg class="ic"><use href="#i-stock"/></svg><span>الستوك</span><i class="badge js-low hidden"></i></button>
-    <button data-tab="team" data-roles="admin"><svg class="ic"><use href="#i-team"/></svg><span>الفريق</span></button>
-    <button data-tab="settings" data-roles="admin" class="nav-desk"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
+    <button data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>الرئيسية</span></button>
+    <button data-tab="users" data-sec="users"><svg class="ic"><use href="#i-team"/></svg><span>المستخدمين</span></button>
+    <button data-tab="stock" data-sec="stock"><svg class="ic"><use href="#i-stock"/></svg><span>المخزون</span><i class="badge js-neg hidden"></i></button>
+    <button data-tab="settings" data-admin class="nav-desk"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
     <button class="nav-desk nav-logout js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
   </nav>
 
   <main>
-    <!-- الشغل: الطوابير حسب الدور + الأرقام -->
+    <!-- الرئيسية: الحضور + الشهر بتاعي + الأقسام -->
     <section data-page="home">
       <div class="hello" id="hello"></div>
-      <div class="queues" id="queues"></div>
-      <div id="kpiBox" class="hidden">
-        <div class="row-head"><h2>الأرقام</h2></div>
-        <div class="range-bar js-range">
-          <button data-range="today">النهارده</button><button data-range="yesterday">امبارح</button><button data-range="7d">آخر ٧ أيام</button><button data-range="30d">آخر ٣٠ يوم</button><button data-range="all">الإجمالي</button>
+      <div id="attBox"></div>
+      <div id="myMonth"></div>
+      <div class="row-head"><h2>الأقسام</h2></div>
+      <div class="sec-grid" id="secGrid"></div>
+    </section>
+
+    <!-- المستخدمين -->
+    <section data-page="users" class="hidden">
+      <div class="seg sub-tabs" id="uTabs"><button data-v="team" class="on">👥 الموظفين</button><button data-v="att">🕘 الحضور</button><button data-v="pay">💵 المرتبات</button></div>
+      <div id="uTeam">
+        <div class="row-head"><div><h2>الموظفين</h2><div class="muted">كل موظف بيوزر وكلمة سر، والأدمن بيعلّم الأقسام اللي يشوفها. «رقم الموظف» بيتكتب في عمود «شركة» في شيت الطباعة.</div></div>
+          <button class="btn primary js-admin" id="addUser">+ موظف جديد</button></div>
+        <div id="users" class="users"></div>
+      </div>
+      <div id="uAtt" class="hidden">
+        <div class="o-tools">
+          <select id="attUser" class="w-auto"></select>
+          <input type="month" id="attMonth" class="w-auto">
+          <button class="btn ghost js-money" id="attAdd">+ تسجيل يدوي</button>
+          <button class="btn ghost js-money" id="excAdd">🏖 يوم إجازة / إذن</button>
         </div>
-        <div class="stats" id="kpis"></div>
+        <div id="attSum" class="stats"></div>
+        <div id="attDays"></div>
       </div>
-      <div class="row-head"><h2 id="homeQTitle">محتاج شغل دلوقتي</h2><button class="btn small ghost" id="homeAll">عرض الكل ←</button></div>
-      <div id="homeList" class="olist"></div>
-    </section>
-
-    <!-- كل الأوردرات -->
-    <section data-page="orders" class="hidden">
-      <div class="o-tools">
-        <div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="oSearch" type="search" placeholder="رقم الأوردر، الاسم، التليفون، رقم التتبع…"></div>
-        <button class="btn ghost" id="oSync" title="اسحب من Shopify دلوقتي"><svg class="ic"><use href="#i-sync"/></svg></button>
+      <div id="uPay" class="hidden">
+        <div class="o-tools">
+          <input type="month" id="payMonth" class="w-auto">
+          <select id="payUser" class="w-auto"><option value="">كل الموظفين</option></select>
+          <button class="btn ghost" id="payExcel">📊 شيت Excel</button>
+          <button class="btn primary js-money" id="moneyAdd">+ سلفة / حافز / صرف مرتب</button>
+        </div>
+        <div class="muted small-note" id="payRule"></div>
+        <div id="paySum" class="stats"></div>
+        <div class="perf-wrap"><table class="perf" id="payTable"></table></div>
+        <div class="row-head"><h2>السلف والحوافز والمصروف</h2></div>
+        <div id="moneyList"></div>
       </div>
-      <div class="chips" id="oQueues"></div>
-      <div class="chips status-chips" id="oStatuses"></div>
-      <div class="muted o-count" id="oCount"></div>
-      <div id="oList" class="olist"></div>
     </section>
 
-    <!-- قايمة التجهيز للمخزن -->
-    <section data-page="picking" class="hidden">
-      <div class="row-head"><div><h2>قايمة التجهيز</h2><div class="muted">كل القطع المطلوبة للأوردرات اللي اتأكدت ولسه متجهزتش — اسحبها من الرفوف مرة واحدة.</div></div>
-        <button class="btn ghost" onclick="window.print()">🖨 اطبع</button></div>
-      <div id="pickList"></div>
-    </section>
-
-    <!-- الستوك -->
+    <!-- المخزون -->
     <section data-page="stock" class="hidden">
-      <div class="row-head"><div><h2>الستوك</h2><div class="muted">الموجود = اللي في المخزن فعلًا · <b class="t-orange">المحجوز</b> = أوردرات اتطلبت ولسه متسلمتش · المتاح = الموجود − المحجوز. الأوردر بيتخصم من الموجود لما يتسلم للعميل.</div></div>
-        <div class="actions"><button class="btn ghost admin-only" id="stSync">⟳ اسحب الأصناف من Shopify</button></div></div>
-      <div class="stats" id="stTotals"></div>
-      <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="stSearch" type="search" placeholder="دوّر باسم المنتج أو المقاس أو اللون…"></div>
-        <div class="seg" id="stFilter"><button data-v="all" class="on">الكل</button><button data-v="low">قرب يخلص</button><button data-v="res">عليه حجز</button></div></div>
-      <div id="stList" class="stlist"></div>
-    </section>
-
-    <!-- الفريق -->
-    <section data-page="team" class="hidden">
-      <div class="row-head"><div><h2>الفريق</h2><div class="muted">كل موظف بيدخل بيوزر وكلمة سر، وبيشوف شغل دوره بس. إنت (admin) بتدخل بكلمة سر لوحة الإعلانات.</div></div>
-        <button class="btn primary" id="addUser">+ موظف جديد</button></div>
-      <div id="users" class="users"></div>
-      <div class="row-head"><h2>الأداء</h2></div>
-      <div class="range-bar js-range">
-        <button data-range="today">النهارده</button><button data-range="yesterday">امبارح</button><button data-range="7d">آخر ٧ أيام</button><button data-range="30d">آخر ٣٠ يوم</button><button data-range="all">الإجمالي</button>
+      <div class="seg sub-tabs" id="sTabs"><button data-v="bal" class="on">📦 الأرصدة</button><button data-v="batches">🧾 الباتشات</button></div>
+      <div id="sBal">
+        <div class="row-head"><div><h2>المخزون</h2><div class="muted">الكمية بتتخصم لما الأوردر «يتأكد»، بالأقدم يخرج الأول (كل قطعة بسعر الباتش اللي خرجت منه). المرتجع بيرجع لنفس الباتش.</div></div>
+          <div class="actions"><button class="btn ghost" id="pSync">⟳ اسحب من Shopify</button><button class="btn ghost" id="pAdd">+ منتج</button><button class="btn primary" id="bAdd2">+ إضافة مخزون</button></div></div>
+        <div class="stats" id="sTotals"></div>
+        <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="sSearch" type="search" placeholder="دوّر باسم المنتج أو اللون أو المقاس…"></div>
+          <div class="seg" id="sFilter"><button data-v="all" class="on">الكل</button><button data-v="has">فيه بضاعة</button><button data-v="neg">بالسالب / قرب يخلص</button></div>
+          <a class="btn ghost" id="sExcel" href="api/stock-excel">📊 Excel</a></div>
+        <div id="sList"></div>
       </div>
-      <div id="perf"></div>
+      <div id="sBatches" class="hidden">
+        <div class="row-head"><div><h2>الباتشات</h2><div class="muted">كل إضافة مخزون = باتش برقمه وسعر شراء كل صنف. الباتش بيتسجل «صادر» في الحسابات بقيمته (إلا «رصيد افتتاحي»).</div></div>
+          <button class="btn primary" id="bAdd">+ إضافة مخزون</button></div>
+        <div id="bList"></div>
+      </div>
     </section>
 
     <!-- الإعدادات -->
     <section data-page="settings" class="hidden">
       <form id="setForm" class="settings">
         <fieldset>
-          <legend>🚚 بوسطة</legend>
-          <p class="hint">من داشبورد بوسطة: Settings ← API Integration ← Create API key.</p>
-          <label>مفتاح API<input name="bosta_api_key" autocomplete="off" dir="ltr"></label>
-          <label>وصف الشحنة على البوليصة<input name="bosta_package_desc"></label>
-          <div class="hint" id="bostaHook"></div>
-          <button type="button" class="btn ghost" id="testBosta">اختبار الاتصال</button>
-          <p></p>
+          <legend>💵 حسبة المرتب</legend>
+          <label>أيام الشغل في الشهر (سعر الساعة = المرتب ÷ (الأيام × ساعات اليوم))<input name="op_work_days" type="number" min="1" max="31"></label>
+          <label>الأوفر تايم = الساعة الزيادة × سعر الساعة × <input name="op_ot_rate" type="number" min="0" step="0.05"></label>
+          <p class="hint">الخصم: كل ساعة ناقصة × سعر الساعة، واليوم الغياب = خصم يوم كامل. نسي الانصراف ← اليوم بيتحسب بالساعات المطلوبة. المرتب النهائي = الثابت − الخصم + الأوفر تايم + الحوافز − السلف.</p>
         </fieldset>
         <fieldset>
-          <legend>📦 الستوك والمتابعة</legend>
-          <label>تنبيه لما المتاح من أي صنف يوصل لـ (قطعة)<input name="ops_low_stock" type="number" min="0"></label>
-          <label>«مردش» ← نفكّرك تتصل تاني بعد (ساعة)<input name="ops_recall_hours" type="number" min="0.5" step="0.5"></label>
-          <div class="hint" id="shopHook"></div>
+          <legend>📦 المخزون</legend>
+          <label>تنبيه تليجرام لما صنف يوصل لـ (قطعة)<input name="op_low_stock" type="number" min="0"></label>
         </fieldset>
         <div class="actions sticky"><button class="btn primary">حفظ</button></div>
       </form>
+      <p class="muted">الأوبريشن القديم لسه شغال على <a href="../ops-old/">/ops-old</a> لحد ما الجديد يخلص.</p>
     </section>
   </main>
 </div>
 
-<!-- تفاصيل الأوردر -->
-<dialog id="od" class="dlg od">
-  <div class="dlg-form">
-    <div class="dlg-head"><h3 id="odTitle"></h3><button class="icon-btn" data-close><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <div class="dlg-body" id="odBody"></div>
-  </div>
-</dialog>
-
-<!-- نافذة عامة (أكشن / ستوك / يوزر) -->
+<!-- نافذة عامة -->
 <dialog id="dlg" class="dlg">
   <form class="dlg-form" id="dlgForm" method="dialog">
     <div class="dlg-head"><h3 id="dlgTitle"></h3><button class="icon-btn" type="button" data-close><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -161,20 +148,26 @@
     <div class="dlg-foot"><p class="form-err" id="dlgErr"></p><div class="actions"><button class="btn primary" id="dlgOk" value="ok">حفظ</button><button class="btn ghost" type="button" data-close>إلغاء</button></div></div>
   </form>
 </dialog>
-
+<!-- نافذة عرض بس -->
+<dialog id="view" class="dlg od">
+  <div class="dlg-form">
+    <div class="dlg-head"><h3 id="viewTitle"></h3><button class="icon-btn" data-close><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body" id="viewBody"></div>
+  </div>
+</dialog>
 <!-- قايمة اليوزر -->
 <dialog id="meSheet" class="dlg">
   <div class="dlg-form">
     <div class="dlg-head"><h3 id="meTitle"></h3><button class="icon-btn" data-close><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="dlg-body more-grid">
-      <button data-tab="settings" data-roles="admin"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
-      <a class="more-link" href="#" id="adsLink" data-roles="admin"><svg class="ic"><use href="#i-home"/></svg><span>لوحة الإعلانات</span></a>
+      <button data-tab="settings" data-admin><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
+      <a class="more-link" href="../ops-old/" data-admin><svg class="ic"><use href="#i-home"/></svg><span>الأوبريشن القديم</span></a>
       <button class="js-logout danger-txt"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
     </div>
   </div>
 </dialog>
 
 <div id="toast" popover="manual"></div>
-<script src="ops.js"></script>
+<script src="op.js"></script>
 </body>
 </html>

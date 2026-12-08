@@ -50,10 +50,13 @@ app.post('/bosta/webhook', express.json({ limit: '1mb' }), (req, res) => {
 
 app.use(cookieParser());
 // ───── لوحة الأوبريشن: operation.<الدومين> (أو /ops على نفس الدومين) ─────
+// الجديد (src/op) على /ops و operation.، والقديم (src/ops) على /ops-old لحد ما الجديد يخلص
 const opsRouter = require('./ops/router');
-app.use((req, res, next) => (/^operation\./i.test(req.hostname || '') ? opsRouter(req, res, next) : next()));
-app.use((req, res, next) => (req.method === 'GET' && /^\/ops(\?|$)/.test(req.originalUrl) ? res.redirect('/ops/') : next()));
-app.use('/ops', opsRouter);
+const opRouter = require('./op/router');
+app.use((req, res, next) => (req.method === 'GET' && /^\/ops(-old)?(\?|$)/.test(req.originalUrl) ? res.redirect(req.originalUrl.replace(/^\/ops(-old)?/, (m) => m + '/')) : next()));
+app.use('/ops-old', opsRouter);
+app.use((req, res, next) => (/^operation\./i.test(req.hostname || '') && !/^\/ops\//.test(req.path) ? opRouter(req, res, next) : next()));
+app.use('/ops', opRouter);
 app.use(express.json({ limit: '2mb' }));
 app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
 // الصفحة والسكريبت: المتصفح يسأل كل مرة (no-cache) علشان أي تحديث يظهر على طول من غير Ctrl+F5
