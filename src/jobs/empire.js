@@ -342,12 +342,18 @@ async function one(row, cache) {
     } catch (e) { log('warn', `رقم فاتورة ${row.name}: ${e.message}`); }
     up.run(row.order_id, row.name, 'done', serial, row.amount, null, tries);
     log('info', `Stores Empire: ${row.name} اتسجل فاتورة ${serial || ''}`);
+    const dist = (r.plan.find((l) => l.startsWith('📍')) || '').replace('📍', '').trim();
+    require('./branchGroups').notifyOrder(row, { serial, branch: ctx.b, district: dist }).catch((e) => log('warn', 'جروبات الفروع: ' + e.message));
     const fixed = r.plan.find((l) => l.startsWith('⚠️ المحافظة'));
     await tg.send(`🧾 سجلت أوردر ${row.name} في Stores Empire — فاتورة ${serial || '(الرقم هيظهر في التتبع)'} — ${Math.round(row.amount)} ج${fixed ? '\n' + fixed : ''}\n${r.plan.filter((l) => l !== fixed).join('\n')}`, { cat: 'empire' }).catch(() => {});
     return true;
   } catch (e) {
     up.run(row.order_id, row.name, 'failed', null, row.amount, e.message, tries);
     log('warn', `Stores Empire ${row.name}: ${e.message}`);
+    if (tries === 1) {
+      let b = null; try { b = branchOf(JSON.parse(row.details || '{}')); } catch {}
+      require('./branchGroups').notifyOrder(row, { branch: b, error: e.message }).catch(() => {});
+    }
     if (tries === 1 || tries >= 3) await tg.send(`⚠️ أوردر ${row.name} متسجلش في Stores Empire${tries >= 3 ? ' (بعد 3 محاولات — سجله يدوي)' : ' (هحاول تاني بعد 20 دقيقة)'}\nالسبب: ${e.message}`, { cat: 'empire' }).catch(() => {});
     return false;
   }

@@ -698,6 +698,19 @@ async function handleTelegram(u) {
   const allowed = String(settings.get('telegram_chat_id'));
   if (u.callback_query) {
     const q = u.callback_query;
+    // اختيار فرع الجروب (/branch) — من أي جروب، بشرط اللي داس يكون في جروب الإدارة
+    if (String(q.data).startsWith('bg:')) {
+      const mem = await telegram.call('getChatMember', { chat_id: allowed, user_id: q.from.id }).catch(() => null);
+      if (!mem || ['left', 'kicked'].includes(mem.status)) { await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'للأدمن بس', show_alert: true }).catch(() => {}); return; }
+      const bg = require('./jobs/branchGroups');
+      const v = String(q.data).slice(3);
+      if (v === 'all') bg.addAllChat(q.message.chat.id); else bg.addBranchChat(v, q.message.chat.id);
+      const nm = v === 'all' ? 'كل الأوردرات (مجمّع)' : `فرع ${(await bg.branchNames())[v] || v}`;
+      await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: '✅' }).catch(() => {});
+      await telegram.call('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: `✅ الجروب ده بقى جروب ${nm}.\nأي أوردر جديد هيتبعت هنا أول ما يتسجل في Stores Empire.\n\nلوقف الإرسال هنا: /stopgroup` }).catch(() => {});
+      await telegram.send(`👥 جروب «${q.message.chat.title || q.message.chat.id}» اتسجل جروب ${nm}`);
+      return;
+    }
     if (String(q.message?.chat?.id) !== allowed) return;
     const [kind, id, ans] = String(q.data).split(':');
     if (!['dec', 'shp', 'os', 'rv', 'rva'].includes(kind)) return;
@@ -763,6 +776,25 @@ async function handleTelegram(u) {
   // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
     await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
+    return;
+  }
+  // جروبات الفروع: /branch (يختار الفرع بأزرار) · /allorders (مجمّع) · /stopgroup
+  if (['/branch', '/allorders', '/stopgroup', 'فرع', 'مجمع'].includes(cmd)) {
+    if (String(m.chat.id) === allowed) { await telegram.send('ابعت الأمر ده في جروب الفرع نفسه (مش هنا)'); return; }
+    const mem = m.from ? await telegram.call('getChatMember', { chat_id: allowed, user_id: m.from.id }).catch(() => null) : null;
+    if (!mem || ['left', 'kicked'].includes(mem.status)) { await telegram.call('sendMessage', { chat_id: m.chat.id, text: 'الأمر ده لأدمن البراند بس' }); return; }
+    const bg = require('./jobs/branchGroups');
+    if (cmd === '/stopgroup') { bg.removeChat(m.chat.id); await telegram.call('sendMessage', { chat_id: m.chat.id, text: '⏹ الأوردرات مش هتتبعت هنا تاني' }); return; }
+    if (cmd === '/allorders' || cmd === 'مجمع') {
+      bg.addAllChat(m.chat.id);
+      await telegram.call('sendMessage', { chat_id: m.chat.id, text: '✅ الجروب ده بقى جروب مجمّع — كل الأوردرات من كل الفروع هتتبعت هنا.\n\nلوقف الإرسال: /stopgroup' });
+      await telegram.send(`👥 جروب «${m.chat.title || m.chat.id}» اتسجل جروب مجمّع (كل الأوردرات)`);
+      return;
+    }
+    const names = await bg.branchNames();
+    const rows = Object.entries(names).map(([id, n]) => [{ text: n, callback_data: 'bg:' + id }]);
+    rows.push([{ text: '📦 كل الفروع (مجمّع)', callback_data: 'bg:all' }]);
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: 'الجروب ده لأنهي فرع؟', reply_markup: { inline_keyboard: rows } });
     return;
   }
   // /followup من جروب جديد: يبقى جروب المتابعة — بشرط اللي كتبه يكون عضو في جروب الإدارة

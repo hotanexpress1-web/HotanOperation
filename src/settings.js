@@ -57,7 +57,9 @@ const DEFAULTS = {
   se_color_map: 'مينت جرين=منت جرين\nزيتي فاتح=زيتي',   // اسم اللون في Shopify=اسمه في Stores Empire
   se_district_map: '',
   se_check_gov: '1',
-  followup_chat_id: '',       // جروب تليجرام المتابعة (الشيت اليومي) — بيتسجل بـ /followup من الجروب          // Claude يراجع المحافظة من العنوان ويصلحها لو العميل اختار غلط        // اسم المحافظة في Shopify=اسمها في Stores Empire
+  followup_chat_id: '',
+  tg_branch_chats: '{}',      // جروبات الفروع { "3": ["chat id"] } — بتتسجل بـ /branch من الجروب
+  tg_all_chats: '[]',         // الجروبات المجمّعة (كل الأوردرات) — /allorders       // جروب تليجرام المتابعة (الشيت اليومي) — بيتسجل بـ /followup من الجروب          // Claude يراجع المحافظة من العنوان ويصلحها لو العميل اختار غلط        // اسم المحافظة في Shopify=اسمها في Stores Empire
   // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
   ...require('./notify').DEFAULTS,
 };
