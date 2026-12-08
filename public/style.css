@@ -623,3 +623,7 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .pick .vbadge { position: absolute; bottom: 2px; right: 2px; background: rgba(0,0,0,.65); color: #fff; border-radius: 5px; font-size: 9px; padding: 0 4px; }
 .pick-count { opacity: .7; }
 label.drop-on { outline: 2px dashed #6b8cff; outline-offset: 4px; border-radius: 10px; }
+
+/* «آخر تحديث» تحت زرار تحديث الأرقام */
+.sync-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.sync-at { font-size: 11px; opacity: .65; white-space: nowrap; }

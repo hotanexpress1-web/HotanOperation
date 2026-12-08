@@ -396,6 +396,9 @@ app.post('/api/run/generate', background('توليد يومي', () => runDaily({
 app.post('/api/run/report', background('تقرير', () => dailyReport()));
 app.post('/api/run/decide', background('قرار', () => decide()));
 app.post('/api/run/sync', wrap(async () => ({ rows: await syncInsights(7) })));
+// وقت آخر تحديث للأرقام (يدوي أو أوتوماتيك)
+const settingVal = (k) => (db.prepare('SELECT value FROM settings WHERE key=?').get(k) || {}).value || null;
+app.get('/api/sync-status', wrap(() => ({ at: settingVal('last_insights_sync'), orders: settingVal('last_orders_sync') })));
 app.post('/api/run/adstatus', wrap(async () => ({ n: await require('./jobs/adstatus').sync() })));
 // ملف الإكسيل: تحميل من اللوحة أو إرسال للتشانل
 app.get('/api/export.xlsx', async (req, res) => {

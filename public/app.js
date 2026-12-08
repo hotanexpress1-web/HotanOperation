@@ -175,6 +175,7 @@ function setPending(n) {
 
 // ───── home ─────
 async function loadHome() {
+  loadSyncAt();
   const [o, p] = await Promise.all([api('/overview?range=' + RANGE), api('/products?range=' + RANGE)]);
   products = p;
   $('#masterSwitch').checked = o.automation;
@@ -718,7 +719,24 @@ $('#productForm').addEventListener('submit', async (e) => {
 });
 
 $('#masterSwitch').addEventListener('change', (e) => act(null, () => api('/settings', { body: { automation_enabled: e.target.checked ? '1' : '0' } }), e.target.checked ? 'الأتمتة اشتغلت' : 'الأتمتة اتوقفت — مفيش أي حاجة هتتعمل لوحدها'));
-$('#syncBtn').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/run/sync', { body: {} })); if (r) { toast(`اتحدثت الأرقام وحالة الإعلانات (${r.rows} سطر)`); loadHome(); } });
+$('#syncBtn').addEventListener('click', async (e) => { const r = await act(e.target, () => api('/run/sync', { body: {} })); if (r) { toast(`اتحدثت الأرقام وحالة الإعلانات (${r.rows} سطر)`); loadHome(); loadSyncAt(); } });
+
+// «آخر تحديث» تحت زرار تحديث الأرقام — بيتحدث كل دقيقة (التحديث الأوتوماتيك كمان بيبان)
+let syncTimes = {};
+function fmtSyncAt(iso) {
+  if (!iso) return 'آخر تحديث: لسه';
+  const d = new Date(iso), mins = Math.round((Date.now() - d) / 60000);
+  const day = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) === new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) ? 'النهارده' : d.toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
+  const ago = mins < 1 ? 'دلوقتي' : mins < 60 ? `من ${mins} دقيقة` : mins < 1440 ? `من ${Math.floor(mins / 60)} ساعة` : '';
+  return `آخر تحديث: ${day === 'النهارده' ? '' : day + ' '}${time}${ago ? ` · ${ago}` : ''}`;
+}
+function showSyncAt() { for (const el of $$('[data-sync-at]')) el.textContent = fmtSyncAt(syncTimes[el.dataset.syncAt]); }
+async function loadSyncAt() { try { syncTimes = await api('/sync-status'); } catch {} showSyncAt(); }
+loadSyncAt();
+setInterval(showSyncAt, 60000);
+setInterval(loadSyncAt, 5 * 60000); // التحديث الأوتوماتيك على السيرفر كمان يبان
+setInterval(loadSyncAt, 5 * 60000);
 
 // ───── creatives ─────
 async function loadCreatives() {
@@ -1004,7 +1022,7 @@ $('#oFilters').addEventListener('click', (e) => {
 $('#oExcel').addEventListener('click', () => { location.href = '/api/orders.xlsx?' + oQuery(); });
 $('#oSync').addEventListener('click', async (e) => {
   await act(e.target, () => api('/orders/sync', { body: { days: Number($('#oSyncDays').value) } }));
-  oProductsLoaded = false; loadOrders().catch(() => {});
+  oProductsLoaded = false; loadOrders().catch(() => {}); loadSyncAt();
 });
 
 // ───── reports ─────
@@ -1138,7 +1156,7 @@ function laFind(pid) { return LA.data.products.find((p) => p.id === Number(pid))
 $('#laShow').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; LA.show = b.dataset.v; $$('#laShow button').forEach((x) => x.classList.toggle('on', x === b)); loadLiveAds().catch((er) => toast(er.message, true)); });
 $('#laView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; LA.view = b.dataset.v; $$('#laView button').forEach((x) => x.classList.toggle('on', x === b)); renderLiveAds(); });
 $('#laSearch').addEventListener('input', (e) => { LA.q = e.target.value; renderLiveAds(); });
-$('#laSync').addEventListener('click', async (e) => { if (await act(e.target, () => api('/live-ads/sync', { body: {} }))) loadLiveAds(); });
+$('#laSync').addEventListener('click', async (e) => { if (await act(e.target, () => api('/live-ads/sync', { body: {} }))) { loadLiveAds(); loadSyncAt(); } });
 $('#laSelClear').addEventListener('click', () => { LA.sel.clear(); renderLiveAds(); });
 $('#laSelPause').addEventListener('click', async (e) => {
   const ids = [...LA.sel];

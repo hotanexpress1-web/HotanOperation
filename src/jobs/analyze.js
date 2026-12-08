@@ -27,6 +27,8 @@ async function syncInsights(days = 3) {
   try { await syncOrders(days); } catch (e) { log('error', `Shopify: ${e.message}`); }
   // حالة كل إعلان على فيسبوك (مراجعة/شغال/مرفوض)
   try { await require('./adstatus').sync(); } catch (e) { log('warn', `حالة الإعلانات: ${e.message}`); }
+  // وقت آخر سحب ناجح للأرقام (بيظهر تحت زرار «تحديث الأرقام»)
+  db.prepare("INSERT INTO settings (key, value) VALUES ('last_insights_sync', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(new Date().toISOString());
   return n;
 }
 
@@ -40,6 +42,7 @@ async function syncOrders(days = 3) {
   const since = new Date(Date.now() - (days + 1) * 86400000).toISOString();
   const orders = await shopify.ordersSince(since);
   saveOrders(orders);
+  db.prepare("INSERT INTO settings (key, value) VALUES ('last_orders_sync', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(new Date().toISOString());
   return orders.length;
 }
 

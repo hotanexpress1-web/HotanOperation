@@ -77,7 +77,7 @@
       <div class="row-head">
         <h2>المنتجات</h2>
         <div class="actions">
-          <button class="btn ghost" id="syncBtn">⟳ تحديث الأرقام</button>
+          <span class="sync-wrap"><button class="btn ghost" id="syncBtn">⟳ تحديث الأرقام</button><small class="sync-at" data-sync-at="at"></small></span>
           <button class="btn primary" id="addProductBtn">+ منتج جديد</button>
         </div>
       </div>
@@ -92,7 +92,7 @@
           <div class="muted">كل حملة فيها مجموعات إعلانية، وكل مجموعة = كريتف واحد بميزانيته. اختار الفترة من فلتر الأيام — الأرقام من آخر تحديث.</div>
         </div>
         <div class="actions">
-          <button class="btn ghost" id="laSync">⟳ حدّث الأرقام</button>
+          <span class="sync-wrap"><button class="btn ghost" id="laSync">⟳ حدّث الأرقام</button><small class="sync-at" data-sync-at="at"></small></span>
         </div>
       </div>
       <div class="range-bar js-range" role="tablist" aria-label="فلتر الأيام">
@@ -155,7 +155,7 @@
         <h2>طلبات Shopify</h2>
         <div class="actions">
           <select id="oSyncDays"><option value="7">آخر ٧ أيام</option><option value="30" selected>آخر ٣٠ يوم</option><option value="60">آخر ٦٠ يوم</option></select>
-          <button class="btn ghost" id="oSync">⟳ اسحب من Shopify</button>
+          <span class="sync-wrap"><button class="btn ghost" id="oSync">⟳ اسحب من Shopify</button><small class="sync-at" data-sync-at="orders"></small></span>
         </div>
       </div>
       <form id="oFilters" class="o-filters">
