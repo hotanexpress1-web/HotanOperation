@@ -36,11 +36,15 @@ function parseNote(raw, amount) {
 // الشيت ← تحديث المواقف. بيرجّع ملخص للرد في الجروب
 async function apply(sheets, { dry = false } = {}) {
   const ss = require('./seStatus');
-  const res = { rows: 0, ours: 0, byOutcome: {}, unknown: [], kept: [], notFound: 0, reset: 0, resetOthers: 0, resetFail: [] };
+  const res = { rows: 0, ours: 0, byOutcome: {}, unknown: [], kept: [], notFound: 0, reset: 0, resetOthers: 0, resetFail: [], resetList: [], resetOthersList: [] };
   // تدوير / مغلق / لم يرد / تهرب ← الفاتورة ترجع «لم يتم التأكيد» في Stores Empire (حتى لو مش أوردرنا)
-  const resetSE = async (serial, label) => {
+  const resetSE = async (serial, label, oc, list) => {
     if (dry) return true;
-    try { await ss.resetInvoice(serial); return true; } catch (e) { res.resetFail.push(`${label || serial}: ${e.message}`); return false; }
+    try {
+      const r = await ss.resetInvoice(serial);
+      list.push(`${label ? label + ' — ' : ''}${serial} — ${outcomes.OUTCOMES[oc]?.label || oc} — كانت «${r.prev}»`);
+      return true;
+    } catch (e) { res.resetFail.push(`${label || serial}: ${e.message}`); return false; }
   };
   const links = db.prepare('SELECT order_id, serial FROM se_links WHERE serial IS NOT NULL').all();
   const bySerial = new Map(links.map((l) => [String(l.serial).toUpperCase(), l.order_id]));
@@ -64,7 +68,7 @@ async function apply(sheets, { dry = false } = {}) {
       if (!oid) {
         res.notFound++;
         const pn = parseNote(cNote >= 0 ? r[cNote] : null, Number(r[cAmount]) || 0);
-        if (pn && ss.RESET.includes(pn.outcome) && (await resetSE(serial))) res.resetOthers++;
+        if (pn && ss.RESET.includes(pn.outcome) && (await resetSE(serial, null, pn.outcome, res.resetOthersList))) res.resetOthers++;
         continue;
       }
       res.ours++;
@@ -79,7 +83,7 @@ async function apply(sheets, { dry = false } = {}) {
       if (ss.RESET.includes(p.outcome)) {
         // يرجع «لم يتم التأكيد» هنا وهناك (من غير موقف عندنا)
         if (!dry) db.prepare('DELETE FROM order_outcomes WHERE order_id=?').run(oid);
-        if (await resetSE(serial, ord?.name)) res.reset++;
+        if (await resetSE(serial, ord?.name, p.outcome, res.resetList)) res.reset++;
         continue;
       }
       if (!dry) {
@@ -95,7 +99,9 @@ async function apply(sheets, { dry = false } = {}) {
 function summary(res, fileName) {
   const O = outcomes.OUTCOMES;
   const resetLine = res.reset || res.resetOthers || res.resetFail.length
-    ? `\n\n🔄 رجعت «لم يتم التأكيد» في Stores Empire: ${res.reset} من أوردراتنا${res.resetOthers ? ` + ${res.resetOthers} فاتورة تانية` : ''} (تدوير / مغلق / لم يرد / تهرب)${res.resetFail.length ? `\n⚠️ مقدرتش أرجّع: ${res.resetFail.slice(0, 10).join('، ')}` : ''}` : '';
+    ? `\n\n🔄 رجعت «لم يتم التأكيد» (تدوير / مغلق / لم يرد / تهرب):
+• على الموقعين (لوحتنا + Stores Empire): ${res.reset}${res.resetList.length ? '\n   ' + res.resetList.join('\n   ') : ''}
+• على Stores Empire بس: ${res.resetOthers}${res.resetOthersList.length ? '\n   ' + res.resetOthersList.join('\n   ') : ''}${res.resetFail.length ? `\n⚠️ مقدرتش أرجّع: ${res.resetFail.slice(0, 15).join('، ')}` : ''}` : '';
   const lines = Object.entries(res.byOutcome).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${O[k]?.icon || ''} ${O[k]?.label || k}: ${n}`);
   return `📋 قريت الشيت${fileName ? ` «${fileName}»` : ''}
 ${res.rows} فاتورة — ${res.ours} بتوعنا${res.notFound ? ` (${res.notFound} مش بتوعنا)` : ''}
@@ -131,6 +137,18 @@ async function readAny(buf, name, mime) {
   return extractRows(buf, m);
 }
 
+// رسالة طويلة ← أجزاء (تليجرام حده 4096 حرف)
+async function sendLong(chatId, text) {
+  const tg = require('../clients/telegram');
+  const parts = [];
+  let cur = '';
+  for (const line of String(text).split('\n')) {
+    if ((cur + '\n' + line).length > 3800) { parts.push(cur); cur = line; } else cur = cur ? cur + '\n' + line : line;
+  }
+  if (cur) parts.push(cur);
+  for (const p of parts) await tg.call('sendMessage', { chat_id: chatId, text: p });
+}
+
 // ملف من تليجرام (مستند أو صورة)
 async function fromTelegram(doc, chatId) {
   const tg = require('../clients/telegram');
@@ -146,7 +164,7 @@ async function fromTelegram(doc, chatId) {
   const res = await apply(await readAny(buf, name, mime));
   log('info', `شيت المتابعة «${name}»: ${res.ours} من ${res.rows} — ${JSON.stringify(res.byOutcome)}`);
   const imgNote = /xlsx/i.test(name) || /spreadsheetml/.test(mime) ? '' : '\n\n🔎 الشيت ده اتقرا من صورة/PDF — راجعي الأرقام لو حاجة غريبة';
-  await tg.call('sendMessage', { chat_id: chatId, text: summary(res, name) + imgNote });
+  await sendLong(chatId, summary(res, name) + imgNote);
 }
 
-module.exports = { parseNote, apply, summary, fromTelegram, readAny };
+module.exports = { parseNote, apply, summary, fromTelegram, readAny, sendLong };

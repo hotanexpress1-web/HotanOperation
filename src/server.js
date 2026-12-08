@@ -453,6 +453,13 @@ app.post('/api/tracking/outcome', wrap(async (req) => {
   if (ss.RESET.includes(req.body.outcome)) return { ...(await ss.resetOrder(String(req.body.id || ''), req.body.outcome)), reset: true };
   return require('./jobs/outcomes').setOutcome(String(req.body.id || ''), req.body);
 }));
+// رسالة لجروب المتابعة (تقارير)
+app.post('/api/tracking/followup-message', wrap(async (req) => {
+  const chat = settings.get('followup_chat_id');
+  if (!chat) throw new Error('جروب المتابعة مش متسجل');
+  await require('./jobs/followup').sendLong(chat, String(req.body.text || '').slice(0, 20000));
+  return { ok: true };
+}));
 app.post('/api/empire/reset-invoice', wrap(async (req) => ({ ok: await require('./jobs/seStatus').resetInvoice(String(req.body.serial || '').trim()) })));
 // مرة واحدة: المواقف القديمة (تدوير/مغلق/لم يرد/تهرب) ترجع لم يتم التأكيد
 app.post('/api/tracking/reset-old', wrap(async () => {
