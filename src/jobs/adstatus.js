@@ -19,6 +19,8 @@ async function sync() {
     const s = map[r.meta_ad_id];
     if (!s) continue;
     up.run(s.status, s.review, r.id);
+    // الميزانية لو اتغيرت من Ads Manager مباشرة → اللوحة تعرف الرقم الحقيقي
+    if (s.budget) db.prepare('UPDATE creatives SET daily_budget=? WHERE id=? AND (daily_budget IS NULL OR ABS(daily_budget-?) >= 1)').run(s.budget, r.id, s.budget);
     // تنبيه مرة واحدة لما الإعلان يدخل حالة سيئة
     if (BAD.includes(s.status) && s.status !== r.meta_status) {
       const p = db.prepare('SELECT name FROM products WHERE id=?').get(r.product_id);

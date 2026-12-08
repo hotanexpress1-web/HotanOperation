@@ -329,7 +329,7 @@ async function adStatuses(adIds) {
     // ?ids= اتلغى في v26 — بنجيبهم من إعلانات الحساب بفلتر على الـ ids
     const { act } = cfg();
     const d = await graph('GET', `${act}/ads`, {
-      fields: 'id,effective_status,ad_review_feedback',
+      fields: 'id,effective_status,ad_review_feedback,adset{daily_budget}',
       filtering: JSON.stringify([{ field: 'id', operator: 'IN', value: ids }]),
       limit: 100,
     });
@@ -338,7 +338,8 @@ async function adStatuses(adIds) {
       const a = byId[String(id)];
       if (!a) continue;
       const fb = a.ad_review_feedback?.global || a.ad_review_feedback || null;
-      out[id] = { status: a.effective_status || null, review: fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null };
+      const bud = Number(a.adset?.daily_budget);
+      out[id] = { budget: bud > 0 ? bud / 100 : null, status: a.effective_status || null, review: fb && typeof fb === 'object' ? Object.entries(fb).map(([k, v]) => `${k}: ${v}`).join(' | ') : null };
     }
   }
   return out;
