@@ -2,12 +2,12 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n, d = 0) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('ar-EG', { maximumFractionDigits: d }));
+const num = (n, d = 0) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString(HX_LOCALE, { maximumFractionDigits: d }));
 const money = (n) => `${num(Math.round(Number(n) || 0))} ج`;
 const hrs = (n) => num(n, 2);
 const toDate = (s) => (s ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : String(s).replace(' ', 'T') + 'Z') : null);
-const hm = (s) => { const d = toDate(s); return d ? d.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }) : ''; };
-const dayTxt = (s) => (s ? new Date(s + 'T12:00:00Z').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+const hm = (s) => { const d = toDate(s); return d ? d.toLocaleTimeString(HX_LOCALE, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }) : ''; };
+const dayTxt = (s) => (s ? new Date(s + 'T12:00:00Z').toLocaleDateString(HX_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }) : '');
 const cairoISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const thisMonth = () => cairoISO().slice(0, 7);
 const NONE = 'لا يوجد';
@@ -168,11 +168,11 @@ async function attToggle(btn) {
 async function loadHome() {
   const h = new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', hour12: false });
   const hi = Number(h) < 12 ? 'صباح الخير' : 'مساء الخير';
-  $('#hello').innerHTML = `<h2>${hi}، ${esc((ME.name || '').split(' ')[0])} 👋</h2><div class="muted">${new Date().toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' })}</div>`;
+  $('#hello').innerHTML = `<h2>${hi}، ${esc((ME.name || '').split(' ')[0])} 👋</h2><div class="muted">${new Date().toLocaleDateString(HX_LOCALE, { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' })}</div>`;
   // الأقسام
   $('#secGrid').innerHTML = META.sections.filter((s) => can(s.key)).map((s) => {
     const built = META.built.includes(s.key);
-    return `<button class="sec-card ${built ? '' : 'soon'}" ${built ? `data-go="${s.key}"` : 'disabled'}><span class="ic-big">${s.icon}</span><b>${esc(s.t)}</b>${built ? '' : '<small>قريبًا</small>'}</button>`;
+    return `<button class="sec-card ${built ? '' : 'soon'}" ${built ? `data-go="${s.key}"` : 'disabled'}><span class="ic-big"><svg class="ic"><use href="#s-${s.key}"/></svg></span><b>${esc(s.t)}</b>${built ? '' : '<small>قريبًا</small>'}</button>`;
   }).join('') || '<div class="empty">مفيش أقسام متاحة ليك — كلّم الأدمن</div>';
   $$('#secGrid [data-go]').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.go)));
   if (!ME.id) { $('#attBox').innerHTML = `<div class="hint-box">إنت داخل كأدمن رئيسي (مالوش حضور ولا مرتب). لو بتشتغل كموظف اعمل لنفسك يوزر من «المستخدمين».</div>`; $('#myMonth').innerHTML = ''; return; }
@@ -263,7 +263,7 @@ function daysTable(p, editable) {
     return `<tr class="${cls}"><td>${esc(dayTxt(d.day))}</td><td>${esc(d.status)}</td><td class="sess-cell">${ss || '—'}</td><td>${hrs(d.worked)}</td><td>${d.short ? `<b class="t-red">−${hrs(d.short)}</b>` : '—'}</td><td>${d.ot ? `<b class="t-green">+${hrs(d.ot)}</b>` : '—'}</td>
       ${editable ? `<td><button class="link-btn" data-addday="${d.day}">+ دخول</button>${!d.sessions.length && !d.off ? ` <button class="link-btn" data-exc="${d.day}" data-on="${d.excused ? 0 : 1}">${d.excused ? 'شيل الإجازة' : 'إجازة/إذن'}</button>` : ''}</td>` : ''}</tr>`;
   }).join('');
-  return `<div class="perf-wrap"><table class="perf"><thead><tr><th>اليوم</th><th>الحالة</th><th>دخول ← خروج</th><th>ساعات</th><th>ناقص</th><th>زيادة</th>${editable ? '<th></th>' : ''}</tr></thead><tbody>${rows || '<tr><td colspan="7">مفيش أيام</td></tr>'}</tbody></table></div>`;
+  return `<div class="perf-wrap"><table class="perf"><thead><tr><th>اليوم</th><th>الحالة</th><th>الدخول ← الخروج</th><th>ساعات</th><th>ناقص</th><th>زيادة</th>${editable ? '<th></th>' : ''}</tr></thead><tbody>${rows || '<tr><td colspan="7">مفيش أيام</td></tr>'}</tbody></table></div>`;
 }
 $('#attUser').addEventListener('change', () => loadAtt());
 $('#attMonth').addEventListener('change', () => loadAtt());

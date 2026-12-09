@@ -1,7 +1,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('ar-EG'));
+const num = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString(HX_LOCALE));
 
 const MODES = {
   active: { label: '🟢 نشط', hint: 'Claude بيعمل كريتف جديد كل يوم وبيحلل' },
@@ -726,8 +726,8 @@ let syncTimes = {};
 function fmtSyncAt(iso) {
   if (!iso) return 'آخر تحديث: لسه';
   const d = new Date(iso), mins = Math.round((Date.now() - d) / 60000);
-  const day = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) === new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) ? 'النهارده' : d.toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' });
-  const time = d.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
+  const day = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) === new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) ? 'النهارده' : d.toLocaleDateString(HX_LOCALE, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString(HX_LOCALE, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
   const ago = mins < 1 ? 'دلوقتي' : mins < 60 ? `من ${mins} دقيقة` : mins < 1440 ? `من ${Math.floor(mins / 60)} ساعة` : '';
   return `آخر تحديث: ${day === 'النهارده' ? '' : day + ' '}${time}${ago ? ` · ${ago}` : ''}`;
 }
@@ -845,7 +845,7 @@ function financeBox(f) {
   const card = (key, label, val, cls = '', sub = '') => `<div class="fin-card ${cls}"><button type="button" class="fin-help" data-help="${key}" title="الكارت ده بيعمل إيه؟" aria-label="شرح ${esc(label)}">!</button><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   return `
     <div class="fin-row">
-      ${card('ad_spend', '📣 صرف الإعلانات', smoney(f.ad_spend), '', f.spend_at ? 'اتحدّث ' + new Date(f.spend_at).toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '')}
+      ${card('ad_spend', '📣 صرف الإعلانات', smoney(f.ad_spend), '', f.spend_at ? 'اتحدّث ' + new Date(f.spend_at).toLocaleTimeString(HX_LOCALE, { timeStyle: 'short' }) : '')}
       ${card('collected', '💵 المحصّل', smoney(f.collected))}
       ${card('product_cost', '📦 تكلفة البضاعة', smoney(f.product_cost))}
       ${card('ship_cost', '🚚 الشحن', smoney(f.ship_cost), '', 'اللي اتدفع لشركة الشحن (استلام + رفض)')}
@@ -903,7 +903,7 @@ async function loadTracking() {
   const osel = $('#tFilters').outcome, ocur = osel.value;
   osel.innerHTML = '<option value="">الكل</option><option value="none">من غير موقف</option>' + Object.entries(tOutcomes).map(([k, d]) => `<option value="${k}" ${k === ocur ? 'selected' : ''}>${d.icon} ${d.label}</option>`).join('');
   if (ocur === 'none') osel.value = 'none';
-  $('#tLast').textContent = r.last_check ? 'آخر تحديث: ' + new Date(r.last_check.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeStyle: 'short' }) : '';
+  $('#tLast').textContent = r.last_check ? 'آخر تحديث: ' + new Date(r.last_check.replace(' ', 'T') + 'Z').toLocaleTimeString(HX_LOCALE, { timeStyle: 'short' }) : '';
   const sel = $('#tFilters').se_status, cur = sel.value;
   sel.innerHTML = `<option value="">— اختار —</option><option value="*" ${cur === '*' ? 'selected' : ''}>📋 كل الأوردرات</option>` + Object.keys(r.counts).map((k) => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
   $('#tSummary').innerHTML = `<div data-tstatus="*" style="cursor:pointer" title="اعرض كل الأوردرات"><b>${num(r.total)}</b><span>أوردر · اعرضهم كلهم</span></div>` + Object.entries(r.counts).sort((a, b) => b[1] - a[1])
@@ -914,12 +914,12 @@ async function loadTracking() {
   $('#tList').innerHTML = `${tPager(r)}<div class="o-table">${r.orders.map((o) => `
     <div class="o-row">
       <div class="o-main">
-        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString(HX_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}</span>
           ${o.se_status ? tPill(o.se_status, o.se_color) : '<span class="tag failed">مش لاقي فاتورة</span>'} ${outcomeTag(o)} ${o.serial ? `<span class="muted" dir="ltr">${esc(o.serial)}</span>` : ''}</div>
         <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}`).join('<br>')}</div>
         <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''} · ${esc(o.district || o.province || '')}</div>
         ${o.robot_error ? `<div class="warn-txt">🤖 الروبوت مسجلهوش: ${esc(o.robot_error)}</div>` : ''}
-        ${o.confirmed_at ? `<div class="muted">✅ اتأكد ${new Date(o.confirmed_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}${o.confirmed_by ? ' — ' + esc(o.confirmed_by) : ''}</div>` : ''}
+        ${o.confirmed_at ? `<div class="muted">✅ اتأكد ${new Date(o.confirmed_at).toLocaleString(HX_LOCALE, { dateStyle: 'short', timeStyle: 'short' })}${o.confirmed_by ? ' — ' + esc(o.confirmed_by) : ''}</div>` : ''}
       </div>
       <div class="o-side"><b>${num(o.amount)} ج</b>${o.se_total && Math.round(o.se_total) !== Math.round(o.amount) ? `<span class="muted">الفاتورة ${num(o.se_total)} ج</span>` : ''}
         ${o.calc && tOutcomes[o.outcome.outcome]?.final && o.outcome.outcome !== 'cancelled' ? `<span class="${o.calc.profit >= 0 ? 'pos-txt' : 'warn-txt'}">${o.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(o.calc.profit))}</span>` : ''}
@@ -1001,7 +1001,7 @@ async function loadOrders() {
   $('#oList').innerHTML = `<div class="o-table">${r.orders.map((o) => `
     <div class="o-row ${o.cancelled ? 'cancelled' : ''}">
       <div class="o-main">
-        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+        <div class="o-top"><b>${esc(o.name)}</b> <span class="muted">${new Date(o.created_at).toLocaleString(HX_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}</span>
           ${o.cancelled ? '<span class="tag failed">ملغي</span>' : ''} ${o.creative_id ? `<span class="fb-pill ok">C${o.creative_id}</span>` : ''}</div>
         <div class="o-items">${o.items.map((i) => `${esc(i.title)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ''} × ${i.qty}${i.weight ? ` · ⚖️ ${esc(i.weight)} كجم` : ''}`).join('<br>')}</div>
         <div class="o-cust">${esc(o.customer) || '<span class="muted">من غير اسم</span>'}${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''}${o.province ? ` · ${esc(o.province)}` : ''}${o.city ? ` · ${esc(o.city)}` : ''}</div>
@@ -1203,8 +1203,8 @@ const VERDICT = {
 const KIND = { hourly: 'كل ساعة', day_end: '🌙 آخر اليوم', manual: 'يدوي' };
 const money = (n) => `${num(Math.round(n || 0))} ج`;
 const pl = (n) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : n > 0 ? '+' : ''}${num(Math.abs(Math.round(n)))} ج</b>`;
-const timeOf = (iso) => new Date(iso.replace(' ', 'T') + 'Z').toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
-const dayName = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+const timeOf = (iso) => new Date(iso.replace(' ', 'T') + 'Z').toLocaleTimeString(HX_LOCALE, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' });
+const dayName = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(HX_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
 async function loadHourly(q = {}) {
   const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();

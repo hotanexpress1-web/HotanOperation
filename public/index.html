@@ -11,7 +11,9 @@
 <meta name="apple-mobile-web-app-title" content="مدير الإعلانات">
 <title>مدير الإعلانات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/i18n.js"></script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -28,11 +30,13 @@
   <symbol id="i-logs" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4"/><path d="M5 12h10"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
 
 <section id="login" class="hidden">
   <form id="loginForm" class="login-card">
+    <button class="lang-btn" type="button" data-lang-toggle translate="no" title="English / عربي"><svg class="ic"><use href="#i-globe"/></svg><span class="js-lang-lbl">English</span></button>
     <div class="logo-mark">H</div>
     <h1>مدير الإعلانات</h1>
     <p class="muted">Hotan Express</p>
@@ -45,10 +49,13 @@
 <div id="app" class="hidden">
   <header class="topbar">
     <div class="brand"><span class="logo-mark sm">H</span><span class="brand-name">مدير الإعلانات</span><span class="page-title" id="pageTitle"></span></div>
-    <label class="master" title="لو مقفولة مفيش أي حاجة بتتعمل لوحدها">
-      <span>الأتمتة</span>
-      <input type="checkbox" id="masterSwitch"><span class="slider"></span>
-    </label>
+    <div class="top-right">
+      <button class="lang-btn" type="button" data-lang-toggle translate="no" title="English / عربي"><svg class="ic"><use href="#i-globe"/></svg><span class="js-lang-lbl">English</span></button>
+      <label class="master" title="لو مقفولة مفيش أي حاجة بتتعمل لوحدها">
+        <span>الأتمتة</span>
+        <input type="checkbox" id="masterSwitch"><span class="slider"></span>
+      </label>
+    </div>
   </header>
 
   <nav id="nav" class="nav" aria-label="القايمة">

@@ -190,6 +190,7 @@ router.post('/api/settings', wrap((req) => {
 // ───── الصفحة ─────
 const noCache = { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } };
 router.get('/style.css', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'style.css')); });
+router.get('/i18n.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'i18n.js')); });
 router.use(express.static(path.join(PUB, 'ops'), { index: 'index.html', ...noCache }));
 router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));
 

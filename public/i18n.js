@@ -1,0 +1,599 @@
+/* ═══════════ Hotan — اللغة (عربي / English) ═══════════
+   مشترك بين لوحة الإعلانات (/) والأوبريشن (/ops).
+   - الاختيار بيتحفظ في localStorage («hx_lang») فبيفضل زي ما هو في أي جلسة جديدة على نفس المتصفح.
+   - العربي هو الأصل: الصفحات مكتوبة عربي، وفي الإنجليزي الملف ده بيترجم النصوص وهي بتظهر
+     (القاموس EN تحت) ويقلب الاتجاه لـ LTR. البيانات نفسها (أسماء المنتجات، العملاء، العناوين) بتفضل زي ما هي.
+   - أي نص مش في القاموس بيفضل عربي، وبيتسجل في window.HX_MISSING علشان يتضاف بعدين.
+   - لو عنصر مش عايزه يتترجم: حط عليه translate="no" أو class="notranslate". */
+(function () {
+  'use strict';
+  var KEY = 'hx_lang';
+  var lang = 'ar';
+  try { lang = localStorage.getItem(KEY) === 'en' ? 'en' : 'ar'; } catch (e) {}
+  var EN = lang === 'en';
+  var root = document.documentElement;
+  root.lang = lang;
+  root.dir = EN ? 'ltr' : 'rtl';
+  window.HX_LANG = lang;
+  window.HX_LOCALE = EN ? 'en-GB' : 'ar-EG';
+  window.hxSetLang = function (l) {
+    try { localStorage.setItem(KEY, l === 'en' ? 'en' : 'ar'); } catch (e) {}
+    location.reload();
+  };
+
+  // زرار اللغة فوق: أي عنصر عليه data-lang-toggle
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-lang-toggle]');
+    if (!b) return;
+    e.preventDefault();
+    window.hxSetLang(EN ? 'ar' : 'en');
+  });
+  function paintToggle() {
+    var els = document.querySelectorAll('.js-lang-lbl');
+    for (var i = 0; i < els.length; i++) { els[i].textContent = EN ? 'عربي' : 'English'; els[i].setAttribute('data-short', EN ? 'ع' : 'EN'); }
+    var bs = document.querySelectorAll('[data-lang-toggle]');
+    for (var j = 0; j < bs.length; j++) {
+      bs[j].setAttribute('aria-label', EN ? 'التحويل للعربي' : 'Switch to English');
+      bs[j].setAttribute('lang', EN ? 'ar' : 'en');
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintToggle); else paintToggle();
+
+  window.HX_T = function (s) { return s; };
+  if (!EN) return;
+
+  // ═══════════ القاموس ═══════════
+  // المفتاح = الجملة العربي زي ما بتظهر (الأرقام مكانها {n})، والقيمة = الإنجليزي.
+  var D = {
+    // ── عام ──
+    'مدير الإعلانات': 'Ads Manager', 'الأوبريشن': 'Operations', 'الأوبريشن القديم': 'Old operations',
+    'الرئيسية': 'Home', 'الإعلانات': 'Ads', 'الإعلانات الحالية': 'Live ads', 'تقرير الساعة': 'Hourly report',
+    'الطلبات': 'Orders', 'تتبع الأوردرات': 'Order tracking', 'الكريتفات': 'Creatives', 'التقارير': 'Reports',
+    'الإعدادات': 'Settings', 'السجل': 'Log', 'المزيد': 'More', 'خروج': 'Log out', 'القايمة': 'Menu',
+    'المستخدمين': 'Users', 'المخزون': 'Inventory', 'الأقسام': 'Sections', 'الأتمتة': 'Automation',
+    'دخول': 'Sign in', 'كلمة السر': 'Password', 'اسم المستخدم': 'Username', 'سجّل دخول': 'Please sign in',
+    'اسم المستخدم أو كلمة السر غلط': 'Wrong username or password', 'محاولات كتير': 'Too many attempts',
+    'حفظ': 'Save', 'إلغاء': 'Cancel', 'تأكيد': 'Confirm', 'تعديل': 'Edit', 'مسح': 'Delete', 'امسح': 'Delete',
+    'شيل': 'Remove', 'شيلها': 'Remove it', 'تمام': 'OK', 'أيوه': 'Yes', 'لأ': 'No', 'كمّل': 'Continue',
+    'أيوه، كمّل': 'Yes, continue', 'متأكد': 'Are you sure', 'تنبيه': 'Notice', 'بحث': 'Search',
+    'السابق': 'Previous', 'التالي': 'Next', 'الكل': 'All', 'لا يوجد': 'None', 'فاضي': 'Empty', 'فاضية': 'empty',
+    'اختياري': 'optional', 'افتراضي': 'default', 'تلقائي': 'Automatic', 'مثال': 'Example',
+    'مثلاً': 'e.g.', 'مثلًا': 'e.g.', 'مثلاً {n}': 'e.g. {n}', 'مثلًا B-{n}': 'e.g. B-{n}',
+    'حصل خطأ': 'Something went wrong', 'حصلت مشكلة': 'There was a problem', 'مش موجود': 'Not found',
+    'اتحفظ': 'Saved', 'اتمسح': 'Deleted', 'اتضاف': 'Added', 'اتسجل': 'Recorded', 'اترفع': 'Uploaded',
+    'اتشالت': 'Removed', 'اتملى': 'Filled', 'اتوقف': 'Paused', 'اشتغل': 'Started', 'اتأكد': 'Confirmed',
+    'اتحسمت': 'Decided', 'اترفضت': 'Rejected', 'اتصرف': 'Paid', 'الإعدادات اتحفظت': 'Settings saved',
+    'دلوقتي': 'now', 'النهارده': 'Today', 'امبارح': 'Yesterday', 'الإجمالي': 'All time', 'الأيام': 'days',
+    'آخر {n} أيام': 'Last {n} days', 'آخر {n} يوم': 'Last {n} days', 'آخر تحديث': 'Last updated',
+    'يوم': 'day', 'أيام': 'days', '{n} يوم': '{n} days', '{n} أيام': '{n} days', 'ساعة': 'hour', 'ساعات': 'hours',
+    'دقيقة': 'min', 'س': 'h', 'س/يوم': 'h/day', '{n} م': '{n} PM', 'من': 'from', 'لحد': 'to', 'لحد يوم': 'until',
+    'بعد': 'after', 'أو': 'or', 'فيه': 'has', 'عليه': 'has', 'جوه': 'In', 'جوه من': 'in since', 'من غير': 'without',
+    'ج': 'EGP', 'جنيه': 'EGP', '{n} جنيه': '{n} EGP', 'جنيه/يوم': 'EGP/day', 'ج/يوم': 'EGP/day',
+    'ج/أوردر': 'EGP/order', 'ج/يوم لكل واحد': 'EGP/day each', 'قطعة': 'pcs', 'رقم': 'No.',
+    'رقم من {n} لـ {n}': 'a number from {n} to {n}', 'من {n} لـ {n}': 'from {n} to {n}',
+    'تليجرام': 'Telegram', 'فيسبوك': 'Facebook', 'واتساب': 'WhatsApp', 'ماسنجر': 'Messenger',
+    'ماسنجر/واتساب': 'Messenger/WhatsApp', 'إكسيل': 'Excel', 'شيت Excel': 'Excel sheet', 'ملف Excel': 'Excel file',
+    'صباح الخير': 'Good morning', 'مساء الخير': 'Good evening', 'لسه': 'not yet', 'مين': 'Who', 'لمين': 'For whom',
+    'الأحد': 'Sunday', 'الاتنين': 'Monday', 'التلات': 'Tuesday', 'الأربع': 'Wednesday', 'الخميس': 'Thursday',
+    'الجمعة': 'Friday', 'السبت': 'Saturday', 'اضغط مطوّل': 'long-press', 'دوس': 'tap',
+    'قريبًا': 'Coming soon', 'مفيش أقسام': 'No sections', 'كل الأقسام': 'All sections', 'الأدمن': 'Admin',
+    'English': 'English', 'عربي': 'عربي', 'بالإنجليزي': 'in English',
+    'الحالة': 'Status', 'حالة': 'Status', 'التاريخ': 'Date', 'الوقت': 'Time', 'الساعة': 'Time', 'اليوم': 'Day',
+    'النوع': 'Type', 'السبب': 'Reason', 'المبلغ': 'Amount', 'الكمية': 'Qty', 'السعر': 'Price', 'التكلفة': 'Cost',
+    'الاسم': 'Name', 'الوصف': 'Description', 'ملاحظة': 'Note', 'النتيجة': 'Result', 'نتيجة': 'Result',
+    'المصدر': 'Source', 'الهدف': 'Goal', 'السقف': 'Cap', 'الباقي': 'Remaining', 'باقي': 'Remaining',
+    'زيادة': 'Extra', 'ناقص': 'Short', 'النهائي': 'Final', 'الثابت': 'Base', 'شهري': 'My month',
+    'فلتر الأيام': 'Date filter', 'الصرف': 'Spend', 'صرف': 'Spend', 'خانة': 'field', 'سطر': 'Line',
+    'مفيش جديد': 'nothing new', 'في الصفحة': 'per page', 'العرض الحالي': 'Current offer',
+
+    // ── فلتر الأيام + الرئيسية (الإعلانات) ──
+    'صرف امبارح': 'Spend yesterday', 'تكلفة الرسالة امبارح': 'Cost per message (yesterday)',
+    'طلبات Shopify امبارح': 'Shopify orders yesterday', 'صرف آخر {n} أيام': 'Spend, last {n} days',
+    'إعلانات شغالة': 'Live ads', 'رصيد الحساب الإعلاني': 'Ad account balance', 'تنبيه عند': 'Alert at',
+    'الميزانية اليومية الحالية': 'Current daily budget', 'مفيش قرارات مستنية': 'No pending decisions',
+    'قرار مستني موافقتك': 'decision awaiting your approval', 'تكلفة الطلب': 'Cost per order',
+    'أوردر': 'orders', '{n} أوردر': '{n} orders', 'رسالة': 'messages', 'رسايل': 'Messages', 'طلب': 'orders',
+    'تحديث الأرقام': 'Refresh numbers', 'حدّث الأرقام': 'Refresh numbers', 'حدّث دلوقتي': 'Refresh now',
+    'منتج جديد': 'New product', 'المنتجات': 'Products', 'منتج': 'Product',
+    'ضيف أول منتج وارفع صوره الأساسية': 'Add your first product and upload its main photos',
+    'نشط': 'Active', 'تحليل بس': 'Analyze only', 'مقفول': 'Off',
+    'Claude بيعمل كريتف جديد كل يوم وبيحلل': 'Claude makes a new creative every day and analyzes',
+    'الإعلانات الحالية شغالة وبتتحلل': 'Current ads keep running and get analyzed',
+    'من غير كريتف جديد': 'no new creative', 'مفيش كريتف جديد ولا تحليل': 'No new creatives and no analysis',
+    'كريتف/يوم': 'creatives/day', 'كريتف جديد': 'New creative', 'كريتف جديد لـ': 'New creative for',
+    'كريتف في اليوم': 'Creatives per day', 'كريتفات النهارده': "Today's creatives",
+    'رفع صور أو فيديوهات': 'Upload photos or videos', 'نشر': 'Publish', 'تقرير دلوقتي': 'Report now',
+    'قرار دلوقتي': 'Decide now', 'موّل': 'Boost', 'موّل كريتف جاهز': 'Boost a ready creative',
+    'وقّف كل إعلاناته': 'Pause all its ads', 'توقف كل إعلانات': 'Pause all ads of',
+    'صفحة Shopify': 'Shopify page', 'صفحة Shopify مستنية موافقتك': 'Shopify page awaiting your approval',
+    'مفيش صفحة على Shopify لسه': 'No Shopify page yet', 'صورة جديدة': 'new photos', 'صورة': 'Image',
+    'فيديو': 'Video', 'فيديوك': 'Your video', 'فيديو من عندك': 'Your own video', 'كاروسيل': 'Carousel',
+    'جوه كاروسيل': 'In a carousel', 'صوري بس': 'My photos only', 'Gemini يعمل صور جديدة': 'Gemini makes new images',
+    'Gemini يعمل صور جديدة من صوري': 'Gemini makes new images from my photos',
+    'كل صورة إعلان لوحدها': 'Each image is its own ad', 'الصور في إعلان كاروسيل واحد': 'All images in one carousel ad',
+    'كل الصور في إعلان واحد': 'All images in one ad', 'فيديو السيستم': 'System video', 'فيديوهاتي': 'My videos',
+    'كل فيديو إعلان': 'each video an ad', 'كل فيديو إعلان لوحده': 'Each video is its own ad',
+    'الاتنين': 'Both', 'من غير فيديو': 'No video', 'فيديو slideshow من صورك': 'Slideshow video from your photos',
+    'فيديوهاتي أو الاتنين': 'My videos or Both', 'مفيش جديد — ارفع': 'Nothing new — upload',
+    'ارفع': 'Upload', 'ارفع جديد': 'Upload new', 'إعلان': 'Ad', 'إعلان لوحده': 'its own ad',
+    'إعلان دلوقتي': 'ad now', 'إعلان بس': 'ad only', 'إعلان لـ': 'ad for', 'بميزانية': 'with budget',
+    'لو اتعمل بيه إعلان': 'once used in an ad', 'كل {n} صور كاروسيل': 'every {n} images = one carousel',
+
+    // ── الحالات (الإعلانات) ──
+    'شغال': 'Live', 'متوقف': 'Paused', 'فشل': 'Failed', 'مسودة': 'Draft', 'بيتنشر': 'Publishing',
+    'بيتنشر..': 'Publishing…', 'مستني موافقتك': 'Awaiting your approval', 'مرفوض': 'Rejected',
+    'شغال على فيسبوك': 'Active on Facebook', 'قيد المراجعة': 'In review', 'بيتجهز': 'Processing',
+    'متوافق عليه مبدئيًا': 'Pre-approved', 'فيه مشكلة': 'Has issues', 'مستني بيانات الدفع': 'Pending billing info',
+    'المجموعة متوقفة': 'Ad set paused', 'الحملة متوقفة': 'Campaign paused', 'متأرشف': 'Archived',
+    'الشغالة': 'Running', 'الموقوفة': 'Paused', 'الشغالة بس': 'Running only', 'الشغالة على فيسبوك': 'Running on Facebook',
+    'حسب المنتج': 'By product', 'كل مجموعة لوحدها': 'Each ad set', 'دوّر باسم المنتج أو رقم C': 'Search by product name or C number',
+    'إلغاء التحديد': 'Clear selection', 'وقّف المختارين': 'Pause selected', 'وقّف': 'Pause', 'اتوقف ⏸': 'Paused ⏸',
+    'كل حملة فيها مجموعات إعلانية': 'Each campaign has ad sets', 'وكل مجموعة': 'and each ad set',
+    'كريتف واحد بميزانيته': 'one creative with its own budget',
+    'اختار الفترة من فلتر الأيام': 'pick the period from the date filter', 'الأرقام من آخر تحديث': 'numbers are from the last refresh',
+    'الحملات': 'Campaigns', 'الميزانية': 'Budget', 'الميزانية اتغيرت': 'Budget changed',
+    'الميزانية اليومية الجديدة لـ C': 'New daily budget for C', 'توقف الإعلان C': 'Pause ad C', 'تنشر C': 'Publish C',
+    'تشيل صورة C': 'Remove image C', 'شغّل الكل': 'Activate all', 'تحديد الكل': 'Select all',
+    'اتحدثت الأرقام وحالة الإعلانات': 'Numbers and ad statuses refreshed',
+    'مفيش إعلانات شغالة أو صرف في اليوم ده': 'No live ads or spend on this day',
+
+    // ── تقرير الساعة ──
+    'تقرير السحب والربح': 'Spend & profit report', 'وقت التقرير': 'Report time',
+    'تقرير السحب والربح المتوقع كل': 'Spend & expected profit report every',
+    'حكم السيستم من أول ما كل إعلان اشتغل': "System verdict since each ad started",
+    'متحكمش على كريتف قبل': "Don't judge a creative before", 'الحكم على نسبة تسليم': 'Judge assuming a delivery rate of',
+    'للربح المتوقع في التقارير': 'for expected profit in reports', 'الناجحة النهارده': "Today's winners",
+
+    // ── الطلبات / التتبع ──
+    'طلبات Shopify': 'Shopify orders', 'اسحب من Shopify': 'Pull from Shopify', 'أو اسحب من Shopify': 'or pull from Shopify',
+    'كل المنتجات': 'All products', 'كل الحالات': 'All statuses', 'كل الأوردرات': 'All orders',
+    'اعرض كل الأوردرات': 'Show all orders', 'اعرضهم كلهم': 'Show them all', 'رقم الأوردر': 'Order No.',
+    'اكتب رقم الأوردر الأول': 'Type the order number first', 'مفيش أوردرات بالفلتر ده': 'No orders match this filter',
+    'العميل': 'Customer', 'التليفون': 'Phone', 'التليفون في البحث': 'phone in search', 'المحافظة': 'Governorate',
+    'الفاتورة': 'Invoice', 'رقم الفاتورة': 'Invoice No.', 'مش لاقي فاتورة': 'No invoice found',
+    'الحالة في Stores Empire': 'Status in Stores Empire', 'تتبع الأوردرات في Stores Empire': 'Order tracking in Stores Empire',
+    'اتأكدت في Stores Empire': 'Confirmed in Stores Empire', 'لم يتم التأكيد': 'Not confirmed', 'ملغي': 'Cancelled',
+    'مش ملغي': 'Not cancelled', 'الموقف': 'Outcome', 'موقف': 'Outcome', 'من غير موقف': 'No outcome',
+    'اتشال الموقف': 'Outcome removed', 'استلم': 'Delivered', 'استلم جزئي': 'Partially delivered',
+    'استلم بقيمة أقل': 'Delivered for less', 'رفض': 'Refused', 'رفض ودفع الشحن': 'Refused, paid shipping',
+    'ورفض ودفع الشحن': 'and refused-paid-shipping', 'رفض/تهرب': 'refused/evaded', 'وتهرب': 'and evaded',
+    'لاغي': 'Void', 'تسليم': 'Delivery', 'خرج للتوصيل': 'Out for delivery', 'قيد التسليم': 'In delivery',
+    'المتابعة': 'Follow-up', 'محتاجة متابعة': 'Needs follow-up', 'اتسلّم': 'Delivered', 'اتشحن': 'Shipped',
+    'اتشحن جزئي': 'Partially shipped', 'مرتجع': 'Returned', 'مرتجع جزئي': 'Partially returned', 'مدفوع': 'Paid',
+    'اتلغت قبل الشحن': 'Cancelled before shipping', 'لسه متشحنش': 'Not shipped yet', 'متعلّق': 'Pending',
+    'أو لم يتم الرد': 'or no answer', 'أو تدوير ليوم تالي': 'or rescheduled to the next day', 'موقفها مغلق': 'outcome is closed',
+    'شيت المتابعة': 'Follow-up sheet', 'من اللوحة أو شيت المتابعة': 'from the panel or the follow-up sheet',
+    'القطع المتسلّمة': 'Pieces delivered', 'المبلغ اللي اتدفع': 'Amount paid', 'وقت التوصيل': 'Delivery time',
+    'صرف الإعلانات': 'Ad spend', 'المحصّل': 'Collected', 'تكلفة البضاعة': 'Cost of goods', 'الشحن': 'Shipping',
+    'ربح قبل الإعلانات': 'Profit before ads', 'نسبة التسليم': 'Delivery rate', 'عدد القطع': 'Pieces',
+    'الفلوس اللي اتحصّلت فعلًا من الأوردرات اللي خلصت': 'Money actually collected from completed orders',
+    'شامل الشحن اللي العميل دفعه': 'including shipping the customer paid', 'شامل الشحن': 'including shipping',
+    'تكلفة القطع اللي اتسلّمت بس': 'Cost of delivered pieces only', 'اللي بندفعه لشركة الشحن': 'What we pay the courier',
+    'على كل أوردر اتسلّم وعلى كل رفض': 'on every delivered order and every refusal',
+    'التهرب واللاغي مفيش عليهم شحن': 'evaded and void orders have no shipping',
+    'للأوردرات اللي خلصت بس': 'for completed orders only', 'ده الربح قبل ما نخصم الإعلانات': 'this is profit before ad spend',
+    'ده الكسبان أو الخسران الحقيقي في الفترة دي': 'this is the real profit or loss for the period',
+    'كل اللي اتصرف على إعلانات فيسبوك في الفترة اللي مختارها': 'Everything spent on Facebook ads in the selected period',
+    'قيمة الأوردرات اللي لسه ماخلصتش': 'Value of orders still in progress',
+    'فلوس متوقعة ومش داخلة في الربح لسه': 'expected money, not counted in profit yet',
+    'الأوردرات اللي اتسلّمت': 'Delivered orders', 'الأوردرات اللي خرجت ومتسلّمتش': 'Orders shipped but not delivered',
+    'الأوردرات اللي متسجّل لها موقف': 'Orders with a recorded outcome', 'عدد كل الأوردرات اللي في الفلتر الحالي': 'Count of all orders in the current filter',
+    'لسه متأكدتش في Stores Empire ومفيش لها أي موقف': 'not yet confirmed in Stores Empire and no outcome',
+    'في Stores Empire أو المنطقة Cancelled': 'in Stores Empire or the Cancelled area', 'مفيش عليها شحن': 'no shipping on these',
+    'ولسه مستنية نتيجة التسليم': 'still waiting for the delivery result', 'الكارت ده بيعمل إيه': 'What does this card show',
+    'أو دوس على أي رقم فوق': 'or tap any number above', 'التاريخ والحالة والموقف': 'date, status and outcome',
+    'أو موقفها': 'or its outcome', 'اتلغى في التأكيد': 'Cancelled at confirmation',
+
+    // ── الكريتفات / التقارير / السجل ──
+    'مفيش كريتفات لسه': 'No creatives yet', 'مفيش حاجة اتنشرت لسه': 'Nothing published yet',
+    'التقارير والقرارات': 'Reports & decisions', 'ارفض الكل': 'Reject all', 'علّم الكل تمام': 'Mark all OK',
+    'صورة مستنية موافقتك': 'images awaiting your approval', 'تأكيد وكمّل النشر': 'Confirm and continue publishing',
+    'على الصور الأول': 'on the images first', 'مفيش حاجة هتتنشر قبلها': 'nothing gets published before that',
+    'الصور هتستنى موافقتك هنا': 'Images will wait for your approval here', 'أو على تليجرام': 'or on Telegram',
+    'تمسح الصورة دي': 'Delete this image', 'تمسح الفيديو ده': 'Delete this video', 'تمسح المسودة من Shopify': 'Delete the draft from Shopify',
+    'الصور مترفعتش': 'Images were not uploaded', 'الفيديو مترفعش': 'Video was not uploaded',
+    'بيرفع': 'Uploading', 'بيرفع الصور..': 'Uploading images…', 'فيديو..': 'video…',
+    'ممكن ياخد دقايق': 'may take a few minutes', 'متقفلش الصفحة': "don't close the page",
+    'أقل من {n} ميجا': 'under {n} MB', 'أكبر من {n} ميجا': 'larger than {n} MB', 'صغّره الأول': 'compress it first',
+    'الأتمتة اتوقفت': 'Automation paused', 'الأتمتة اشتغلت': 'Automation on',
+    'لو مقفولة مفيش أي حاجة بتتعمل لوحدها': 'When off, nothing runs automatically',
+    'مفيش أي حاجة هتتعمل لوحدها': 'Nothing will run automatically', 'تخرج من اللوحة': 'Log out of the panel',
+    'كل الصرف': 'all spend', 'لو مفيش تاريخ': 'if no date',
+
+    // ── نافذة المنتج ──
+    'تعديل المنتج': 'Edit product', 'اسم المنتج': 'Product name', 'الخامة': 'Material', 'المميزات': 'Features',
+    'الألوان': 'Colors', 'المقاسات': 'Sizes', 'اللون': 'Color', 'المقاس': 'Size', 'عروض الكمية': 'Quantity offers',
+    'سطر لكل عرض': 'one line per offer', 'سطر لكل لون': 'one line per color', 'سطر لكل واحدة': 'one per line',
+    'واحد في كل سطر': 'one per line', 'مفصولة بفاصلة': 'comma-separated', 'قطع بـ': 'pcs for',
+    'السعر الإجمالي': 'total price', 'السعر قبل الخصم': 'Price before discount', 'تكلفة القطعة': 'Unit cost',
+    'حط تكلفة القطعة عشان تقرير الربح': 'Set the unit cost for the profit report',
+    'تعليمات للكريتف': 'Creative instructions', 'Claude وGemini بيلتزموا بيها': 'Claude and Gemini follow them',
+    'دي دفاية بتتلبس تحت الهدوم': "it's a thermal layer worn under clothes", 'مش لبس خروج': 'not outerwear',
+    'متعملش موديل لابسها لوحدها في الشارع': "don't show a model wearing it alone outdoors",
+    'الشحن مجاني لحد الخميس': 'Free shipping until Thursday', 'استبدال خلال {n} يوم..': 'Exchange within {n} days…',
+    'صور المنتج الأساسية': 'Main product photos', 'فيديوهات المنتج': 'Product videos', 'بتترفع مع الحفظ': 'uploaded on save',
+    'كود المنتج': 'Product code', 'لصق من Claude': 'Paste from Claude', 'لصق': 'Paste',
+    'ابعت صور المنتج لـ Claude واطلب': 'Send the product photos to Claude and ask for',
+    'انسخه ودوس هنا': 'copy it and tap here', 'الصق الكود هنا': 'Paste the code here',
+    'الصق الكود في الخانة اللي ظهرت': 'Paste the code in the box that appeared',
+    'لو المتصفح مسمحش باللصق الأوتوماتيك': "If the browser didn't allow automatic paste",
+    'كل الخانات هتتملى وتقدر تعدّل قبل الحفظ': 'All fields will be filled and you can edit before saving',
+    'متعلّمين بالأخضر': 'highlighted in green', 'راجع وعدّل اللي محتاجه وبعدين دوس': 'review and edit, then tap',
+    'الكود ده مش كامل أو اتنسخ ناقص': 'This code is incomplete or was copied partially',
+    'انسخه تاني من Claude كله': 'copy it again from Claude in full', 'مفيش كود منتج في اللي اتنسخ': 'No product code in the copied text',
+    'الكود مفيهوش ولا خانة أعرفها': "The code has no field I recognize",
+    'الإعلان يودّي على': 'Ad leads to', 'موقع Shopify': 'Shopify store', 'الرسايل تروح على': 'Messages go to',
+    'رقم الواتساب': 'WhatsApp number', 'لو اخترت واتساب': 'if you chose WhatsApp',
+    'لينك المنتج على Shopify': 'Product link on Shopify', 'سيبه فاضي والسيستم هيعمل الصفحة على Shopify': 'Leave empty and the system will create the Shopify page',
+    'السيستم بيعملها صفحة على Shopify': 'the system creates a Shopify page for it', 'على Shopify كمسودة': 'on Shopify as a draft',
+    'هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول': 'A Shopify page will be created with the creative images and published right away',
+    'مش هتظهر في المتجر لحد ما توافق': "won't appear in the store until you approve",
+    'صور الكريتف هتتضاف لصفحة Shopify الموجودة': 'Creative images will be added to the existing Shopify page',
+    'هعمل صفحة لـ': 'Create a page for', 'ويستنى موافقتك': 'and wait for your approval',
+    'الطلبات بتتربط بالكريتف من اللينك': 'orders are linked to the creative via the link',
+    'اسأل العميل عن وزنه في صفحة المنتج': 'Ask the customer for their weight on the product page',
+    'الوزن إجباري': 'Weight required', 'متسألش': "Don't ask", 'زي الإعدادات العامة': 'Same as global settings',
+    'ميزانية الإعلان': 'Ad budget', 'صور الإعلانات': 'Ad images', 'إعلانات الصور': 'Image ads', 'الفيديو': 'Video',
+    'صورة من صورك هتتعمل إعلانات': 'of your photos will become ads',
+    'كل صورك وفيديوهاتك اتعمل بيها إعلانات قبل كده': 'All your photos and videos have already been used in ads',
+    'فيديو من فيديوهاتك': 'of your videos', 'كل فيديو بيبقى إعلان لوحده لو': 'each video becomes its own ad if',
+    'اهتمامات الاستهداف': 'Targeting interests', 'سيبها فاضية و Claude هيختارها': 'leave empty and Claude will pick them',
+    'نوع الاستهداف': 'Targeting type', 'نوع الاستهداف للمنتج ده': 'Targeting type for this product',
+    'دقيق': 'Precise', 'فيسبوك يوسّع الجمهور': 'Facebook expands the audience', 'السن من': 'Age from',
+    'رجالة': 'Men', 'ستات': 'Women', 'الإعلانات تظهر في': 'Ads show in', 'مصر كلها': 'All of Egypt',
+    'محافظات معينة': 'Specific governorates', 'اختار محافظة واحدة على الأقل': 'Pick at least one governorate',
+    'محافظة': 'governorates', 'إلغاء الكل': 'Clear all', 'السن والنوع والاهتمامات زي ما هي': 'age, gender and interests stay as they are',
+    'الإعلان بيفضل زي ما هو': 'the ad stays as it is', 'للمنتج ده بس': 'for this product only',
+    'ارفع صور المنتج الأول': 'Upload the product photos first', 'ارفع صور أو فيديوهات المنتج الأول': 'Upload product photos or videos first',
+    'ضيف منتج الأول': 'Add a product first', 'ارفع صورة إعلان جاهزة وهتتنشر بميزانية المنتج من غير ما يتعمل كريتف جديد': 'Upload a ready ad image; it will be published with the product budget without generating a new creative',
+    'عنوان الإعلان': 'Ad headline', 'نص البوست': 'Post text', 'سيبه فاضي وClaude يكتبه': 'leave empty and Claude writes it',
+    'سيبه فاضي وClaude يكتبه من الصورة': 'leave empty and Claude writes it from the image',
+    'من الصور دي بميزانية': 'from these images with a budget of', 'ويتنشروا بميزانية': 'and publish with a budget of',
+    'من غير ما يتعمل كريتف جديد': 'without making a new creative', 'تكمل': 'Continue',
+    'علّم على خطوة واحدة على الأقل': 'Tick at least one step', 'زي ما هي': 'as is',
+    'من غير موافقة': 'without approval', 'الصور تستناني': 'images wait for me',
+    'الصور الجديدة هتستنى موافقتك قبل النشر': 'New images will wait for your approval before publishing',
+    'الصور هتتنشر على طول من غير موافقة': 'Images will be published right away without approval',
+    'الصور بتتنشر على Shopify والإعلانات على طول من غير ما تستناك': "Images go to Shopify and ads right away without waiting for you",
+    'استنى موافقتي على الصور': 'Wait for my image approval', 'استنى موافقتي على الصور قبل النشر': 'Wait for my approval on images before publishing',
+    'كمّل لوحدك': 'Continue automatically', 'استنى ربع ساعة': 'wait 15 minutes', 'جرّب أوردر': 'Test an order',
+    'ج/يوم لكل إعلان': 'EGP/day per ad',
+
+    // ── الإعدادات (الإعلانات) ──
+    'المواعيد والأمان': 'Schedule & safety', 'ميعاد عمل الكريتفات كل يوم': 'Daily creative generation time',
+    'ميعاد التقرير اليومي': 'Daily report time', 'ميعاد تقرير آخر اليوم': 'End-of-day report time',
+    'القرار كل': 'Decision every', 'مراجعة الخسرانين كل': 'Review losers every', 'ملف الأوردرات على تليجرام كل': 'Orders file on Telegram every',
+    'سقف إجمالي الميزانيات اليومية': 'Total daily budget cap', 'أقصى زيادة ميزانية في القرار': 'Max budget increase per decision',
+    'نبّهني لما رصيد الحساب الإعلاني يوصل لـ': 'Alert me when the ad account balance reaches',
+    'وقف الكريتفات الخسرانة أوتوماتيك': 'Auto-pause losing creatives', 'نفس قاعدة وقف الخسرانين': 'same rule as pausing losers',
+    'نشر البوست على تايم لاين البيدج كمان': "Also post to the Page's timeline",
+    'رقم الحساب الإعلاني': 'Ad account ID', 'رقم البيدج': 'Page ID', 'رقم بيكسل فيسبوك': 'Facebook Pixel ID',
+    'البيكسل': 'Pixel', 'مع البيكسل الإعلانات بتبقى Conversion': 'with a Pixel, ads run as Conversion',
+    'ومن غيره Traffic': 'and without it, Traffic', 'الإعلانات بتتحسن على المشتريات': 'ads optimize for purchases',
+    'إصدار Graph API': 'Graph API version', 'إصدار Shopify API': 'Shopify API version', 'عنوان الستور': 'Store URL',
+    'للمنتجات اللي إعلانها بيودّي على الموقع': 'for products whose ads lead to the website',
+    'المنتجات اللي هدفها الموقع ومفيهاش لينك': 'products targeting the website with no link',
+    'بتتعمل خصم أوتوماتيك في سلة Shopify': 'become an automatic discount in the Shopify cart',
+    'الذكاء الاصطناعي': 'AI', 'مفتاح Anthropic': 'Anthropic key', 'مفتاح Google Gemini': 'Google Gemini key',
+    'موديل Claude': 'Claude model', 'موديل الصور': 'Image model', 'لـ Gemini': 'for Gemini',
+    'توكن البوت': 'Bot token', 'Chat ID للتشانل أو الجروب': 'Chat ID of the channel or group',
+    'وبعدين ضيف البوت': 'then add the bot', 'بصلاحية نشر الرسايل': 'with permission to post messages',
+    'التشانل بتاعك': 'your channel', 'في التشانل': 'in the channel', 'واكتب فيها': 'and type in it',
+    'هيرد بالرقم': 'it replies with the ID', 'أزرار الموافقة بتقبل من أدمن التشانل بس': 'approval buttons only accept channel admins',
+    'اختبار الاتصال': 'Test connection', 'احفظ التوكن الأول': 'Save the token first',
+    'إشعارات تليجرام': 'Telegram notifications', 'اقفل الكل': 'Turn all off',
+    'اقفل أي نوع مش عايزه يوصلك على التشانل': "Turn off any type you don't want on the channel",
+    'التقارير بتتحفظ في اللوحة برضو حتى لو مقفولة': 'reports are still saved in the panel even when off',
+    'شوف شكل الرسالة والشرح': 'See the message preview and explanation', 'الرسالة دي فيها إيه': "What's in this message",
+    'بيوصل إمتى': 'When it arrives', 'لو قفلته': 'If you turn it off', 'شرح': 'Explanation',
+    'الأوامر اللي بتكتبها في التشانل': 'Commands you type in the channel', 'بترد دايمًا': 'always replies',
+    'التفاصيل على تليجرام': 'details on Telegram', 'السبب على تليجرام وفي السجل': 'reason on Telegram and in the log',
+    'شكل الرسالة على التليجرام': 'Message preview on Telegram', 'لو مقفول': 'If off', 'لو موجود': 'if present',
+    'الأرقام تجريبية': 'sample numbers', 'ملاحظات للبوستات': 'Notes for posts', 'اسم البراند': 'Brand name',
+    'البراند': 'Brand', 'الدفع عند الاستلام': 'Cash on delivery', 'عند الاستلام': 'on delivery',
+    'شحن لكل المحافظات': 'Shipping to all governorates', 'أسماء الألوان': 'Color names', 'أسماء المحافظات': 'Governorate names',
+    'لو مختلفة': 'if different', 'بالـ variant': 'by variant', 'لو المنتج فيه مقاسات': 'if the product has sizes',
+    'تسجيل الأوردرات أوتوماتيك': 'Automatic order registration', 'يوزر الروبوت': 'Robot username', 'باسورد الروبوت': 'Robot password',
+    'الروبوت بيعمل نفس خطوات الموظف': 'the robot does the same steps as an employee', 'الروبوت مسجلهوش': 'The robot did not register it',
+    'فحص الدخول': 'Check login', 'الفرع الافتراضي': 'Default branch', 'رقم الفرع': 'Branch No.',
+    'أوردراته تتسجل في فرع': 'its orders are registered in branch', 'كل أوردر جديد يتسجل على طول': 'every new order is registered right away',
+    'والوزن في الملاحظات': 'and the weight in the notes', 'بيبدأ من الأوردرات اللي تيجي': 'starts from incoming orders',
+    'أسجّل الأوردر': 'Register the order', 'سجّله فعلًا': 'Register it for real', 'متسجلش': 'Not registered',
+    'من غير تسجيل': 'without registering', 'فاتورة في Stores Empire فعلًا': 'an actual invoice in Stores Empire',
+    'تسجيل أوردرات Shopify لوحدها كفواتير': 'Register Shopify orders automatically as invoices',
+    'فاتورة بنفس إجمالي Shopify': 'an invoice with the same total as Shopify', 'الشحن في الفاتورة': 'Shipping on the invoice',
+    'علشان الأوردرات تظهر': 'so the orders show up', 'من صفحة المنتج على Shopify': 'from the product page on Shopify',
+    'ابعت الإكسيل على تليجرام': 'Send the Excel to Telegram', 'إكسيل {n} أيام': 'Excel, {n} days', 'إكسيل {n} يوم': 'Excel, {n} days',
+    'صرف {n} أيام': 'Spend, {n} days', 'من الإعلانات بس': 'from ads only', 'لحد ما الجديد يخلص': 'until the new one is done',
+    'الأوبريشن القديم لسه شغال على': 'The old operations system still runs at',
+
+    // ── المحافظات + الألوان ──
+    'القاهرة': 'Cairo', 'الجيزة': 'Giza', 'الإسكندرية': 'Alexandria', 'القليوبية': 'Qalyubia', 'الدقهلية': 'Dakahlia',
+    'الشرقية': 'Sharqia', 'الغربية': 'Gharbia', 'المنوفية': 'Monufia', 'البحيرة': 'Beheira', 'كفر الشيخ': 'Kafr El Sheikh',
+    'دمياط': 'Damietta', 'بورسعيد': 'Port Said', 'الإسماعيلية': 'Ismailia', 'السويس': 'Suez', 'الفيوم': 'Faiyum',
+    'بني سويف': 'Beni Suef', 'المنيا': 'Minya', 'أسيوط': 'Asyut', 'سوهاج': 'Sohag', 'قنا': 'Qena', 'الأقصر': 'Luxor',
+    'أسوان': 'Aswan', 'البحر الأحمر': 'Red Sea', 'الوادي الجديد': 'New Valley', 'مطروح': 'Matrouh',
+    'شمال سيناء': 'North Sinai', 'جنوب سيناء': 'South Sinai',
+    'أسود': 'Black', 'بيج': 'Beige', 'رمادي': 'Grey', 'منت جرين': 'Mint green', 'مينت جرين': 'Mint green',
+
+    // ── الأوبريشن: الحضور والمستخدمين ──
+    'الأقسام اللي يشوفها': 'Sections they can see', 'الصلاحيات': 'Permissions', 'الموظفين': 'Employees', 'الموظف': 'Employee',
+    'موظف جديد': 'New employee', 'كل الموظفين': 'All employees', 'مفيش موظفين': 'No employees', 'مفيش موظفين لسه': 'No employees yet',
+    'كل موظف بيوزر وكلمة سر': 'Each employee has a username and password',
+    'والأدمن بيعلّم الأقسام اللي يشوفها': 'and the admin ticks the sections they can see',
+    'رقم الموظف': 'Employee No.', 'بيتكتب في عمود': 'is written in the column', 'في شيت الطباعة': 'in the print sheet',
+    'شركة': 'Company', 'عمود': 'column', 'أدمن': 'Admin', 'محاسب': 'Accountant', 'اعمل اليوزر': 'Create user',
+    'حروف إنجليزي صغيرة وأرقام بس': 'lowercase English letters and numbers only', '{n} حروف على الأقل': 'at least {n} characters',
+    'كلمة السر {n} حروف على الأقل': 'Password must be at least {n} characters',
+    'ساعات الشغل': 'Working hours', 'ساعات الشغل المطلوبة في اليوم': 'Required working hours per day',
+    'ساعات الشغل في اليوم': 'Working hours per day', 'ساعات اليوم': 'hours per day', 'المرتب الثابت الشهري': 'Fixed monthly salary',
+    'المرتب': 'Salary', 'يوم الإجازة الأسبوعي': 'Weekly day off', 'مفيش إجازة ثابتة': 'No fixed day off',
+    'أول يوم شغل': 'First working day', 'الحضور': 'Attendance', 'المرتبات': 'Payroll', 'حضور': 'Present',
+    'حضر': 'Present', 'غياب': 'Absent', 'إجازة': 'Day off', 'إجازة رسمية': 'Public holiday', 'إذن': 'Permission',
+    'مش غياب': 'not absence', 'اللي قبله مش غياب': 'days before it are not absences', 'يوم إجازة': 'Day off',
+    'تسجيل حضور يدوي': 'Manual attendance entry', 'تسجيل يدوي': 'Manual entry', 'تعديل حضور': 'Edit attendance',
+    'سجّل حضور': 'Check in', 'سجّل انصراف': 'Check out', 'تسجيل انصراف': 'Check out', 'سجّل انصراف الأول': 'check out first',
+    'هتسجل انصراف دلوقتي': 'Check out now', 'داخل من': 'In since', 'مش مسجل حضور دلوقتي': 'Not checked in right now',
+    'الحضور والانصراف من أي مكان بزرار': 'Check in and out from anywhere with one tap',
+    'إنت داخل كأدمن رئيسي': "You're signed in as the main admin", 'مالوش حضور ولا مرتب': 'no attendance or salary',
+    'لو بتشتغل كموظف اعمل لنفسك يوزر من': 'If you work as an employee, create a user for yourself from',
+    'مفيش أقسام متاحة ليك': 'No sections available to you', 'كلّم الأدمن': 'contact the admin',
+    'القسم ده مش من صلاحياتك': "You don't have access to this section",
+    'الدخول': 'In', 'الخروج': 'Out', 'دخل': 'In', 'مشي': 'Out', 'نسي الانصراف': 'Forgot to check out',
+    'مسجلش النهارده': 'not checked in today', 'أيام غياب': 'Absent days', 'ساعات ناقصة': 'Short hours',
+    'أوفر تايم': 'Overtime', 'الأوفر تايم': 'Overtime', 'المطلوب': 'Required', 'الأيام × ساعات اليوم': 'days × daily hours',
+    'السلف والحوافز والمصروف': 'Advances, bonuses & payouts', 'سلفة': 'Advance', 'سلف': 'Advances', 'السلف': 'advances',
+    'حافز': 'Bonus', 'حوافز': 'Bonuses', 'الحوافز': 'bonuses', 'صرف مرتب': 'Salary payout', 'الخصم': 'Deduction', 'خصم': 'Deduction',
+    'المرتب النهائي': 'Final salary', 'المطلوب صرفه': 'Due', 'المرتبات الثابتة': 'Fixed salaries',
+    'مفيش سلف أو حوافز الشهر ده': 'No advances or bonuses this month', 'حسبة المرتب': 'Salary calculation',
+    'أيام الشغل': 'Working days', 'أيام الشغل في الشهر': 'Working days per month', 'سعر الساعة': 'Hourly rate',
+    'الساعة الزيادة': 'extra hour', 'معامل الأوفر تايم': 'Overtime multiplier', 'كل ساعة ناقصة': 'each missing hour',
+    'واليوم الغياب': 'and an absent day', 'خصم يوم كامل': 'a full day deduction',
+    'اليوم بيتحسب بالساعات المطلوبة': 'the day counts as the required hours',
+    'السلفة وصرف المرتب بيتسجلوا': 'Advances and salary payouts are recorded as',
+    'في الحسابات على اسم الموظف أوتوماتيك': "in accounts under the employee's name automatically",
+    'الحافز بيتضاف على المرتب النهائي': 'bonuses are added to the final salary',
+    'السلف والحوافز وصرف المرتبات وتعديل الحضور': 'advances, bonuses, salary payouts and attendance edits',
+    'تعديل الموظفين': 'edit employees', 'بيتحسب على شهر': 'counted for month', 'محسوبة من': 'calculated from',
+    'مع الغياب': 'with absences', 'ده للأدمن بس': 'Admins only', 'ده للأدمن أو المحاسب بس': 'Admins or accountants only',
+    'اختار الموظف': 'Choose an employee', 'اختار اليوم': 'Choose a day', 'اختار النوع': 'Choose a type',
+    'اكتب اسم الموظف': "Enter the employee's name", 'اكتب المبلغ': 'Enter the amount',
+    'اكتب اليوم ووقت الدخول': 'Enter the day and check-in time', 'وقت الخروج غلط': 'Invalid check-out time',
+    'تاريخ البداية غلط': 'Invalid start date', 'يوم الإجازة غلط': 'Invalid day off', 'الشهر غلط': 'Invalid month',
+    'السجل مش موجود': 'Record not found', 'الموظف مش موجود': 'Employee not found', 'اسم المستخدم ده موجود': 'This username already exists',
+    'الاسم ده محجوز للأدمن الرئيسي': 'This name is reserved for the main admin', 'الأدمن الرئيسي مالوش حضور': 'The main admin has no attendance',
+    'اعمل لنفسك يوزر موظف': 'create an employee user for yourself', 'إنت مسجل حضور بالفعل': "You're already checked in",
+    'إنت مش مسجل حضور': "You're not checked in", 'متاخد لـ': 'is taken by', 'ساعات الشغل في اليوم: رقم من 1 لـ 24': 'Working hours per day: a number from 1 to 24',
+    'اتسجل حضورك': "You're checked in", 'اتسجل انصرافك': "You're checked out", 'اتعمل يوزر': 'User created',
+    'واتسجل صادر في الحسابات': 'and recorded as an expense in accounts',
+
+    // ── الأوبريشن: الأقسام ──
+    'الداشبورد': 'Dashboard', 'تسجيل الأوردر': 'Order entry', 'تأكيد الأوردرات': 'Order confirmation',
+    'طباعة الأوردرات': 'Order printing', 'متابعة الشحن': 'Shipping follow-up', 'استلام المرتجع': 'Returns intake',
+    'تسليم لمكتب الشحن': 'Courier handover', 'تقارير الموظفين': 'Employee reports', 'الحسابات': 'Accounts',
+
+    // ── الأوبريشن: المخزون ──
+    'الأرصدة': 'Balances', 'الباتشات': 'Batches', 'الباتش': 'Batch', 'باتش': 'Batch', 'رقم الباتش': 'Batch No.',
+    'إضافة مخزون': 'Add stock', 'مخزون': 'Stock', 'سطر كمان': 'Another line', 'شيل السطر': 'Remove line',
+    'سجّل الباتش': 'Save batch', 'مسح الباتش': 'Delete batch', 'هتمسح الباتش ده': 'Delete this batch',
+    'سعر الشراء': 'Purchase price', 'سعر البيع': 'Selling price', 'بسعر الشراء': 'at purchase price', 'شراء': 'Purchase',
+    'رصيد افتتاحي': 'Opening balance', 'بضاعة كانت موجودة قبل السيستم': 'stock that existed before the system',
+    'الكمية بتتخصم لما الأوردر': 'Quantity is deducted when the order is', 'يتأكد': 'confirmed',
+    'بالأقدم يخرج الأول': 'oldest first (FIFO)', 'كل قطعة بسعر الباتش اللي خرجت منه': 'each piece at the price of the batch it came from',
+    'المرتجع بيرجع لنفس الباتش': 'returns go back to the same batch',
+    'كل إضافة مخزون': 'Every stock addition', 'باتش برقمه وسعر شراء كل صنف': 'a numbered batch with the purchase price of each item',
+    'الباتش بيتسجل': 'The batch is recorded as', 'صادر': 'Expense', 'في الحسابات بقيمته': 'in accounts with its value',
+    'إلا': 'except', 'في الحسابات': 'in accounts', 'دوّر باسم المنتج أو اللون أو المقاس': 'Search by product, color or size',
+    'فيه بضاعة': 'In stock', 'بالسالب': 'Negative', 'قرب يخلص': 'Running low', 'أصناف بالسالب': 'Items in negative',
+    'القطع الموجودة': 'Pieces in stock', 'قيمة البضاعة': 'Stock value', 'مربوط بـ Shopify': 'Linked to Shopify',
+    'أوردرات Shopify هتخصم منه': 'Shopify orders will deduct from it', 'الألوان المتاحة': 'Available colors',
+    'من غير لون': 'no color', 'من غير مقاس': 'no size', 'من غير اسم': 'Unnamed', 'مستني باتش': 'Waiting for a batch',
+    'الحركة': 'Movement', 'مفيش حركات': 'No movements', 'هتمسح الحركة دي': 'Delete this movement', 'خصم يدوي': 'Manual deduction',
+    'اخصم': 'Deduct', 'تالف': 'Damaged', 'جرد': 'Stock count', 'نقص في الجرد': 'Count shortage', 'اكتب السبب': 'Enter a reason',
+    'رجع': 'Returned', 'مينفعش يرجع': "can't be returned", 'مفيش باتشات لسه': 'No batches yet',
+    'تنبيه تليجرام لما صنف يوصل لـ': 'Telegram alert when an item reaches',
+    'البضاعة بتاعته والصادر بتاعه في الحسابات هيتمسحوا': 'its stock and its expense in accounts will be deleted',
+    'ولو ليها صادر في الحسابات هيتمسح معاها': 'and its expense in accounts will be deleted too',
+    'ولو إعلانها شغال هيتوقف كمان': 'and its live ad will be paused too',
+    'اختار المنتج': 'Choose a product', 'اختار منتج': 'Choose a product', 'اختار': 'Choose', 'أو اختار': 'or choose', 'أو اكتب': 'or type',
+    'اكتب اسم المنتج': 'Enter the product name', 'اكتب رقم الباتش': 'Enter the batch number', 'اكتب سعر الشراء': 'Enter the purchase price',
+    'المنتج مش موجود': 'Product not found', 'الباتش مش موجود': 'Batch not found', 'الكمية غلط': 'Invalid quantity',
+    'الكمية لازم تبقى أكبر من صفر': 'Quantity must be greater than zero', 'ضيف صنف واحد على الأقل': 'Add at least one item',
+    'فيه منتج بنفس الاسم': 'A product with this name already exists', 'متسجل قبل كده': 'already recorded',
+    'الباتش ده خرج منه بضاعة': 'stock has already left this batch', 'مينفعش يتمسح': "can't be deleted",
+    'مينفعش يتشال': "can't be removed", 'قطعة في المخزون': 'pcs in stock', 'مش من ألوانه': 'is not one of its colors',
+    'مش من مقاساته': 'is not one of its sizes', 'قطعة متسجلة من غير لون': 'pcs recorded without a color',
+    'قطعة متسجلة من غير مقاس': 'pcs recorded without a size', 'مينفعش تضيف ألوان قبل ما تتنقل': "you can't add colors before moving them",
+    'مينفعش تضيف مقاسات قبل ما تتنقل': "you can't add sizes before moving them", 'نوع الحركة غلط': 'Invalid movement type',
+    'سعر البيع: رقم': 'Selling price must be a number', 'المرتب: رقم': 'Salary must be a number', 'منتج جديد،': 'new products,',
+    'اتحدّث': 'updated', 'اتخصم': 'Deducted', 'الباتش اتسجل': 'Batch saved',
+
+    // ── تكملة (نصوص جوه قوالب متداخلة) ──
+    'Claude هيختارها': 'Claude will pick them', 'الاهتمامات': 'Interests', 'أو mov': 'or mov', 'mp{n} أو mov': 'mp{n} or mov',
+    '{n} لو جديد': '{n} if new', '{n} يقفله': '{n} closes it', 'آخر {n}س': 'last {n}h', 'أو اسحب من': 'or pull from', 'اسحب من': 'Pull from',
+    'أو صرفت ميزانية يوم ومجابتش نتيجة': "or spent a day's budget with no result", 'أوردر متسلّم منتجه ملوش': 'delivered orders whose product has no',
+    'أوردرات': 'orders', 'إجازة/إذن': 'Day off / permission', 'إصدار': 'Version', 'إعلانات من صورك': 'Ads from your photos',
+    'إيقاف': 'Pause', 'اتبعت على تليجرام': 'Sent to Telegram', 'استبدال خلال {n} يوم': 'Exchange within {n} days', 'استلام': 'Receive',
+    'الإيراد': 'Revenue', 'البوست': 'Post', 'الحالة في': 'Status in', 'الربح المتوقع حسب نسبة التسليم': 'Expected profit by delivery rate',
+    'الربح المتوقع موجب لو اتسلّم': 'Expected profit is positive if delivered', 'الربح متحسب من غير تكلفة': 'profit calculated without cost',
+    'الرصيد المتبقي في الحساب الإعلاني': 'Remaining ad account balance', 'الصور هتتجمع في إعلان كاروسيل واحد': 'Images will be grouped into one carousel ad',
+    'الصورة مش عاجباك': "Don't like the image", 'العائد': 'Return', 'الكريتفات المسودة هتتنشر إعلانات': 'Draft creatives will be published as ads',
+    'اللي اتدفع لشركة الشحن': 'paid to the courier', 'اللي خرج للمرجع ده أقل': 'what came back is less than that',
+    'المرفوض والمرتجع مش داخل فيها': 'refused and returned are not included', 'المنتج': 'Product', 'المنتج شغال': 'Product active',
+    'الميزانية اليومية الجديدة لـ': 'New daily budget for', 'النشر هيستنى لحد ما تحسمهم': 'publishing will wait until you decide',
+    'اليوزر شغال': 'User active', 'امسح السجل ده': 'Delete this record', 'امسح المسودة': 'Delete draft', 'امسحها': 'Delete it',
+    'انشر': 'Publish', 'انشر تاني': 'Publish again', 'انشر صفحة': 'Publish page', 'بالـ': 'by', 'بتتعمل خصم أوتوماتيك في سلة': 'become an automatic discount in the cart of',
+    'بصور الكريتف': 'with the creative images', 'بعد الإعلانات': 'after ads', 'بعدها النشر هيكمّل لوحده': 'then publishing continues by itself',
+    'بيتحفظ في': 'saved in', 'بيرفع الصور': 'Uploading images', 'بيسأل عن الوزن': 'asks for weight', 'مش بيسأل عن الوزن': "doesn't ask for weight",
+    'فيه مقاسات': 'has sizes', 'بيعمل كريتف جديد كل يوم وبيحلل': 'makes a new creative every day and analyzes',
+    'بيوصلك على التليجرام': 'arrives on Telegram', 'مش بيوصلك على التليجرام': "doesn't arrive on Telegram",
+    'تتبع الأوردرات في': 'Order tracking in', 'تتشال من صفحة المنتج على': 'removed from the product page on', 'تدوير': 'Rescheduled',
+    'تشغيل': 'Activate', 'تشيل صورة': 'Remove image', 'تم التأكيد ومفيش موقف': 'Confirmed, no outcome', 'تمسح': 'Delete', 'تنشر': 'Publish',
+    'تهرب': 'Evaded', 'توقف': 'Pause', 'توقف الإعلان': 'Pause ad', 'ج/رسالة': 'EGP/message', 'ج/طلب': 'EGP/order',
+    'جابت أوردرات بس مفيش تكلفة قطعة': 'brought orders but has no unit cost', 'حط تكلفة القطعة من': 'set the unit cost from',
+    'حطها في كارت المنتج': 'set it on the product card', 'حملات الرسايل': 'Message campaigns', 'حوالي': 'about', 'خسارة': 'Loss',
+    'خسرانة عند نسبة التسليم دي': 'losing at this delivery rate', 'دوّر باسم المنتج أو رقم': 'Search by product name or number',
+    'ربح': 'Profit', 'رقم من {n} لـ': 'a number from {n} to', 'سبب الرفض': 'Rejection reason', 'سبب الرفض من فيسبوك': 'Rejection reason from Facebook',
+    'سجّل': 'Record', 'سيبه فاضي والسيستم هيعمل الصفحة على': 'Leave empty and the system will create the page on',
+    'سيبها فاضية لو مش هتغيرها': "leave empty if you're not changing it", 'شغال من': 'Live since', 'شغّل': 'Activate', 'شيت': 'Sheet',
+    'شيل الإجازة': 'Remove day off', 'ص': 'AM', 'م': 'PM', 'صادر في الحسابات': 'expense in accounts', 'صافي الخسارة': 'Net loss',
+    'صافي الربح': 'Net profit', 'صفحة': 'Page', 'صورة محسمتهاش': 'undecided images', 'صورة هتتمسح ومش هتتنشر': 'images will be deleted, not published',
+    'صورة هتتنشر': 'images will be published', 'طلبات': 'Orders', 'على الموقع': 'on the website', 'على فيسبوك': 'on Facebook', 'علّم': 'Mark',
+    'فاضل': 'left', 'في المنتج عشان يتحسب ربحها': 'on the product so its profit is calculated', 'في كارت المنتج': 'on the product card',
+    'فيه أخطاء في السجل': 'There are errors in the log', 'قفل': 'Off', 'قيمة قيد التسليم': 'In-delivery value', 'كسبانين': 'Winners',
+    'كلهم في إعلان كاروسيل واحد': 'all in one carousel ad', 'لاغي وقت التوصيل': 'Void at delivery', 'لسه بدري': 'Too early',
+    'لسه بيتعلموا': 'Still learning', 'لسه في الطريق': 'Still on the way', 'لصق من': 'Paste from', 'لـ': 'to',
+    'للتشانل أو الجروب': 'for the channel or group', 'لم يرد': 'No answer', 'لو شلتها مش هيقدر يدخل': "if removed they can't sign in",
+    'لينك المنتج على': 'Product link on', 'ما تشغّله': 'activate it', 'متابعة': 'Follow-up',
+    'مش محكوم عليهم لأن مفيش تكلفة قطعة': 'not judged because there is no unit cost', 'مش ناجحة': 'Not working',
+    'مصرفتش ميزانية يوم ومجابتش أوردرات لسه': "hasn't spent a day's budget or brought orders yet", 'مغلق': 'Phone off',
+    'مفتاح': 'Key', 'مفيش أيام': 'No days', 'مفيش باتشات': 'No batches', 'مفيش منتجات لسه': 'No products yet', 'مفيش نتايج': 'No results',
+    'ملف': 'File', 'من {n} لـ': 'from {n} to', 'من الأوردرات': 'of orders', 'من الأوردرات اللي خلصت بس': 'from completed orders only',
+    'من الإعدادات': 'from Settings', 'منطقة': 'Area', 'موجودة': 'exists', 'موديل': 'Model', 'موقع': 'Website', 'موقوف': 'Inactive',
+    'ميزانية': 'Budget', 'هتتضاف لها الصور': 'images will be added to it', 'هنا وفي': 'here and in', 'هيتعمل': 'will be created',
+    'هيتوقفوا في المراجعة الجاية': 'will be paused at the next review', 'واترفع': 'and uploaded', 'وتتابعه على تليجرام': 'and track it on Telegram',
+    'وتقدر تزوّد بعدين من الكارت': 'and you can add more later from the card', 'ومن غيره': 'and without it', 'ويكمّل لـ{n}': 'and continues to {n}',
+    'يعمل صور جديدة': 'makes new images', 'يعمل صور جديدة من صوري': 'makes new images from my photos',
+    'صرف ٧ أيام': 'Spend, 7 days', 'صرف {n} أيام': 'Spend, {n} days', 'موجودة — هتتضاف لها الصور': 'exists — images will be added',
+    'اتسجل صادر': 'recorded as expense', 'الصور': 'Images', 'لسه مفيش تقارير': 'No reports yet', 'أول تقرير هيوصل في ميعاده أو دوس': 'The first report arrives on schedule, or tap',
+    'من {n} دقيقة': '{n} min ago', 'من {n} ساعة': '{n} h ago', '{n} منتج': '{n} products', '{n} قطعة': '{n} pcs',
+    'حضور {n} يوم': 'Present {n} days', 'المطلوب {n}': 'Required {n}', 'الألوان: {n}': 'Colors: {n}', 'منتج جديد،': 'new products,', 'مفيش أقسام': 'No sections',
+  };
+
+  // ═══════════ المحرك ═══════════
+  var AR = /[؀-ۿ]/;
+  var AR_DIGITS = /[٠-٩]/;
+  var NUM = /[0-9٠-٩][0-9٠-٩.,٬٫]*/g;
+  // نفس الفواصل اللي اتعمل بيها القاموس (scripts: work/extract.py)
+  var SEP = /(\s*(?:[·—|:،؛\n\(\)\[\]«»"“”…!?؟+=×÷−✓✕✔✗]|\s-\s|\s\/\s|\.\s|\.$|[\u{1F000}-\u{1FFFF}←-⇿⌀-⏿■-➿⟰-⟿⬀-⯿️]+)\s*)/u;
+  var SEP_FULL = new RegExp('^' + SEP.source + '$', 'u');
+  var PUNCT = { '،': ',', '؛': ';', '؟': '?', '«': '“', '»': '”', '٫': '.', '٬': ',', '←': '→' };
+  var MISSING = window.HX_MISSING = new Set();
+  var cache = new Map();
+  var KEYS = Object.keys(D).sort(function (a, b) { return b.length - a.length; });
+
+  function latin(s) { return s.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); }).replace(/٫/g, '.').replace(/٬/g, ','); }
+  function fill(tpl, nums) { var i = 0; return tpl.replace(/\{n\}/g, function () { return nums[i++] != null ? latin(nums[i - 1]) : ''; }); }
+
+  // ترجمة جزء واحد (من غير فواصل)
+  function seg(core, depth) {
+    var nums = core.match(NUM) || [];
+    var key = core.replace(NUM, '{n}');
+    if (D[key] != null) return fill(D[key], nums);
+    // رقم في الأول أو الآخر (زي «12 أوردر») والباقي في القاموس
+    var m = key.match(/^((?:\{n\}\s*)+)?(.*?)((?:\s*\{n\})+)?$/);
+    if (m && (m[1] || m[3]) && D[m[2]] != null) {
+      var pre = (m[1] || '').match(/\{n\}/g) || [], post = (m[3] || '').match(/\{n\}/g) || [];
+      var mid = D[m[2]];
+      var midN = (m[2].match(/\{n\}/g) || []).length;
+      var out = fill((m[1] || ''), nums.slice(0, pre.length)) + fill(mid, nums.slice(pre.length, pre.length + midN)) + fill((m[3] || ''), nums.slice(pre.length + midN));
+      return out;
+    }
+    if (depth > 3) return null;
+    // جملة معروفة في الأول أو الآخر + بيانات (اسم منتج مثلاً)
+    for (var i = 0; i < KEYS.length; i++) {
+      var k = KEYS[i];
+      if (k.length < 4 || k.indexOf('{n}') >= 0) continue;
+      if (core.length > k.length && core.indexOf(k + ' ') === 0) {
+        var rest = core.slice(k.length + 1);
+        return D[k] + ' ' + (seg(rest, depth + 1) || rest);
+      }
+      if (core.length > k.length && core.slice(-(k.length + 1)) === ' ' + k) {
+        var head = core.slice(0, core.length - k.length - 1);
+        return (seg(head, depth + 1) || head) + ' ' + D[k];
+      }
+    }
+    return null;
+  }
+
+  function tr(text) {
+    if (!AR.test(text)) return AR_DIGITS.test(text) || text.indexOf('←') >= 0 ? latin(text).replace(/←/g, '→') : null;
+    if (cache.has(text)) return cache.get(text);
+    var parts = text.split(SEP), changed = false, seenWord = false, startOfNode = !/^\s/.test(text);
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (!p) continue;
+      if (SEP_FULL.test(p)) { var q = p.replace(/[،؛؟«»←]/g, function (c) { return PUNCT[c]; }); if (q !== p) { parts[i] = q; changed = true; } continue; }
+      if (!AR.test(p)) { if (/\S/.test(p)) seenWord = true; if (AR_DIGITS.test(p)) { parts[i] = latin(p); changed = true; } continue; }
+      var lead = p.match(/^\s*/)[0], trail = p.match(/\s*$/)[0], core = p.trim();
+      var t = seg(core, 0);
+      if (t != null) {
+        // أول حرف كابيتال في أول الجملة
+        var prev = i > 0 ? parts[i - 1] : '';
+        if ((!seenWord && startOfNode) || (/[.!?؟\n:]\s*$/.test(prev) && i > 1)) t = t.charAt(0).toUpperCase() + t.slice(1);
+        parts[i] = lead + t + trail; changed = true;
+      }
+      else if (core.length < 120) MISSING.add(core.replace(NUM, '{n}'));
+      seenWord = true;
+    }
+    var res = changed ? parts.join('') : null;
+    if (cache.size > 5000) cache.clear();
+    cache.set(text, res);
+    return res;
+  }
+  window.HX_T = function (s) { var r = tr(String(s == null ? '' : s)); return r == null ? s : r; };
+
+  var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
+  var ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
+  function skipped(el) {
+    for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+      if (SKIP[e.tagName] || e.getAttribute('translate') === 'no' || e.isContentEditable || (e.classList && (e.classList.contains('notranslate') || e.classList.contains('tg-chat')))) return true;
+    }
+    return false;
+  }
+  function doText(n) {
+    var p = n.parentElement;
+    if (!p || skipped(p)) return;
+    // <option> من غير value: نثبّت القيمة العربي قبل ما نغيّر النص
+    if (p.tagName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.textContent);
+    var r = tr(n.data);
+    if (r != null && r !== n.data) n.data = r;
+  }
+  function doAttrs(el) {
+    if (skipped(el)) return;
+    for (var i = 0; i < ATTRS.length; i++) {
+      var v = el.getAttribute(ATTRS[i]);
+      if (v && AR.test(v)) { var r = tr(v); if (r != null) el.setAttribute(ATTRS[i], r); }
+    }
+    if ((el.type === 'button' || el.type === 'submit') && el.tagName === 'INPUT' && AR.test(el.value)) { var rv = tr(el.value); if (rv != null) el.value = rv; }
+  }
+  function walk(node) {
+    if (node.nodeType === 3) { doText(node); return; }
+    if (node.nodeType !== 1 && node.nodeType !== 11) return;
+    if (node.nodeType === 1) { if (skipped(node)) return; doAttrs(node); }
+    var tw = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = tw.nextNode())) {
+      if (n.nodeType === 3) doText(n);
+      else if (SKIP[n.tagName]) continue;
+      else doAttrs(n);
+    }
+  }
+
+  var mo = new MutationObserver(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (m.type === 'childList') { for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]); }
+      else if (m.type === 'characterData') doText(m.target);
+      else if (m.type === 'attributes') doAttrs(m.target);
+    }
+  });
+  mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+
+  function boot() {
+    walk(document.body);
+    var t = tr(document.title); if (t) document.title = t;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // عنوان الصفحة بيتغيّر من الكود مع كل تاب
+  var titleEl = document.querySelector('title');
+  if (titleEl) new MutationObserver(function () { var r = tr(document.title); if (r && r !== document.title) document.title = r; }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+  else document.addEventListener('DOMContentLoaded', function () { var te = document.querySelector('title'); if (te) new MutationObserver(function () { var r = tr(document.title); if (r && r !== document.title) document.title = r; }).observe(te, { childList: true, characterData: true, subtree: true }); });
+
+  // نوافذ المتصفح نفسها
+  ['alert', 'confirm', 'prompt'].forEach(function (f) {
+    var orig = window[f];
+    if (typeof orig !== 'function') return;
+    window[f] = function (msg) { var a = Array.prototype.slice.call(arguments); a[0] = window.HX_T(msg); return orig.apply(window, a); };
+  });
+})();
