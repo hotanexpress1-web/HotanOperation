@@ -189,6 +189,8 @@ router.post('/api/settings', wrap((req) => {
 
 // ───── الصفحة ─────
 const noCache = { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } };
+// أيقونة التاب (favicon) — نفس أيقونة المنصة من public/
+for (const f of ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png']) router.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'public, max-age=604800'); res.sendFile(path.join(PUB, f)); });
 router.get('/style.css', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'style.css')); });
 router.get('/i18n.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'i18n.js')); });
 router.use(express.static(path.join(PUB, 'ops'), { index: 'index.html', ...noCache }));

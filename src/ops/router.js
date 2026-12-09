@@ -397,6 +397,8 @@ router.post('/api/sync', wrap(async () => {
 }));
 
 // ───── الصفحة نفسها ─────
+// أيقونة التاب (favicon) — نفس أيقونة المنصة من public/
+for (const f of ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png']) router.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'public, max-age=604800'); res.sendFile(path.join(PUB, f)); });
 router.get('/style.css', (req, res) => res.sendFile(path.join(PUB, 'style.css')));
 router.use(express.static(path.join(PUB, 'ops-old'), { index: 'index.html' }));
 router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops-old', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));
