@@ -1368,7 +1368,7 @@ function chip(c, from) {
       <span class="tg-chip-nm notranslate">${esc(catName(c))}</span>
       <span class="tg-chip-foot">
         <button type="button" class="notify-info" data-notify-info="${esc(c.key)}" title="الإشعار ده بيعمل إيه وشكله">!</button>
-        <button type="button" class="tg-chip-count${n ? '' : ' none'}" data-count="${esc(c.key)}">${n ? `في ${n} ${n === 1 ? 'قناة' : 'قنوات'}` : 'مش متضاف'}</button>
+        <button type="button" class="tg-chip-count notranslate${n ? '' : ' none'}" data-count="${esc(c.key)}">${EN_UI() ? (n ? `In ${n} channel${n === 1 ? '' : 's'}` : 'Not added') : n ? `في ${n} ${n === 1 ? 'قناة' : 'قنوات'}` : 'مش متضاف'}</button>
       </span></div>`;
 }
 function renderTg() {

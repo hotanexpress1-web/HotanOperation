@@ -280,7 +280,7 @@
     '🛒 قناة الأوردرات': '🛒 Orders channel', '📸 قناة الإعلانات والنشر': '📸 Ads & publishing channel',
     '💰 قناة التقارير والصرف': '💰 Reports & spend channel', '⚠️ قناة التنبيهات والأخطاء': '⚠️ Alerts & errors channel',
     '📦 قناة المخزون والأوبريشن': '📦 Stock & operations channel',
-    '🏠 التشانل الرئيسي': '🏠 Main channel', '🧪 جرّب': '🧪 Test', 'مفيش إشعارات هنا': 'No notifications here',
+    '🏠 التشانل الرئيسي': '🏠 Main channel', '🧪 جرّب': '🧪 Test', 'جرّب': 'Test', 'كل الإشعارات': 'All notifications', 'شد إشعار من فوق وحطه هنا': 'Drag a notification here', 'متضاف في': 'Added in', 'مش متضاف في أي قناة': 'Not added to any channel', 'شده لقناة تحت علشان يتبعت': 'Drag it into a channel below to send it', 'الرقم بتاعه في خانة': 'Its ID is in the', 'اللي فوق': 'field above', 'مفيش إشعارات هنا': 'No notifications here',
     'الرقم بتاعه في خانة «Chat ID» اللي فوق': 'Its ID is in the «Chat ID» field above',
     'اتنقل — متنساش تدوس «حفظ»': 'Moved — remember to press «Save»',
     '🛒 الأوردرات': '🛒 Orders', '📸 الإعلانات والنشر': '📸 Ads & publishing', '💰 التقارير والصرف': '💰 Reports & spend',
