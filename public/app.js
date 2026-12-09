@@ -1315,17 +1315,77 @@ async function loadSettings() {
       ${cats.filter((c) => c.group === g).map((c) => `
         <label class="notify-item">
           <span class="switch"><input type="checkbox" name="${esc(c.name)}"><span class="slider"></span></span>
-          <span class="notify-text"><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}${c.channel ? `<small class="notify-ch">← ${esc(c.channel)}</small>` : ''}</span>
+          <span class="notify-text"><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}<small class="notify-ch"></small></span>
           <button type="button" class="notify-info" data-notify-info="${esc(c.key)}" title="شوف شكل الرسالة والشرح">!</button>
         </label>`).join('')}</div>`).join('');
   }
+  if (!tgChannelsBuilt) await buildTgChannels();
   const f = $('#settingsForm');
   for (const el of f.elements) {
     if (!el.name || s[el.name] === undefined) continue;
     if (el.type === 'checkbox') el.checked = s[el.name] !== '0';
     else el.value = s[el.name];
   }
+  // الإشعارات بتتحط تحت القناة المربوطة بيها دلوقتي
+  $$('#tgChannels select[data-route]').forEach((sel) => {
+    const v = s[sel.name];
+    const def = (notifyCats.find((c) => c.key === sel.dataset.route) || {}).defChannel || 'main';
+    sel.value = tgChannelList.some((c) => c.key === v) ? v : def;
+    placeRoute(sel);
+  });
 }
+
+// ───── قنوات تليجرام: كل قناة + الإشعارات المربوطة بيها + 🧪 جرّب ─────
+let tgChannelsBuilt = false, tgChannelList = [];
+async function buildTgChannels() {
+  const chans = await api('/notify/channels');
+  tgChannelList = [{ key: 'main', label: '🏠 التشانل الرئيسي', hint: 'الأوامر وأي إشعار مش مربوط بقناة', name: null }, ...chans];
+  const opts = tgChannelList.map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join('');
+  $('#tgChannels').innerHTML = tgChannelList.map((c) => `
+    <div class="tg-ch" data-ch="${esc(c.key)}">
+      <div class="tg-ch-head">
+        <b>${esc(c.label)}</b>
+        <button type="button" class="btn small ghost" data-ch-test="${esc(c.key)}">🧪 جرّب</button>
+      </div>
+      ${c.name ? `<input name="${esc(c.name)}" dir="ltr" placeholder="-100...">` : '<small class="tg-ch-note">الرقم بتاعه في خانة «Chat ID» اللي فوق</small>'}
+      <div class="tg-ch-list"></div>
+      <small class="tg-ch-empty">مفيش إشعارات هنا</small>
+    </div>`).join('');
+  for (const c of notifyCats) {
+    const row = document.createElement('div');
+    row.className = 'tg-route';
+    row.innerHTML = `<span>${esc(c.label)}</span><select name="${esc(c.route)}" data-route="${esc(c.key)}" title="انقل الإشعار ده لقناة تانية">${opts}</select>`;
+    const sel = row.querySelector('select');
+    sel.value = c.channel;
+    placeRoute(sel);
+  }
+  tgChannelsBuilt = true;
+}
+function placeRoute(sel) {
+  const box = $(`#tgChannels .tg-ch[data-ch="${sel.value}"] .tg-ch-list`);
+  if (box) box.appendChild(sel.closest('.tg-route'));
+  const lbl = (tgChannelList.find((c) => c.key === sel.value) || {}).label || '';
+  const tag = $(`#notifyList input[name="notify_${sel.dataset.route}"]`)?.closest('.notify-item')?.querySelector('.notify-ch');
+  if (tag) tag.textContent = '← ' + lbl;
+  $$('#tgChannels .tg-ch').forEach((b) => b.classList.toggle('empty', !b.querySelector('.tg-route')));
+}
+$('#tgChannels').addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-route]');
+  if (!sel) return;
+  placeRoute(sel);
+  toast('اتنقل — متنساش تدوس «حفظ»');
+});
+$('#tgChannels').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ch-test]');
+  if (!b) return;
+  e.preventDefault();
+  const ch = b.dataset.chTest;
+  const box = b.closest('.tg-ch');
+  const chat_id = ch === 'main' ? $('#settingsForm [name="telegram_chat_id"]').value : box.querySelector('input').value;
+  const cats = [...box.querySelectorAll('select[data-route]')].map((x) => x.dataset.route);
+  const r = await act(b, () => api('/notify/channel-test', { body: { channel: ch, chat_id, cats } }));
+  if (r?.ok) toast(`✅ اتبعت لـ «${r.title}» — ${r.sent} مثال`);
+});
 // بوب أب الشرح + مثال الرسالة بشكل تليجرام
 // النصوص في الأمثلة جاية من السيرفر (src/notifyExamples.js) — about وifOff ممكن يبقى فيهم <b> بس
 const safeB = (t) => esc(t).replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/(^|[\s(«])(\/[a-z]+(?: \d+)?)/g, '$1<bdi dir="ltr" class="cmd">$2</bdi>');

@@ -389,6 +389,19 @@ dialog.ask.danger #askOk { background: var(--red); border-color: var(--red); box
 .switch input { display: none; }
 .notify-text { flex: 1; min-width: 0; }
 .notify-item small.notify-ch { color: var(--accent); font-weight: 600; margin-top: 2px; }
+.tg-channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.tg-ch { background: var(--bg2); border: 1px solid var(--line-soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tg-ch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tg-ch-head b { font-size: 14px; }
+.tg-ch > input { margin: 0; }
+.tg-ch-note { color: var(--muted); font-size: 12px; }
+.tg-ch-list { display: flex; flex-direction: column; }
+.tg-route { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.tg-ch-list .tg-route:first-child { border-top: 0; }
+.tg-route span { flex: 1; min-width: 0; }
+.tg-route select { flex: none; width: auto; max-width: 48%; margin: 0; padding: 4px 6px; font-size: 12px; }
+.tg-ch-empty { display: none; color: var(--muted); font-size: 12px; }
+.tg-ch.empty .tg-ch-empty { display: block; }
 fieldset label > small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 3px; }
 .notify-info { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-bold); font-size: 14px; line-height: 1; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
 .notify-info:hover, .notify-info:focus-visible { background: var(--accent); color: var(--on-color); outline: none; }

@@ -37,7 +37,13 @@ const CHANNELS = [
   { key: 'ops', label: '📦 المخزون والأوبريشن', hint: 'صنف قرب يخلص من الستوك (وأي تنبيه أوبريشن جاي)' },
 ];
 const chatKey = (ch) => 'tg_chat_' + ch;
-const CHAT_DEFAULTS = Object.fromEntries(CHANNELS.map((c) => [chatKey(c.key), '']));
+// كل نوع إشعار تقدر تنقله لقناة تانية من الإعدادات: notify_ch_<نوع> = orders/ads/reports/alerts/ops أو main (التشانل الرئيسي)
+// فاضي = القناة الافتراضية بتاعته (channel في CATEGORIES)
+const routeKey = (cat) => 'notify_ch_' + cat;
+const CHAT_DEFAULTS = Object.fromEntries([
+  ...CHANNELS.map((c) => [chatKey(c.key), '']),
+  ...CATEGORIES.map((c) => [routeKey(c.key), '']),
+]);
 
 const KEYS = CATEGORIES.map((c) => c.key);
 const settingKey = (cat) => 'notify_' + cat;
@@ -56,14 +62,23 @@ function allowed(cat) {
   return require('./settings').get(settingKey(cat)) !== '0';
 }
 
+// النوع ده مربوط بأنهي قناة دلوقتي (orders/ads/… أو main)
+function channelOf(cat) {
+  const c = CATEGORIES.find((x) => x.key === cat);
+  if (!c) return 'main';
+  const v = require('./settings').get(routeKey(cat));
+  if (v === 'main' || CHANNELS.some((ch) => ch.key === v)) return v;
+  return c.channel || 'main';
+}
+
 // رقم القناة اللي الرسالة دي تروحلها
 function chatFor(cat) {
   const settings = require('./settings');
   const main = settings.get('telegram_chat_id');
   const reply = ctx.getStore()?.replyTo;
   if (reply) return String(reply);
-  const ch = CATEGORIES.find((c) => c.key === cat)?.channel;
-  return (ch && settings.get(chatKey(ch))) || main;
+  const ch = channelOf(cat);
+  return (ch !== 'main' && settings.get(chatKey(ch))) || main;
 }
 
 // كل القنوات المربوطة (الرئيسي + القنوات) — أزرار الموافقة بتشتغل من أي واحدة فيهم
@@ -72,4 +87,4 @@ function allChats() {
   return [settings.get('telegram_chat_id'), ...CHANNELS.map((c) => settings.get(chatKey(c.key)))].filter(Boolean).map(String);
 }
 
-module.exports = { CATEGORIES, CHANNELS, KEYS, DEFAULTS, CHAT_DEFAULTS, chatKey, settingKey, forced, isForced, allowed, chatFor, allChats };
+module.exports = { CATEGORIES, CHANNELS, KEYS, DEFAULTS, CHAT_DEFAULTS, chatKey, routeKey, channelOf, settingKey, forced, isForced, allowed, chatFor, allChats };

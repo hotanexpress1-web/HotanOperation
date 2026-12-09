@@ -604,9 +604,37 @@ app.get('/api/notify', wrap(() => {
   const fill = (t) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => settings.get(k) || '—');
   return notify.CATEGORIES.map(({ key, group, label, hint, channel }) => {
     const e = ex[key] || {};
-    const ch = notify.CHANNELS.find((c) => c.key === channel);
-    return { key, group, label, hint, channel: ch ? ch.label : '', name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
+    return { key, group, label, hint, channel: notify.channelOf(key), defChannel: channel || 'main', route: notify.routeKey(key), name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
   });
+}));
+
+app.get('/api/notify/channels', wrap(() => require('./notify').CHANNELS.map((c) => ({ ...c, name: require('./notify').chatKey(c.key) }))));
+
+// 🧪 تجربة قناة: بيبعت للقناة رسالة تعريف + مثال من كل إشعار مربوط بيها (بنفس شكله الحقيقي، والأرقام تجريبية)
+// بياخد الرقم والإشعارات من الفورم زي ما هي على الشاشة — فتقدر تجرب قبل ما تحفظ
+app.post('/api/notify/channel-test', wrap(async (req) => {
+  const notify = require('./notify'), ex = require('./notifyExamples');
+  const ch = String(req.body.channel || '');
+  const info = ch === 'main' ? { label: '🏠 التشانل الرئيسي' } : notify.CHANNELS.find((c) => c.key === ch);
+  if (!info) throw new Error('قناة مش معروفة');
+  const chat = String(req.body.chat_id || '').trim() || settings.get(ch === 'main' ? 'telegram_chat_id' : notify.chatKey(ch));
+  if (!/^(-?\d{5,20}|@\w{4,})$/.test(chat)) throw new Error('حط رقم القناة الأول (بيبدأ بـ -100)');
+  const cats = (Array.isArray(req.body.cats) ? req.body.cats : []).filter((k) => notify.KEYS.includes(k));
+  const labels = cats.map((k) => notify.CATEGORIES.find((c) => c.key === k).label);
+  const send = (text, kb) => telegram.call('sendMessage', { chat_id: chat, text: String(text).slice(0, 4000), disable_web_page_preview: true, ...(kb ? { reply_markup: kb } : {}) });
+  await send(`🧪 تجربة — ${info.label}\n\n${cats.length ? `الإشعارات اللي هتيجي هنا (${cats.length}):\n${labels.map((l) => '• ' + l).join('\n')}\n\nتحت مثال من كل واحد — الأرقام تجريبية والأزرار مش شغالة.` : 'مفيش إشعارات مربوطة بالقناة دي لسه.'}`);
+  let sent = 0;
+  for (const k of cats) {
+    const m = (ex[k]?.messages || [])[0];
+    if (!m) continue;
+    await new Promise((r) => setTimeout(r, 350));
+    const head = `🧪 مثال: ${notify.CATEGORIES.find((c) => c.key === k).label}${m.photo ? `\n🖼 [هنا بتبقى ${m.photo}]` : ''}${m.file ? `\n📄 [ومعاها ملف ${m.file}]` : ''}\n────────\n`;
+    const kb = m.buttons ? { inline_keyboard: m.buttons.map((row) => row.map((t) => ({ text: t, callback_data: 'demo' }))) } : null;
+    await send(head + (m.text || ''), kb);
+    sent++;
+  }
+  const c = await telegram.call('getChat', { chat_id: chat }).catch(() => ({}));
+  return { ok: true, title: c.title || chat, sent };
 }));
 
 // ───── روبوت Stores Empire ─────
@@ -731,6 +759,7 @@ async function handleTelegram(u) {
       await telegram.send(`👥 جروب «${q.message.chat.title || q.message.chat.id}» اتسجل جروب ${nm}`);
       return;
     }
+    if (q.data === 'demo') { await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'ده مثال بس 🧪' }).catch(() => {}); return; }
     // أزرار الموافقة بتشتغل من التشانل الرئيسي أو أي قناة من قنوات الأنواع (الإعلانات، الأوردرات…)
     if (!require('./notify').allChats().includes(String(q.message?.chat?.id))) return;
     const [kind, id, ans] = String(q.data).split(':');
