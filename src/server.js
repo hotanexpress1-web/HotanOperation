@@ -602,9 +602,9 @@ app.post('/api/hourly/run', wrap(async () => {
 app.get('/api/notify', wrap(() => {
   const notify = require('./notify'), ex = require('./notifyExamples');
   const fill = (t) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => settings.get(k) || '—');
-  return notify.CATEGORIES.map(({ key, group, label, hint, channel }) => {
+  return notify.CATEGORIES.map(({ key, group, label, hint, channel, icon, short, short_en, label_en }) => {
     const e = ex[key] || {};
-    return { key, group, label, hint, channel: notify.channelOf(key), defChannel: channel || 'main', route: notify.routeKey(key), name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
+    return { key, group, label, hint, icon, short, short_en, label_en, channels: notify.channelsOf(key), defChannel: channel || 'main', route: notify.routeKey(key), name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
   });
 }));
 

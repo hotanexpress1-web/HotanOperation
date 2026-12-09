@@ -1326,66 +1326,157 @@ async function loadSettings() {
     if (el.type === 'checkbox') el.checked = s[el.name] !== '0';
     else el.value = s[el.name];
   }
-  // الإشعارات بتتحط تحت القناة المربوطة بيها دلوقتي
-  $$('#tgChannels select[data-route]').forEach((sel) => {
-    const v = s[sel.name];
-    const def = (notifyCats.find((c) => c.key === sel.dataset.route) || {}).defChannel || 'main';
-    sel.value = tgChannelList.some((c) => c.key === v) ? v : def;
-    placeRoute(sel);
-  });
+  // كل إشعار متضاف في أنهي قنوات (من الإعدادات، أو الافتراضي)
+  for (const c of notifyCats) {
+    const v = String(s[c.route] || '').trim();
+    const list = v === 'none' ? [] : v.split(',').map((x) => x.trim()).filter((k) => tgChannelList.some((ch) => ch.key === k));
+    tgRoutes[c.key] = new Set(v === 'none' ? [] : list.length ? list : [c.defChannel || 'main']);
+  }
+  renderTg();
 }
 
-// ───── قنوات تليجرام: كل قناة + الإشعارات المربوطة بيها + 🧪 جرّب ─────
-let tgChannelsBuilt = false, tgChannelList = [];
+// ───── قنوات تليجرام: الإشعارات كأيقونات فوق، وتتشد جوه القنوات ─────
+// الإشعار ممكن يبقى في كذا قناة. بيتحفظ في notify_ch_<نوع> = «orders,alerts» أو none (مش متضاف ← مبيتبعتش)
+let tgChannelsBuilt = false, tgChannelList = [], tgRoutes = {}, tgPick = null;
+const EN_UI = () => window.HX_LANG === 'en';
+const catName = (c) => (EN_UI() ? c.short_en : c.short) || c.label;
+const chName = (c) => (EN_UI() ? c.label_en : c.label) || c.label;
 async function buildTgChannels() {
   const chans = await api('/notify/channels');
-  tgChannelList = [{ key: 'main', label: '🏠 التشانل الرئيسي', hint: 'الأوامر وأي إشعار مش مربوط بقناة', name: null }, ...chans];
-  const opts = tgChannelList.map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join('');
+  tgChannelList = [{ key: 'main', label: '🏠 التشانل الرئيسي', label_en: '🏠 Main channel', name: null }, ...chans];
   $('#tgChannels').innerHTML = tgChannelList.map((c) => `
     <div class="tg-ch" data-ch="${esc(c.key)}">
       <div class="tg-ch-head">
-        <b>${esc(c.label)}</b>
+        <b class="notranslate">${esc(chName(c))}</b>
         <button type="button" class="btn small ghost" data-ch-test="${esc(c.key)}">🧪 جرّب</button>
       </div>
       ${c.name ? `<input name="${esc(c.name)}" dir="ltr" placeholder="-100...">` : '<small class="tg-ch-note">الرقم بتاعه في خانة «Chat ID» اللي فوق</small>'}
       <div class="tg-ch-list"></div>
-      <small class="tg-ch-empty">مفيش إشعارات هنا</small>
+      <small class="tg-ch-empty">شد إشعار من فوق وحطه هنا</small>
     </div>`).join('');
-  for (const c of notifyCats) {
-    const row = document.createElement('div');
-    row.className = 'tg-route';
-    row.innerHTML = `<span>${esc(c.label)}</span><select name="${esc(c.route)}" data-route="${esc(c.key)}" title="انقل الإشعار ده لقناة تانية">${opts}</select>`;
-    const sel = row.querySelector('select');
-    sel.value = c.channel;
-    placeRoute(sel);
-  }
+  $('#tgRouteInputs').innerHTML = notifyCats.map((c) => `<input type="hidden" name="${esc(c.route)}">`).join('');
   tgChannelsBuilt = true;
 }
-function placeRoute(sel) {
-  const box = $(`#tgChannels .tg-ch[data-ch="${sel.value}"] .tg-ch-list`);
-  if (box) box.appendChild(sel.closest('.tg-route'));
-  const lbl = (tgChannelList.find((c) => c.key === sel.value) || {}).label || '';
-  const tag = $(`#notifyList input[name="notify_${sel.dataset.route}"]`)?.closest('.notify-item')?.querySelector('.notify-ch');
-  if (tag) tag.textContent = '← ' + lbl;
-  $$('#tgChannels .tg-ch').forEach((b) => b.classList.toggle('empty', !b.querySelector('.tg-route')));
+function chip(c, from) {
+  const n = tgRoutes[c.key]?.size || 0;
+  const picked = tgPick && tgPick.cat === c.key && tgPick.from === from ? ' picked' : '';
+  if (from) return `<div class="tg-chip sm${picked}" draggable="true" data-cat="${esc(c.key)}" data-from="${esc(from)}" title="${esc(EN_UI() ? c.label_en : c.label)}">
+      <span class="tg-chip-ic">${esc(c.icon || '🔔')}</span><span class="tg-chip-nm notranslate">${esc(catName(c))}</span>
+      <button type="button" class="tg-chip-rm" data-rm="${esc(c.key)}" title="شيله من القناة دي">✕</button></div>`;
+  return `<div class="tg-chip${picked}${n ? '' : ' off'}" draggable="true" data-cat="${esc(c.key)}" data-from="" title="${esc(EN_UI() ? c.label_en : c.label)}">
+      <span class="tg-chip-ic">${esc(c.icon || '🔔')}</span>
+      <span class="tg-chip-nm notranslate">${esc(catName(c))}</span>
+      <span class="tg-chip-foot">
+        <button type="button" class="notify-info" data-notify-info="${esc(c.key)}" title="الإشعار ده بيعمل إيه وشكله">!</button>
+        <button type="button" class="tg-chip-count${n ? '' : ' none'}" data-count="${esc(c.key)}">${n ? `في ${n} ${n === 1 ? 'قناة' : 'قنوات'}` : 'مش متضاف'}</button>
+      </span></div>`;
 }
-$('#tgChannels').addEventListener('change', (e) => {
-  const sel = e.target.closest('select[data-route]');
-  if (!sel) return;
-  placeRoute(sel);
-  toast('اتنقل — متنساش تدوس «حفظ»');
+function renderTg() {
+  $('#tgPalette').innerHTML = notifyCats.map((c) => chip(c, '')).join('');
+  for (const ch of tgChannelList) {
+    const box = $(`#tgChannels .tg-ch[data-ch="${ch.key}"]`);
+    const cats = notifyCats.filter((c) => tgRoutes[c.key]?.has(ch.key));
+    box.querySelector('.tg-ch-list').innerHTML = cats.map((c) => chip(c, ch.key)).join('');
+    box.classList.toggle('empty', !cats.length);
+    box.classList.toggle('target', !!tgPick && !tgRoutes[tgPick.cat]?.has(ch.key));
+  }
+  $('#tgPalette').classList.toggle('target', !!tgPick?.from);
+  for (const c of notifyCats) {
+    const set = tgRoutes[c.key] || new Set();
+    const inp = $(`#tgRouteInputs input[name="${c.route}"]`);
+    if (inp) inp.value = set.size ? [...set].join(',') : 'none';
+    const tag = $(`#notifyList input[name="${c.name}"]`)?.closest('.notify-item')?.querySelector('.notify-ch');
+    if (tag) tag.textContent = set.size ? '← ' + [...set].map((k) => chName(tgChannelList.find((x) => x.key === k) || { label: k })).join(' · ') : '← مش متضاف في أي قناة (مبيتبعتش)';
+  }
+}
+// نقل/إضافة/شيل: من فوق ← قناة = إضافة · من قناة ← قناة = نقل · من قناة ← فوق أو ✕ = شيل
+function tgMove(cat, from, to) {
+  const set = tgRoutes[cat] || (tgRoutes[cat] = new Set());
+  if (to === '' && from) set.delete(from);
+  else if (to) { if (from && from !== to) set.delete(from); set.add(to); }
+  tgPick = null;
+  closeTgPop();
+  renderTg();
+  toast('اتغيّر — متنساش تدوس «حفظ»');
+}
+function closeTgPop() { $('.tg-pop')?.remove(); }
+const tgZone = $('#tgSection');
+tgZone.addEventListener('dragstart', (e) => {
+  const c = e.target.closest('.tg-chip');
+  if (!c) return;
+  e.dataTransfer.setData('text/plain', JSON.stringify({ cat: c.dataset.cat, from: c.dataset.from }));
+  e.dataTransfer.effectAllowed = 'copyMove';
+  c.classList.add('dragging');
 });
-$('#tgChannels').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-ch-test]');
-  if (!b) return;
+tgZone.addEventListener('dragend', (e) => { e.target.closest?.('.tg-chip')?.classList.remove('dragging'); $$('.tg-over').forEach((x) => x.classList.remove('tg-over')); });
+tgZone.addEventListener('dragover', (e) => {
+  const z = e.target.closest('.tg-ch, #tgPalette');
+  if (!z) return;
   e.preventDefault();
-  const ch = b.dataset.chTest;
-  const box = b.closest('.tg-ch');
-  const chat_id = ch === 'main' ? $('#settingsForm [name="telegram_chat_id"]').value : box.querySelector('input').value;
-  const cats = [...box.querySelectorAll('select[data-route]')].map((x) => x.dataset.route);
-  const r = await act(b, () => api('/notify/channel-test', { body: { channel: ch, chat_id, cats } }));
-  if (r?.ok) toast(`✅ اتبعت لـ «${r.title}» — ${r.sent} مثال`);
+  $$('.tg-over').forEach((x) => x !== z && x.classList.remove('tg-over'));
+  z.classList.add('tg-over');
 });
+tgZone.addEventListener('drop', (e) => {
+  const z = e.target.closest('.tg-ch, #tgPalette');
+  if (!z) return;
+  e.preventDefault();
+  z.classList.remove('tg-over');
+  let d; try { d = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+  if (!d?.cat) return;
+  const to = z.id === 'tgPalette' ? '' : z.dataset.ch;
+  if (to === '' && !d.from) return;
+  if (to && d.from === to) return;
+  tgMove(d.cat, d.from, to);
+});
+tgZone.addEventListener('click', async (e) => {
+  const test = e.target.closest('[data-ch-test]');
+  if (test) {
+    e.preventDefault();
+    const ch = test.dataset.chTest;
+    const box = test.closest('.tg-ch');
+    const chat_id = ch === 'main' ? $('#settingsForm [name="telegram_chat_id"]').value : box.querySelector('input').value;
+    const cats = notifyCats.filter((c) => tgRoutes[c.key]?.has(ch)).map((c) => c.key);
+    const r = await act(test, () => api('/notify/channel-test', { body: { channel: ch, chat_id, cats } }));
+    if (r?.ok) toast(`✅ اتبعت لـ «${r.title}» — ${r.sent} مثال`);
+    return;
+  }
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { e.preventDefault(); tgMove(rm.dataset.rm, rm.closest('.tg-chip').dataset.from, ''); return; }
+  const cnt = e.target.closest('[data-count]');
+  if (cnt) {
+    e.preventDefault();
+    const open = $('.tg-pop');
+    closeTgPop();
+    if (open && open.dataset.cat === cnt.dataset.count) return;
+    const set = tgRoutes[cnt.dataset.count] || new Set();
+    const pop = document.createElement('div');
+    pop.className = 'tg-pop';
+    pop.dataset.cat = cnt.dataset.count;
+    pop.innerHTML = set.size
+      ? `<b>متضاف في:</b>${[...set].map((k) => `<span class="notranslate">${esc(chName(tgChannelList.find((x) => x.key === k) || { label: k }))}</span>`).join('')}`
+      : '<b>مش متضاف في أي قناة</b><span>شده لقناة تحت علشان يتبعت</span>';
+    cnt.closest('.tg-chip').appendChild(pop);
+    return;
+  }
+  if (e.target.closest('.notify-info, input, .tg-pop')) return;
+  // الموبايل: دوس على الأيقونة وبعدين على القناة
+  const c = e.target.closest('.tg-chip');
+  if (c) {
+    closeTgPop();
+    tgPick = tgPick && tgPick.cat === c.dataset.cat && tgPick.from === c.dataset.from ? null : { cat: c.dataset.cat, from: c.dataset.from };
+    renderTg();
+    if (tgPick) toast(tgPick.from ? 'دوس على قناة تانية تنقله، أو على «كل الإشعارات» تشيله' : 'دوس على القناة اللي عايزه يتضاف فيها');
+    return;
+  }
+  const z = e.target.closest('.tg-ch, #tgPalette');
+  if (z && tgPick) {
+    const to = z.id === 'tgPalette' ? '' : z.dataset.ch;
+    const has = to && tgRoutes[tgPick.cat]?.has(to);
+    if ((to === '' && !tgPick.from) || to === tgPick.from || (has && !tgPick.from)) { tgPick = null; renderTg(); return; }
+    tgMove(tgPick.cat, tgPick.from, to);
+  }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.tg-pop, [data-count]')) closeTgPop(); });
 // بوب أب الشرح + مثال الرسالة بشكل تليجرام
 // النصوص في الأمثلة جاية من السيرفر (src/notifyExamples.js) — about وifOff ممكن يبقى فيهم <b> بس
 const safeB = (t) => esc(t).replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/(^|[\s(«])(\/[a-z]+(?: \d+)?)/g, '$1<bdi dir="ltr" class="cmd">$2</bdi>');
@@ -1399,7 +1490,7 @@ function openNotifyInfo(key) {
   const c = (notifyCats || []).find((x) => x.key === key);
   if (!c) return;
   const on = $(`#notifyList input[name="${c.name}"]`)?.checked;
-  $('#ndTitle').textContent = c.label;
+  $('#ndTitle').textContent = (window.HX_LANG === 'en' && c.label_en) || c.label;
   $('#ndBody').innerHTML = `
     <div class="nd-state ${on ? 'on' : 'off'}">${on ? '🔔 شغال — بيوصلك على التليجرام' : '🔕 مقفول — مش بيوصلك على التليجرام'}</div>
     <div class="nd-sec">
