@@ -21,7 +21,46 @@ const FB = {
 const fbPill = (c) => { if (!c.meta_status) return ''; const f = FB[c.meta_status] || [c.meta_status, c.meta_status, 'off']; return `<span class="fb-pill ${f[2]}" title="${esc(f[1])}${c.meta_review ? ' — ' + esc(c.meta_review) : ''}">FB: ${f[0]}</span>`; };
 // صورة الكريتف في اللوحة — الفيديو المرفوع (clip) ملفه فيديو مش صورة
 const isVid = (f) => /\.(mp4|mov|m4v|webm)$/i.test(String(f || ''));
-const cImg = (f) => (!f ? '' : isVid(f) ? `<video src="/media/creatives/${esc(f)}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="/media/creatives/${esc(f)}" loading="lazy">`);
+// all = كل ملفات الكريتف (الكاروسيل) — بتتحفظ على العنصر عشان نافذة التكبير تقلب بينهم
+const cImg = (f, all) => { if (!f) return ''; const lb = all && all.length > 1 ? ` data-lb="${esc(all.join('|'))}"` : ''; return isVid(f) ? `<video src="/media/creatives/${esc(f)}#t=0.5" muted playsinline preload="metadata"${lb}></video>` : `<img src="/media/creatives/${esc(f)}" loading="lazy"${lb}>`; };
+
+// ───── تكبير صورة / فيديو الكريتف (الرئيسية، الإعلانات، الكريتفات، الموافقة) ─────
+const LB = { files: [], i: 0 };
+function lbShow() {
+  const f = LB.files[LB.i], box = $('#lbMedia');
+  box.innerHTML = isVid(f) ? `<video src="/media/creatives/${esc(f)}" controls autoplay playsinline></video>` : `<img src="/media/creatives/${esc(f)}" alt="">`;
+  const many = LB.files.length > 1;
+  $('#lbPrev').hidden = $('#lbNext').hidden = !many;
+  $('#lbCount').textContent = many ? `${LB.i + 1} / ${LB.files.length}` : '';
+  $('#lbOpen').href = `/media/creatives/${f}`;
+}
+function openLightbox(files, i = 0) {
+  LB.files = files; LB.i = Math.max(0, i); lbShow();
+  const d = $('#lightbox'); if (!d.open) d.showModal();
+}
+const lbStep = (n) => { if (LB.files.length < 2) return; LB.i = (LB.i + n + LB.files.length) % LB.files.length; lbShow(); };
+document.addEventListener('click', (e) => {
+  const m = e.target.closest('.ad-img, .rv-img, .creative .media');
+  if (!m || e.target.closest('button, a.tag, input, label, .fb-on-media')) return;
+  const el = m.querySelector('img[src^="/media/creatives/"], video[src^="/media/creatives/"]');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const cur = decodeURIComponent(el.getAttribute('src').replace('/media/creatives/', '').split('#')[0]);
+  const all = el.dataset.lb ? el.dataset.lb.split('|') : [cur];
+  openLightbox(all, all.indexOf(cur));
+}, true);
+const rtl = () => document.documentElement.dir === 'rtl';
+$('#lbPrev').addEventListener('click', () => lbStep(-1));
+$('#lbNext').addEventListener('click', () => lbStep(1));
+$('#lightbox').addEventListener('close', () => { $('#lbMedia').innerHTML = ''; });
+$('#lightbox').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') lbStep(rtl() ? 1 : -1);
+  if (e.key === 'ArrowRight') lbStep(rtl() ? -1 : 1);
+});
+{ let x0 = null; const d = $('#lightbox');
+  d.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  d.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) lbStep((dx > 0) === rtl() ? 1 : -1); }); }
+
 const KBADGE = { video: ['▶', '▶ فيديو'], clip: ['📹', '📹 فيديوك'], carousel: ['🎠', '🎠 كاروسيل'] };
 const kBadge = (k, long) => (KBADGE[k] ? `<span>${KBADGE[k][long ? 1 : 0]}</span>` : '');
 const KIND_TXT = { image: '🖼 صورة', video: '🎬 فيديو', clip: '📹 فيديو من عندك', carousel: '🎠 كاروسيل' };
@@ -294,7 +333,7 @@ function reviewBox(p) {
       <div class="rv-grid">
         ${list.map((c) => `
           <div class="rv-item ${st(c) === true ? 'yes' : st(c) === false ? 'no' : ''}" data-rv="${c.id}">
-            <a href="/media/creatives/${esc(c.files[0] || '')}" target="_blank" class="rv-img">${cImg(c.files[0])}${kBadge(c.kind, true)}</a>
+            <a href="/media/creatives/${esc(c.files[0] || '')}" target="_blank" class="rv-img">${cImg(c.files[0], c.files)}${kBadge(c.kind, true)}</a>
             <div class="rv-cap"><b>C${c.id}</b> ${esc(c.headline || '')}</div>
             <details class="rv-post"><summary>البوست</summary><div>${esc(c.post_text || '').replace(/\n/g, '<br>')}</div></details>
             <div class="rv-btns">
@@ -311,6 +350,22 @@ function reviewBox(p) {
     </div>`;
 }
 
+// سطر أرقام ملوّن: الفترة · الصرف · النتيجة (أحمر لو صرف ومفيش نتيجة) · التكلفة · ROAS
+function mLine(label, kind, spend, res, unit, cost, roas) {
+  const zero = !Number(res) && Number(spend) > 0;
+  return `<div class="mline m-${kind}">
+    <span class="m-lbl">${esc(label)}</span>
+    <span class="m-chip m-spend" title="الصرف"><b>${num(Math.round(spend || 0))}</b> <span>ج</span></span>
+    <span class="m-chip m-res${zero ? ' m-zero' : ''}"><b>${num(res || 0)}</b> <span>${unit}</span></span>
+    ${cost ? `<span class="m-chip m-cost"><b>${num(cost)}</b> <span>ج/${unit}</span></span>` : ''}
+    ${roas ? `<span class="m-chip m-roas">ROAS <b>${num(roas)}</b></span>` : ''}
+  </div>`;
+}
+
+// صندوق الإعلانات مطوي افتراضيًا — بيفتح بس لما تدوس عليه، وبيفضل مفتوح لو الصفحة اتحدّثت
+const ADS_OPEN = new Set();
+document.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset?.adsbox) d.open ? ADS_OPEN.add(d.dataset.adsbox) : ADS_OPEN.delete(d.dataset.adsbox); }, true);
+
 // جدول إعلانات المنتج: كل كريتف بصرفه ونتيجته وزرار إيقاف/تشغيل
 function adsTable(p) {
   const ads = p.ads || [];
@@ -323,14 +378,14 @@ function adsTable(p) {
   const cost = (s, a) => { const r = res(s, a); return r ? Math.round(s.spend / r) : null; };
   const row = (a) => `
     <div class="ad-row ${a.status}" data-cid="${a.id}">
-      <div class="ad-img">${cImg(a.files[0])}${kBadge(a.kind)}</div>
+      <div class="ad-img">${cImg(a.files[0], a.files)}${kBadge(a.kind)}</div>
       <div class="ad-main">
         <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
         ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
         <div class="ad-nums">
-          <span>${rangeLbl()}: <b>${num(a.per.spend)} ج</b> · ${num(res(a.per, a))} ${unit(a)}${cost(a.per, a) ? ` · <b>${num(cost(a.per, a))} ج</b>/${unit(a)}` : ''}</span>
-          <span>الإجمالي: <b>${num(a.total.spend)} ج</b> · ${num(res(a.total, a))} ${unit(a)}${cost(a.total, a) ? ` · <b>${num(cost(a.total, a))} ج</b>/${unit(a)}` : ''}${web(a) && a.total.roas ? ` · ROAS ${num(a.total.roas)}` : ''}</span>
-          <span class="muted">${num(a.daily_budget)} ج/يوم · من ${esc(a.batch_date || '')}</span>
+          ${mLine(rangeLbl(), 'per', a.per.spend, res(a.per, a), unit(a), cost(a.per, a))}
+          ${mLine('الإجمالي', 'tot', a.total.spend, res(a.total, a), unit(a), cost(a.total, a), web(a) ? a.total.roas : null)}
+          <span class="m-meta"><span>${num(a.daily_budget)} ج/يوم</span>${a.batch_date ? ` · <span>من</span> <span>${esc(a.batch_date)}</span>` : ''}</span>
         </div>
         ${a.status === 'failed' && a.error ? `<div class="errtxt">${esc(a.error).slice(0, 160)}</div>` : ''}
       </div>
@@ -344,8 +399,8 @@ function adsTable(p) {
     </div>`;
   const totalRes = sum((a) => res(a.per, a));
   return `
-    <details class="ads-box" ${live.length ? 'open' : ''}>
-      <summary>📣 الإعلانات: <b>${live.length}</b> شغال من ${ads.length} · صرف ${rangeLbl()} <b>${num(Math.round(sum((a) => a.per.spend)))} ج</b> · ${num(totalRes)} نتيجة</summary>
+    <details class="ads-box" data-adsbox="${p.id}" ${ADS_OPEN.has(String(p.id)) ? 'open' : ''}>
+      <summary>📣 الإعلانات: <b>${live.length}/${ads.length}</b> شغال · صرف ${rangeLbl()} <b>${num(Math.round(sum((a) => a.per.spend)))} ج</b> · ${num(totalRes)} نتيجة</summary>
       ${ads.map(row).join('')}
     </details>`;
 }
@@ -754,7 +809,7 @@ async function loadCreatives() {
     const s = c.stats.lifetime, r = c.stats.recent;
     return `<div class="creative" data-id="${c.id}">
       <div class="media">
-        ${cImg(c.files[0])}
+        ${cImg(c.files[0], c.files)}
         <span class="tag ${c.status}">${STATUS[c.status] || c.status}</span>
         <span class="kind">${KIND_TXT[c.kind] || KIND_TXT.image} · ${c.ad_goal === 'website' ? '🛒' : '💬'} · C${c.id}</span>
         ${c.meta_status ? `<span class="fb-on-media">${fbPill(c)}</span>` : ''}
@@ -1077,8 +1132,8 @@ function laMatch(p, a) {
 function laRow(p, c, a, flat) {
   const live = a.status === 'live';
   const web = c.goal === 'website';
-  const res = (o) => web ? `${num(o.orders)} أوردر` : `${num(o.msgs)} رسالة`;
-  const cost = (o) => { const n = web ? o.orders : o.msgs; return n && o.spend ? `${money(o.spend / n)}/${web ? 'أوردر' : 'رسالة'}` : ''; };
+  const res = (o) => { const n = web ? o.orders : o.msgs; return `<span class="m-chip m-res${!Number(n) && Number(o.spend) > 0 ? ' m-zero' : ''}"><b>${num(n || 0)}</b> <span>${web ? 'أوردر' : 'رسالة'}</span></span>`; };
+  const cost = (o) => { const n = web ? o.orders : o.msgs; return n && o.spend ? ` <span class="m-chip m-cost"><b>${money(o.spend / n)}</b><span>/${web ? 'أوردر' : 'رسالة'}</span></span>` : ''; };
   const am = amLink(LA.data.account, 'adsets', a.adset_id);
   return `
     <div class="la-row ${live ? '' : 'off'}" data-id="${a.id}">
@@ -1090,8 +1145,8 @@ function laRow(p, c, a, flat) {
         ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="la-err">📝 ${esc(a.meta_review)}</div>` : ''}
       </div>
       <div class="la-num"><small>الميزانية</small><b>${money(a.budget)}</b><small>/يوم</small></div>
-      <div class="la-num"><small>${esc(LA.data.range.label)}</small><b>${money(a.per.spend)}</b><small>${res(a.per)}${cost(a.per) ? ' · ' + cost(a.per) : ''}</small></div>
-      <div class="la-num"><small>من أول ما اشتغل${a.hours != null ? ` (${hoursTxt(a.hours)})` : ''}</small><b>${money(a.life.spend)}</b><small>${res(a.life)}${cost(a.life) ? ' · ' + cost(a.life) : ''}</small></div>
+      <div class="la-num m-per"><small class="m-lbl">${esc(LA.data.range.label)}</small><b class="m-spend-t">${money(a.per.spend)}</b><small class="la-res">${res(a.per)}${cost(a.per)}</small></div>
+      <div class="la-num m-tot"><small class="m-lbl"><span>من أول ما اشتغل</span>${a.hours != null ? ` <span>(${hoursTxt(a.hours)})</span>` : ''}</small><b class="m-spend-t">${money(a.life.spend)}</b><small class="la-res">${res(a.life)}${cost(a.life)}</small></div>
       <div class="la-num">${web && a.life.profit != null ? `<small>الربح لو اتسلّم ${LA.data.rate}%</small><b>${pl(a.life.profit)}</b>` : web ? '<small>الربح</small><b class="muted">—</b><small>مفيش تكلفة قطعة</small>' : ''}</div>
       <div class="la-act">
         ${live ? `<button class="btn small ghost" data-la-one="pause" data-id="${a.id}">⏸ وقّف</button>` : a.status === 'paused' ? `<button class="btn small ghost" data-la-one="activate" data-id="${a.id}">▶️ شغّل</button>` : ''}

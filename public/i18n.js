@@ -451,7 +451,7 @@
     'صافي الربح': 'Net profit', 'صفحة': 'Page', 'صورة محسمتهاش': 'undecided images', 'صورة هتتمسح ومش هتتنشر': 'images will be deleted, not published',
     'صورة هتتنشر': 'images will be published', 'طلبات': 'Orders', 'على الموقع': 'on the website', 'على فيسبوك': 'on Facebook', 'علّم': 'Mark',
     'فاضل': 'left', 'في المنتج عشان يتحسب ربحها': 'on the product so its profit is calculated', 'في كارت المنتج': 'on the product card',
-    'فيه أخطاء في السجل': 'There are errors in the log', 'قفل': 'Off', 'قيمة قيد التسليم': 'In-delivery value', 'كسبانين': 'Winners',
+    'فيه أخطاء في السجل': 'There are errors in the log', 'فتح الأصلي ↗': 'Open original ↗', 'اللي قبله': 'Previous', 'اللي بعده': 'Next', 'الكريتف': 'Creative', 'قفل': 'Off', 'قيمة قيد التسليم': 'In-delivery value', 'كسبانين': 'Winners',
     'كلهم في إعلان كاروسيل واحد': 'all in one carousel ad', 'لاغي وقت التوصيل': 'Void at delivery', 'لسه بدري': 'Too early',
     'لسه بيتعلموا': 'Still learning', 'لسه في الطريق': 'Still on the way', 'لصق من': 'Paste from', 'لـ': 'to',
     'للتشانل أو الجروب': 'for the channel or group', 'لم يرد': 'No answer', 'لو شلتها مش هيقدر يدخل': "if removed they can't sign in",
@@ -469,12 +469,59 @@
     'اتسجل صادر': 'recorded as expense', 'الصور': 'Images', 'لسه مفيش تقارير': 'No reports yet', 'أول تقرير هيوصل في ميعاده أو دوس': 'The first report arrives on schedule, or tap',
     'من {n} دقيقة': '{n} min ago', 'من {n} ساعة': '{n} h ago', '{n} منتج': '{n} products', '{n} قطعة': '{n} pcs',
     'حضور {n} يوم': 'Present {n} days', 'المطلوب {n}': 'Required {n}', 'الألوان: {n}': 'Colors: {n}', 'منتج جديد،': 'new products,', 'مفيش أقسام': 'No sections',
+
+    // ── تكملة (ديسمبر ٩): قنوات تليجرام، الإشعارات، رسايل السيرفر، الأوبريشن ──
+    '/أوردر': '/order', '/رسالة': '/message', '/يوم': '/day', '{n}/يوم': '{n}/day',
+    'ج/{n}': 'EGP/{n}', 'من Shopify': 'from Shopify', 'و': 'and', 'حالتها': 'its status',
+    'التشانل الرئيسي': 'Main channel', 'الرئيسي': 'main', 'شيله من القناة دي': 'Remove from this channel', 'قناة': 'channel',
+    'قنوات': 'channels', 'في {n} قناة': 'In {n} channel', 'في {n} قنوات': 'In {n} channels', 'مش متضاف': 'Not added',
+    'الإشعار ده بيعمل إيه وشكله': 'What this notification does and how it looks', 'مبيتبعتش': 'not sent', 'اتغيّر': 'Changed', 'متنساش تدوس': 'don\'t forget to press',
+    'اتبعت لـ': 'Sent to', '{n} مثال': '{n} examples', 'دوس على قناة تانية تنقله': 'Tap another channel to move it', 'أو على': 'or on',
+    'تشيله': 'to remove it', 'دوس على القناة اللي عايزه يتضاف فيها': 'Tap the channel you want to add it to', 'كل نوع في قناة لوحده': 'each type in its own channel', 'ضيف البوت': 'Add the bot as',
+    'في كل قناة': 'in every channel', 'اكتب فيها': 'type', 'وحط الرقم في كارتها': 'and put the number in its card', 'شد أي إشعار من فوق وحطه جوه القناة': 'Drag any notification from above into the channel',
+    'الإشعار ممكن يبقى في كذا قناة مع بعض': 'a notification can be in several channels at once', 'علشان تشيله دوس': 'To remove it, tap', 'عليه أو شده لفوق تاني': 'on it or drag it back up', 'من الموبايل': 'On mobile',
+    'دوس على الإشعار وبعدين على القناة': 'tap the notification, then the channel', 'علامة': 'The', 'بتشرح الإشعار وشكله': 'explains the notification and its look', 'والرقم جنبها بيوريك متضاف في أنهي قنوات': 'and the number next to it shows which channels it\'s in',
+    'الإشعار اللي': 'A notification that\'s', 'بعد ما تخلّص دوس': 'When you\'re done, press', 'بيبعت للقناة مثال من كل إشعار فيها': 'sends the channel an example of each of its notifications', 'فتح الأصلي': 'Open original',
+    'من أول ما اشتغل': 'Since launch', 'في اللوحة': 'in the panel', 'التقرير اليومي': 'Daily report', 'تحليل Claude': 'Claude analysis',
+    'ملف الإكسيل مع التقرير اليومي': 'Excel file with the daily report', 'ملف الأوردرات': 'Orders file', 'القرارات والموافقات': 'Decisions & approvals', 'بزرار موافقة': 'with approve button',
+    'صور جديدة مستنية موافقتك': 'New images awaiting your approval', 'صفحات Shopify': 'Shopify pages', 'اتعملت': 'created', 'مستنية موافقة': 'awaiting approval',
+    'النشر والإعلانات': 'Publishing & ads', 'النشر': 'Publishing', 'خطوات النشر والكريتفات': 'Publishing steps & creatives', 'بدأت': 'Started',
+    'تم الإعلان X من N': 'Ad X of N done', 'الملخص': 'Summary', 'وقف خسران': 'Loser paused', 'ملخص الخسرانين': 'Losers summary',
+    'ملخص مراجعة الخسرانين': 'Losers review summary', 'بوستات الصفحة': 'Page posts', 'نشر البوستات على صفحة الفيس': 'Posts published on the Facebook page', 'التنبيهات': 'Alerts',
+    'كل أوردر Shopify بيتسجل فاتورة هناك لوحده': 'Every Shopify order is registered there as an invoice automatically', 'الرصيد الإعلاني': 'Ad balance', 'رصيد Claude': 'Claude credit', 'الستوك': 'Stock',
+    'صنف قرب يخلص من الستوك': 'Item running low in stock', 'السيستم': 'System', 'تنبيهات السيستم': 'System alerts', 'restart قطع نشر': 'restart interrupted publishing',
+    'التحديثات': 'Updates', 'تحديثات اللوحة': 'Panel updates', 'بدأ': 'started', 'خلص وكان عبارة عن إيه': 'finished and what changed',
+    'التحديث بينزل أوتوماتيك من GitHub': 'Updates deploy automatically from GitHub', 'الأوردرات': 'Orders', 'ملف الأوردرات الجديدة': 'New orders file', 'تسجيل الأوردرات في Stores Empire': 'registering orders in Stores Empire',
+    'خطوات النشر': 'publishing steps', 'الخسرانين': 'losers', 'التقرير اليومي وملف الإكسيل': 'daily report and Excel file', 'التنبيهات والأخطاء': 'Alerts & errors',
+    'وأي تنبيه أوبريشن جاي': 'and any upcoming operations alert', 'الصور المستنية موافقتك': 'images awaiting your approval', 'الإعلانات المرفوضة': 'rejected ads', 'قرارات الـ {n} ساعة': '{n}-hour decisions',
+    'السحب كل ساعة': 'Hourly spend', 'تقرير آخر اليوم': 'End-of-day report', 'رصيد Claude / Gemini': 'Claude / Gemini credit', 'لسه مسجلش': 'Not checked in yet',
+    'شغل يوم الإجازة': 'Worked on day off', 'شغل': 'Work', 'مرتبات': 'Salaries', '{n} ساعة ناقصة/غياب': '{n} missing hours/absence',
+    'موظف {n}': 'Employee {n}', 'قيمة الشراء': 'Purchase value', 'أقصى مدة {n} يوم': 'Maximum period is {n} days', 'الفحص قبل النشر وقع': 'Pre-publish check failed',
+    'كتير': 'too many', 'اكتب بداية ونهاية بس': 'Enter a start and end only', 'محتاج وقت بداية': 'Start time is required', 'مفيش وصف للحقول': 'No field description',
+    'وقت النهاية لازم يكون بعد وقت البداية': 'End time must be after start time', 'النشر مبدأش': 'Publishing didn\'t start', 'مش فاهم': 'Not understood', 'الأرقام اتحدّثت': 'Numbers updated',
+    'بدأ الشغل': 'Work started', 'بدأ النشر': 'Publishing started', 'ممكن يكون رفض المشهد': 'it may have refused the scene', 'قناة Online Store مش موجودة في المتجر': 'The Online Store channel doesn\'t exist in the store',
+    'اختيار': 'option', 'غلط': 'wrong', 'اكتب عدد القطع اللي اتسلّمت': 'Enter the number of delivered pieces', 'الأوردر مفيهوش رقم تليفون': 'The order has no phone number',
+    'الأوردر مفيهوش عنوان': 'The order has no address', 'الأوردر مفيهوش منتجات': 'The order has no products', 'الشحنة مش موجودة على بوسطة': 'The shipment doesn\'t exist on Bosta', 'الكاروسيل محتاج صورتين على الأقل': 'A carousel needs at least two images',
+    'المراجعة شغالة بالفعل': 'The review is already running', 'الملف مش xlsx سليم': 'The file isn\'t a valid xlsx', 'المهمة دي شغالة دلوقتي بالفعل': 'This task is already running', 'بوسطة مرجعتش رقم تتبع': 'Bosta didn\'t return a tracking number',
+    'بيانات Shopify ناقصة': 'Shopify details are missing', 'الستور': 'Store', 'بيانات فيسبوك ناقصة': 'Facebook details are missing', 'التوكن': 'Token',
+    'الحساب الإعلاني': 'Ad account', 'البيدج': 'Page', 'توكن تليجرام مش متسجل': 'Telegram token isn\'t set', 'جروب المتابعة مش متسجل': 'The follow-up group isn\'t registered',
+    'حط رقم القناة الأول': 'Enter the channel number first', 'بيبدأ بـ -{n}': 'starts with -{n}', 'أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده': 'or connect Shopify in Settings and the system will create the page itself', 'قناة مش معروفة': 'Unknown channel',
+    'قيمة Advantage': 'Advantage value', 'قيمة الوزن غلط': 'Invalid weight value', 'لينك المنتج لازم يبدأ بـ https': 'The product link must start with https', 'مسار مش مسموح': 'Path not allowed',
+    'مفيش صور اترفعت': 'No images were uploaded', 'مفيش صور للفيديو': 'No images for the video', 'مفيش مفتاح Claude': 'No Claude key', 'مقاس ولون': 'size and color',
+    'مش لاقيه في Stores Empire': 'not found in Stores Empire', 'هدف إعلان غير معروف': 'Unknown ad objective', 'وضع غير معروف': 'Unknown mode', 'ملوش تكلفة قطعة في اللوحة': 'has no unit cost in the panel',
+    'مفيهوش سعر صحيح': 'has no valid price', 'مفيهوش صور': 'has no images', 'مفيهوش صور أساسية': 'has no main images', 'هدفه موقع Shopify بس مفيش لينك منتج صحيح': 'targets the Shopify website but has no valid product link',
+    'هدفه موقع Shopify بس مفيش لينك منتج ولا Shopify متوصل': 'targets the Shopify website but has no product link and Shopify isn\'t connected', 'الأوردر ده حالته': 'This order\'s status is', 'مش هسجله تاني': 'won\'t register it again', 'ضيفه في': 'add it in',
+    'مش موجودة في مناطق Stores Empire': 'isn\'t in Stores Empire areas', 'ضيفها أو اكتبها في': 'add it or write it in', 'الموقع مغيّرش حالة {n}': 'The site didn\'t change the status of {n}', 'بعد {n} محاولات الصورة لسه ناقصها': 'after {n} attempts the image is still missing',
+    'بوسطة': 'Bosta', 'في بوسطة': 'on Bosta', 'اعمل الشحنة من داشبورد بوسطة وحط رقم التتبع هنا': 'Create the shipment from the Bosta dashboard and put the tracking number here', 'اتسحب {n} طلب من Shopify': 'Pulled {n} orders from Shopify',
+    'حملة الموقع': 'Website campaign', 'حملة الرسايل': 'Messages campaign', 'وقف جماعي من': 'Bulk pause from', '{n} مجموعة إعلانية': '{n} ad sets',
+    'للأدمن بس': 'Admins only', 'الموافقة للأدمن بس': 'Approval is for admins only', 'سحب الأرقام': 'Sync numbers', 'لم يتم الرد': 'No answer', '{n} شغال': '{n} live', '{n} نتيجة': '{n} results', 'الربح لو اتسلّم {n}%': 'Profit if {n}% delivered', 'اختار عشان توقفه مع غيره': 'Select to pause it with others', '{n} ساعة': '{n} h',
   };
 
   // ═══════════ المحرك ═══════════
   var AR = /[؀-ۿ]/;
   var AR_DIGITS = /[٠-٩]/;
-  var NUM = /[0-9٠-٩][0-9٠-٩.,٬٫]*/g;
+  // رقم أو تاريخ أو وقت (2026-12-08 · 10:30 · 2/12) بيتعامل كرقم واحد {n}
+  var NUM = /[0-9٠-٩](?:[0-9٠-٩.,٬٫]|[:\-\/](?=[0-9٠-٩]))*/g;
   // نفس الفواصل اللي اتعمل بيها القاموس (scripts: work/extract.py)
   var SEP = /(\s*(?:[·—|:،؛\n\(\)\[\]«»"“”…!?؟+=×÷−✓✕✔✗]|\s-\s|\s\/\s|\.\s|\.$|[\u{1F000}-\u{1FFFF}←-⇿⌀-⏿■-➿⟰-⟿⬀-⯿️]+)\s*)/u;
   var SEP_FULL = new RegExp('^' + SEP.source + '$', 'u');

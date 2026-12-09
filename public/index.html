@@ -491,6 +491,15 @@
   </div>
 </dialog>
 
+<!-- تكبير صورة / فيديو الكريتف -->
+<dialog id="lightbox" class="lb" aria-label="الكريتف">
+  <button type="button" class="lb-btn lb-x" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
+  <div id="lbMedia" class="lb-media"></div>
+  <button type="button" id="lbPrev" class="lb-btn lb-prev" aria-label="اللي قبله">‹</button>
+  <button type="button" id="lbNext" class="lb-btn lb-next" aria-label="اللي بعده">›</button>
+  <div class="lb-foot"><span id="lbCount"></span><a id="lbOpen" target="_blank" rel="noopener">فتح الأصلي ↗</a></div>
+</dialog>
+
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
