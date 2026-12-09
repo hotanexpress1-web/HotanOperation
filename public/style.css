@@ -388,6 +388,8 @@ dialog.ask.danger #askOk { background: var(--red); border-color: var(--red); box
 .switch .slider { display: block; flex: none; }
 .switch input { display: none; }
 .notify-text { flex: 1; min-width: 0; }
+.notify-item small.notify-ch { color: var(--accent); font-weight: 600; margin-top: 2px; }
+fieldset label > small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 3px; }
 .notify-info { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-bold); font-size: 14px; line-height: 1; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
 .notify-info:hover, .notify-info:focus-visible { background: var(--accent); color: var(--on-color); outline: none; }
 

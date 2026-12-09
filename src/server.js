@@ -602,9 +602,10 @@ app.post('/api/hourly/run', wrap(async () => {
 app.get('/api/notify', wrap(() => {
   const notify = require('./notify'), ex = require('./notifyExamples');
   const fill = (t) => String(t || '').replace(/\{(\w+)\}/g, (_, k) => settings.get(k) || '—');
-  return notify.CATEGORIES.map(({ key, group, label, hint }) => {
+  return notify.CATEGORIES.map(({ key, group, label, hint, channel }) => {
     const e = ex[key] || {};
-    return { key, group, label, hint, name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
+    const ch = notify.CHANNELS.find((c) => c.key === channel);
+    return { key, group, label, hint, channel: ch ? ch.label : '', name: notify.settingKey(key), about: (e.about || []).map(fill), when: fill(e.when), ifOff: fill(e.ifOff), messages: e.messages || [] };
   });
 }));
 
@@ -678,6 +679,17 @@ app.post('/api/settings/test', wrap(async () => {
     await telegram.send('✅ لوحة الإعلانات اتوصلت هنا');
     return '@' + me.username;
   });
+  // كل قناة متسجلة بتاخد رسالة تجربة باسمها — علشان تتأكد إن الرقم صح والبوت أدمن فيها
+  const notify = require('./notify');
+  for (const ch of notify.CHANNELS) {
+    const id = settings.get(notify.chatKey(ch.key));
+    if (!id) continue;
+    await run('tg_' + ch.key, async () => {
+      await telegram.call('sendMessage', { chat_id: id, text: `✅ قناة ${ch.label} اتوصلت — الرسايل دي هتيجي هنا:\n${ch.hint}` });
+      const info = await telegram.call('getChat', { chat_id: id }).catch(() => ({}));
+      return info.title || id;
+    });
+  }
   return out;
 }));
 
@@ -695,7 +707,10 @@ app.post('/telegram/webhook', (req, res) => {
   if (req.get('X-Telegram-Bot-Api-Secret-Token') !== WEBHOOK_SECRET) return res.sendStatus(403);
   res.sendStatus(200);
   // ردود الأوامر والأزرار بتوصل دايمًا حتى لو نوع الإشعار مقفول من الإعدادات
-  require('./notify').forced(() => handleTelegram(req.body)).catch((e) => log('error', 'Telegram: ' + e.message));
+  // أمر اتكتب في التشانل الرئيسي ← الرد يرجع هناك (حتى لو نوع الرسالة ليه قناة تانية)
+  const from = (req.body.message || req.body.channel_post)?.chat?.id;
+  const replyTo = from != null && String(from) === String(settings.get('telegram_chat_id')) ? String(from) : null;
+  require('./notify').forced(() => handleTelegram(req.body), { replyTo }).catch((e) => log('error', 'Telegram: ' + e.message));
 });
 
 async function handleTelegram(u) {
@@ -715,7 +730,8 @@ async function handleTelegram(u) {
       await telegram.send(`👥 جروب «${q.message.chat.title || q.message.chat.id}» اتسجل جروب ${nm}`);
       return;
     }
-    if (String(q.message?.chat?.id) !== allowed) return;
+    // أزرار الموافقة بتشتغل من التشانل الرئيسي أو أي قناة من قنوات الأنواع (الإعلانات، الأوردرات…)
+    if (!require('./notify').allChats().includes(String(q.message?.chat?.id))) return;
     const [kind, id, ans] = String(q.data).split(':');
     if (!['dec', 'shp', 'os', 'rv', 'rva'].includes(kind)) return;
     // في التشانل أي مشترك يقدر يدوس الزرار — فبنقبل الموافقة من أدمن التشانل بس
@@ -779,7 +795,7 @@ async function handleTelegram(u) {
   const args = m.text.trim().split(/\s+/).slice(1).join(' ').replace(/^@\S+\s*/, '');
   // /id بيشتغل في أي جروب أو تشانل عشان تعرف رقمه قبل ما تربطه — مبيكشفش أي بيانات
   if (cmd === '/id') {
-    await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات ← تليجرام ← Chat ID، ودوس حفظ.` });
+    await telegram.call('sendMessage', { chat_id: m.chat.id, text: `رقم ${m.chat.type === 'channel' ? 'التشانل' : 'الجروب'} ده (Chat ID):\n${m.chat.id}\n\nانسخه وحطه في الإعدادات: «تليجرام ← Chat ID» للتشانل الرئيسي، أو في خانة القناة بتاعته في «📢 قنوات تليجرام»، ودوس حفظ.` });
     return;
   }
   // جروبات الفروع: /branch (يختار الفرع بأزرار) · /allorders (مجمّع) · /stopgroup

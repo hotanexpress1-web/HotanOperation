@@ -66,6 +66,8 @@ const DEFAULTS = {
   tg_all_chats: '[]',         // الجروبات المجمّعة (كل الأوردرات) — /allorders       // جروب تليجرام المتابعة (الشيت اليومي) — بيتسجل بـ /followup من الجروب          // Claude يراجع المحافظة من العنوان ويصلحها لو العميل اختار غلط        // اسم المحافظة في Shopify=اسمها في Stores Empire
   // إشعارات تليجرام: notify_<نوع> = '1' شغال / '0' مقفول (القايمة في src/notify.js)
   ...require('./notify').DEFAULTS,
+  // قنوات تليجرام لكل نوع: tg_chat_orders / ads / reports / alerts / ops (فاضي = التشانل الرئيسي)
+  ...require('./notify').CHAT_DEFAULTS,
 };
 
 const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key', 'se_password'];

@@ -84,7 +84,7 @@ async function retryVideos() {
       const cap = `✅ فيديو C${r.id} («${r.name}») اتجهّز واتنشر إعلانه`;
       const vid = db.prepare('SELECT meta_video_id FROM creatives WHERE id=?').get(r.id).meta_video_id;
       const src = vid ? await meta.videoSource(vid) : null;
-      await (src ? telegram.sendVideo(src, cap) : telegram.send(cap)).catch(() => telegram.send(cap).catch(() => {}));
+      await (src ? telegram.sendVideo(src, cap, { cat: 'publishing' }) : telegram.send(cap, { cat: 'publishing' })).catch(() => telegram.send(cap, { cat: 'publishing' }).catch(() => {}));
     } catch (e) { log('warn', `إعادة نشر فيديو C${r.id}: ${e.message}`); }
   }
 }

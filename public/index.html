@@ -270,6 +270,15 @@
           <label>Chat ID للتشانل أو الجروب<input name="telegram_chat_id" placeholder="-100..."></label>
           <p class="hint">احفظ التوكن الأول، وبعدين ضيف البوت <b>أدمن</b> في التشانل (بصلاحية نشر الرسايل) واكتب فيها <b>/id</b>، هيرد بالرقم. أزرار الموافقة بتقبل من أدمن التشانل بس.</p>
         </fieldset>
+        <fieldset>
+          <legend>📢 قنوات تليجرام (كل نوع في قناة لوحده)</legend>
+          <p class="hint">اعمل قناة لكل نوع، ضيف البوت <b>أدمن</b> فيها (بصلاحية نشر الرسايل)، اكتب فيها <b>/id</b> وحط الرقم هنا ودوس حفظ. <b>لو سبت الخانة فاضية</b> الرسايل دي بتفضل رايحة للتشانل الرئيسي اللي فوق. الأوامر (/spend، /orders…) بتتكتب في التشانل الرئيسي وبترد هناك، وأزرار الموافقة شغالة من أي قناة. بعد الحفظ دوس «اختبار الاتصال» وكل قناة هيوصلها رسالة تجربة.</p>
+          <label>🛒 قناة الأوردرات<input name="tg_chat_orders" dir="ltr" placeholder="-100..."><small>ملف الأوردرات الجديدة، تسجيل الأوردرات في Stores Empire</small></label>
+          <label>📸 قناة الإعلانات والنشر<input name="tg_chat_ads" dir="ltr" placeholder="-100..."><small>الصور المستنية موافقتك، صفحات Shopify، خطوات النشر، الخسرانين، الإعلانات المرفوضة، قرارات الـ ٤٨ ساعة</small></label>
+          <label>💰 قناة التقارير والصرف<input name="tg_chat_reports" dir="ltr" placeholder="-100..."><small>السحب كل ساعة، تقرير آخر اليوم، التقرير اليومي وملف الإكسيل</small></label>
+          <label>⚠️ قناة التنبيهات والأخطاء<input name="tg_chat_alerts" dir="ltr" placeholder="-100..."><small>الرصيد الإعلاني، رصيد Claude / Gemini، تنبيهات السيستم، تحديثات اللوحة</small></label>
+          <label>📦 قناة المخزون والأوبريشن<input name="tg_chat_ops" dir="ltr" placeholder="-100..."><small>صنف قرب يخلص من الستوك</small></label>
+        </fieldset>
         <fieldset class="notify-box">
           <legend>🔔 إشعارات تليجرام</legend>
           <p class="hint">اقفل أي نوع مش عايزه يوصلك على التشانل. التقارير بتتحفظ في اللوحة برضو حتى لو مقفولة. <b>الأوامر اللي بتكتبها في التشانل</b> (/spend، /report، /orders…) بترد دايمًا.</p>

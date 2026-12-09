@@ -1315,7 +1315,7 @@ async function loadSettings() {
       ${cats.filter((c) => c.group === g).map((c) => `
         <label class="notify-item">
           <span class="switch"><input type="checkbox" name="${esc(c.name)}"><span class="slider"></span></span>
-          <span class="notify-text"><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span>
+          <span class="notify-text"><b>${esc(c.label)}</b>${c.hint ? `<small>${esc(c.hint)}</small>` : ''}${c.channel ? `<small class="notify-ch">← ${esc(c.channel)}</small>` : ''}</span>
           <button type="button" class="notify-info" data-notify-info="${esc(c.key)}" title="شوف شكل الرسالة والشرح">!</button>
         </label>`).join('')}</div>`).join('');
   }
@@ -1380,7 +1380,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#testBtn').addEventListener('click', async (e) => {
   const r = await act(e.target, () => api('/settings/test', { body: {} }));
   if (!r) return;
-  const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام' };
+  const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام (الرئيسي)', tg_orders: 'قناة الأوردرات', tg_ads: 'قناة الإعلانات', tg_reports: 'قناة التقارير', tg_alerts: 'قناة التنبيهات', tg_ops: 'قناة المخزون' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
 // ───── Stores Empire ─────
