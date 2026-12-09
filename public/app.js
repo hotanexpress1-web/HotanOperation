@@ -650,7 +650,7 @@ let seBranches = null;
 async function loadSeBranches() {
   if (!seBranches) seBranches = await api('/empire/branches').catch(() => []);
   const sel = $('#productForm').se_branch;
-  if (sel.options.length > 1) return;
+  if (sel.options.length > 2) return; // «اختار الفرع» + «الافتراضي» موجودين من الأول
   for (const b of seBranches) sel.add(new Option(`${b.name} (${b.id})`, String(b.id)));
 }
 
@@ -758,6 +758,7 @@ $('#productForm').addEventListener('submit', async (e) => {
   const geoSome = body.geo_mode === 'some';
   const geoSel = $$('#geoList input:checked').map((c) => c.value);
   delete body.geo_mode; delete body.geo;
+  if (!body.se_branch) { $('#productErr').textContent = '⚠️ اختار فرع Stores Empire قبل الحفظ'; f.se_branch.focus(); return; }
   if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
   body.geo_regions = geoSome ? geoSel : [];
   for (const k of ['creatives_per_day', 'budget_per_creative', 'age_min', 'age_max']) body[k] = Number(body[k]);

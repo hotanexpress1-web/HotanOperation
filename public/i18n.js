@@ -406,7 +406,7 @@
     'البضاعة بتاعته والصادر بتاعه في الحسابات هيتمسحوا': 'its stock and its expense in accounts will be deleted',
     'ولو ليها صادر في الحسابات هيتمسح معاها': 'and its expense in accounts will be deleted too',
     'ولو إعلانها شغال هيتوقف كمان': 'and its live ad will be paused too',
-    'اختار المنتج': 'Choose a product', 'اختار منتج': 'Choose a product', 'اختار': 'Choose', 'أو اختار': 'or choose', 'أو اكتب': 'or type',
+    'اختار المنتج': 'Choose a product', 'اختار الفرع': 'Choose a branch', 'اختار فرع Stores Empire قبل الحفظ': 'Choose a Stores Empire branch before saving', 'اختار منتج': 'Choose a product', 'اختار': 'Choose', 'أو اختار': 'or choose', 'أو اكتب': 'or type',
     'اكتب اسم المنتج': 'Enter the product name', 'اكتب رقم الباتش': 'Enter the batch number', 'اكتب سعر الشراء': 'Enter the purchase price',
     'المنتج مش موجود': 'Product not found', 'الباتش مش موجود': 'Batch not found', 'الكمية غلط': 'Invalid quantity',
     'الكمية لازم تبقى أكبر من صفر': 'Quantity must be greater than zero', 'ضيف صنف واحد على الأقل': 'Add at least one item',
