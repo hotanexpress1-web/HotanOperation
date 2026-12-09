@@ -612,6 +612,7 @@ app.get('/api/notify', wrap(() => {
 // ───── روبوت Stores Empire ─────
 app.post('/api/empire/check', wrap(() => require('./jobs/empire').check()));
 app.post('/api/empire/preview', wrap((req) => require('./jobs/empire').preview(req.body.name)));
+app.post('/api/empire/push-branch', wrap((req) => require('./jobs/empire').pushToBranch(req.body.name, req.body.branch)));
 app.post('/api/empire/push', wrap(async (req) => ({ ok: await require('./jobs/empire').pushOne(req.body.name) })));
 // قراءة بس (GET) من Stores Empire — للفحص والمراجعة
 app.post('/api/empire/get', wrap((req) => {

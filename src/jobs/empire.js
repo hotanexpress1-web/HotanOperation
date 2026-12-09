@@ -375,6 +375,25 @@ async function pushOne(name) {
   return one(row, {});
 }
 
+// تسجيل أوردر تاني في فرع معيّن (لو اتسجل في فرع غلط) — مش بيلغي الفاتورة القديمة
+async function pushToBranch(name, branch) {
+  const row = db.prepare('SELECT * FROM shopify_orders WHERE name=? OR name=?').get(name, '#' + String(name).replace(/^#/, ''));
+  if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
+  const ctx = await context(Number(branch));
+  const r = await processOrder(row, { ...ctx, dry: false });
+  let serial = null;
+  try {
+    const tr = require('./tracking');
+    const f = await tr.findInvoice(row); // الفرع بتاع المنتج الأول — يعني الفاتورة الجديدة
+    if (f) { tr.save(row.order_id, f.inv, f.branch); serial = f.inv.serial_number; }
+  } catch (e) { log('warn', `رقم فاتورة ${row.name}: ${e.message}`); }
+  db.prepare("UPDATE empire_orders SET status='done', invoice_id=?, updated_at=datetime('now') WHERE order_id=?").run(serial, row.order_id);
+  log('info', `Stores Empire: ${row.name} اتسجل تاني في فرع ${branch} — فاتورة ${serial || ''}`);
+  const dist = (r.plan.find((l) => l.startsWith('📍')) || '').replace('📍', '').trim();
+  await require('./branchGroups').notifyOrder(row, { serial, branch: Number(branch), district: dist });
+  return { serial, plan: r.plan };
+}
+
 // فحص: الدخول + اللي بيرجع + الحقول المطلوبة لكل حفظ
 async function check() {
   se.reset();
@@ -450,4 +469,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
+module.exports = { pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
