@@ -350,15 +350,17 @@ function reviewBox(p) {
     </div>`;
 }
 
-// سطر أرقام ملوّن: الفترة · الصرف · النتيجة (أحمر لو صرف ومفيش نتيجة) · التكلفة · ROAS
-function mLine(label, kind, spend, res, unit, cost, roas) {
-  const zero = !Number(res) && Number(spend) > 0;
-  return `<div class="mline m-${kind}">
-    <span class="m-lbl">${esc(label)}</span>
-    <span class="m-chip m-spend" title="الصرف"><b>${num(Math.round(spend || 0))}</b> <span>ج</span></span>
-    <span class="m-chip m-res${zero ? ' m-zero' : ''}"><b>${num(res || 0)}</b> <span>${unit}</span></span>
-    ${cost ? `<span class="m-chip m-cost"><b>${num(cost)}</b> <span>ج/${unit}</span></span>` : ''}
-    ${roas ? `<span class="m-chip m-roas">ROAS <b>${num(roas)}</b></span>` : ''}
+// جدول أرقام الإعلان: الفترة على الجنب، وقدامها الصرف · الأوردرات (أحمر لو صرف ومفيش) · التكلفة · ROAS
+function mGrid(unit, rows, web) {
+  const cell = (v, cls) => (v ? `<span class="mg-c ${cls}">${v}</span>` : '<span class="mg-c mg-na">—</span>');
+  return `<div class="mgrid${web ? '' : ' no-roas'}">
+    <span></span><span class="mg-h">الصرف</span><span class="mg-h">${unit === 'أوردر' ? 'الأوردرات' : 'الرسايل'}</span><span class="mg-h">ج/${unit}</span>${web ? '<span class="mg-h">ROAS</span>' : ''}
+    ${rows.map(([label, kind, spend, res, cost, roas]) => `
+      <span class="m-lbl m-${kind}">${esc(label)}</span>
+      <span class="mg-c m-spend">${num(Math.round(spend || 0))}</span>
+      <span class="mg-c ${!Number(res) && Number(spend) > 0 ? 'm-zero' : 'm-res'}">${num(res || 0)}</span>
+      ${cell(cost ? num(cost) : '', 'm-cost')}
+      ${web ? cell(roas ? num(roas) : '', 'm-roas') : ''}`).join('')}
   </div>`;
 }
 
@@ -378,23 +380,27 @@ function adsTable(p) {
   const cost = (s, a) => { const r = res(s, a); return r ? Math.round(s.spend / r) : null; };
   const row = (a) => `
     <div class="ad-row ${a.status}" data-cid="${a.id}">
-      <div class="ad-img">${cImg(a.files[0], a.files)}${kBadge(a.kind)}</div>
-      <div class="ad-main">
-        <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
-        ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
-        <div class="ad-nums">
-          ${mLine(rangeLbl(), 'per', a.per.spend, res(a.per, a), unit(a), cost(a.per, a))}
-          ${mLine('الإجمالي', 'tot', a.total.spend, res(a.total, a), unit(a), cost(a.total, a), web(a) ? a.total.roas : null)}
-          <span class="m-meta"><span>${num(a.daily_budget)} ج/يوم</span>${a.batch_date ? ` · <span>من</span> <span>${esc(a.batch_date)}</span>` : ''}</span>
+      <div class="ad-top">
+        <div class="ad-img">${cImg(a.files[0], a.files)}${kBadge(a.kind)}</div>
+        <div class="ad-main">
+          <div class="ad-title"><b>C${a.id}</b> <span class="tag ${a.status}">${STATUS[a.status] || a.status}</span> ${fbPill(a)} ${esc(a.headline || a.angle || '')}</div>
+          ${a.meta_review && ['DISAPPROVED', 'WITH_ISSUES'].includes(a.meta_status) ? `<div class="errtxt">سبب الرفض: ${esc(a.meta_review).slice(0, 200)}</div>` : ''}
+          ${a.status === 'failed' && a.error ? `<div class="errtxt">${esc(a.error).slice(0, 160)}</div>` : ''}
         </div>
-        ${a.status === 'failed' && a.error ? `<div class="errtxt">${esc(a.error).slice(0, 160)}</div>` : ''}
       </div>
-      <div class="ad-act">
-        ${a.status === 'live' ? '<button class="btn small" data-ad="pause" title="إيقاف">⏸ وقّف</button>' : ''}
-        ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
-        ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
-        ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
-        ${a.on_shopify ? '<button class="btn small danger" data-ad="unshop" title="الصورة مش عاجباك؟ تتشال من صفحة المنتج على Shopify">🗑 من Shopify</button>' : ''}
+      ${mGrid(unit(a), [
+        [rangeLbl(), 'per', a.per.spend, res(a.per, a), cost(a.per, a), web(a) ? a.per.roas : null],
+        ['الإجمالي', 'tot', a.total.spend, res(a.total, a), cost(a.total, a), web(a) ? a.total.roas : null],
+      ], web(a))}
+      <div class="ad-foot">
+        <span class="m-meta"><span>${num(a.daily_budget)} ج/يوم</span>${a.batch_date ? ` · <span>من</span> <span>${esc(a.batch_date)}</span>` : ''}</span>
+        <div class="ad-act">
+          ${a.status === 'live' ? '<button class="btn small" data-ad="pause" title="إيقاف">⏸ وقّف</button>' : ''}
+          ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
+          ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
+          ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
+          ${a.on_shopify ? '<button class="btn small danger" data-ad="unshop" title="الصورة مش عاجباك؟ تتشال من صفحة المنتج على Shopify">🗑 من Shopify</button>' : ''}
+        </div>
       </div>
     </div>`;
   const totalRes = sum((a) => res(a.per, a));

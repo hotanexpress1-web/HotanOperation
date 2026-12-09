@@ -789,3 +789,19 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .la-res { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
 .la-res .m-chip { font-size: 11px; padding: 2px 7px; }
 .la-res .m-chip b { font-size: 11.5px; }
+
+/* ───── كارت الإعلان: الصورة والعنوان فوق، جدول الأرقام، وتحت الميزانية والأزرار ───── */
+.ad-row { display: block; padding: 12px 0; }
+.ad-top { display: flex; gap: 10px; align-items: center; }
+.ad-top .ad-img { width: 40px; height: 50px; }
+.mgrid { display: grid; grid-template-columns: 76px repeat(4, minmax(0, 1fr)); gap: 4px 6px; align-items: center; margin-top: 10px; max-width: 520px; }
+.mgrid.no-roas { grid-template-columns: 76px repeat(3, minmax(0, 1fr)); }
+.mg-h { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mgrid .m-lbl { min-width: 0; padding: 4px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-c { text-align: center; padding: 5px 2px; border-radius: var(--radius-xs); font-weight: var(--fw-bold); font-size: 13px; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+.mg-c.m-zero { background: var(--red-soft); color: var(--red); border-color: var(--red-line); }
+.mg-na { color: var(--faint); font-weight: var(--fw-regular); }
+.ad-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ad-foot .ad-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.m-lbl.m-per { background: var(--accent-soft); color: var(--accent-text); }
+.m-lbl.m-tot { background: var(--purple-soft); color: var(--purple); }
