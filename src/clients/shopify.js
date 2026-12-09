@@ -225,6 +225,13 @@ async function publishProduct(productId) {
   return `${shop.shop.primaryDomain.url.replace(/\/$/, '')}/products/${u.productUpdate.product.handle}`;
 }
 
+// بيرجّع المنتج مسودة (مش ظاهر في المتجر) — بيتستخدم لما المنتج يتحط في السلة
+async function draftProduct(productId) {
+  const u = await gql(`mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id } userErrors { field message } } }`,
+    { product: { id: productId, status: 'DRAFT' } });
+  userErrors('productUpdate', u.productUpdate.userErrors);
+}
+
 // منتج موجود بالفعل في المتجر من اللينك بتاعه (…/products/<handle>)
 async function productByUrl(url) {
   const m = String(url || '').match(/\/products\/([^/?#]+)/);
@@ -384,4 +391,4 @@ async function rawOrder(name) {
   return d.orders.nodes[0] || null;
 }
 
-module.exports = { rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };
+module.exports = { rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, draftProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };

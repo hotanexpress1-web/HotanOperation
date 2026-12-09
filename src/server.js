@@ -134,7 +134,7 @@ const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 's
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
   const range = rangeOf(req.query.range);
-  return db.prepare('SELECT * FROM products ORDER BY id DESC').all().map((p) => {
+  return db.prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY id DESC').all().map((p) => {
     const s = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND i.date>=?`).get(p.id, since);
     const o = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.amount),0) rev FROM shopify_orders o JOIN creatives c ON c.id=o.creative_id WHERE c.product_id=? AND o.cancelled=0 AND o.date>=?`).get(p.id, since);
     const ws = db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND c.ad_goal='website' AND i.date>=?`).get(p.id, since).s;
@@ -237,12 +237,13 @@ app.put('/api/products/:id', wrap(async (req) => {
   return { ok: true, ...(warnMsg || geoMsg ? { message: 'اتحفظ ✅' + warnMsg + geoMsg } : {}) };
 }));
 
-app.delete('/api/products/:id', wrap((req) => {
-  const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(req.params.id).n;
-  if (live) throw new Error('وقّف إعلانات المنتج الأول قبل ما تمسحه');
-  db.prepare('DELETE FROM products WHERE id=?').run(req.params.id);
-  return { ok: true };
-}));
+// السلة: «🗑 امسح» ← السلة 30 يوم (إعلاناته تتوقف + Shopify مسودة) ← ترجّعه أو تمسحه نهائي
+const trashJob = require('./jobs/trash');
+app.get('/api/products/trash', wrap(() => trashJob.list()));
+app.post('/api/products/:id/trash', wrap((req) => trashJob.trash(Number(req.params.id))));
+app.post('/api/products/:id/restore', wrap((req) => trashJob.restore(Number(req.params.id))));
+// المسح النهائي من السلة بس
+app.delete('/api/products/:id', wrap((req) => trashJob.forever(Number(req.params.id))));
 
 app.post('/api/products/:id/mode', wrap((req) => {
   const mode = req.body.mode;
@@ -378,6 +379,7 @@ app.get('/api/creatives/:id/issues', wrap(async (req) => {
   if (!c?.meta_ad_id) throw new Error('الكريتف ملوش إعلان على فيسبوك');
   return meta.adIssues(c.meta_ad_id);
 }));
+app.delete('/api/creatives/:id', wrap((req) => require('./jobs/trash').deleteCreative(Number(req.params.id))));
 app.post('/api/creatives/:id/pause', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), false); return { ok: true }; }));
 app.post('/api/creatives/:id/activate', wrap(async (req) => { await setCreativeStatus(db.prepare('SELECT * FROM creatives WHERE id=?').get(req.params.id), true); return { ok: true }; }));
 app.post('/api/creatives/:id/budget', wrap(async (req) => {
@@ -901,7 +903,7 @@ async function handleTelegram(u) {
   }
   else if (cmd === '/status') {
     const live = db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n;
-    const prods = db.prepare('SELECT name, mode FROM products').all().map((p) => `• ${p.name}: ${{ active: '🟢 نشط', analyze_only: '🟡 تحليل بس', off: '🔴 مقفول' }[p.mode]}`);
+    const prods = db.prepare('SELECT name, mode FROM products WHERE deleted_at IS NULL').all().map((p) => `• ${p.name}: ${{ active: '🟢 نشط', analyze_only: '🟡 تحليل بس', off: '🔴 مقفول' }[p.mode]}`);
     await telegram.send(`📌 الحالة\nإعلانات شغالة: ${live}\nإجمالي الميزانية اليومية: ${Math.round(committedBudget())} ج\n\n${prods.join('\n')}`);
   }
 }

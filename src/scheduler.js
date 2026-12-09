@@ -45,6 +45,8 @@ function start() {
       .catch((e) => log('warn', 'سحب صرف الإعلانات: ' + e.message));
     await require('./jobs/tracking').sync().catch((e) => log('warn', 'تتبع الأوردرات: ' + e.message));
   });
+  // سلة المنتجات: اللي عدّى عليه 30 يوم بيتمسح نهائي (كل يوم 4:20 الفجر)
+  cron.schedule('20 4 * * *', () => { try { require('./jobs/trash').purgeOld(); } catch (e) { log('warn', 'سلة المنتجات: ' + e.message); } }, { timezone: 'Africa/Cairo' });
   cron.schedule('7,37 * * * *', () => require('./ops/core').pollBosta().catch((e) => log('warn', 'الأوبريشن — بوسطة: ' + e.message)));
   cron.schedule('* * * * *', async () => {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة

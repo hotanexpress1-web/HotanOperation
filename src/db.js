@@ -144,6 +144,8 @@ function CREATE_EXTRA() {
   add('products', 'geo_keys', 'TEXT');
   add('products', 'unit_cost', 'REAL');
   add('products', 'se_branch', 'TEXT');                             // فرع Stores Empire اللي أوردراته بتتسجل فيه (فاضي = الافتراضي)
+  add('products', 'deleted_at', 'TEXT');                            // السلة: وقت المسح (UTC) — بيتمسح نهائي بعد 30 يوم
+  add('products', 'trash_shopify', 'TEXT');                         // 'active' لو صفحة Shopify اتحولت مسودة مع المسح (ترجع منشورة مع الاسترجاع)
   add('products', 'creative_notes', 'TEXT');                       // تعليمات خاصة بالمنتج للكريتف (Claude + Gemini)                            // تكلفة القطعة (للربح المتوقع)                              // JSON: [{id,key,name}] — keys فيسبوك للمحافظات
   add('creatives', 'meta_status', 'TEXT');                         // effective_status من فيسبوك: ACTIVE / PENDING_REVIEW / DISAPPROVED ...
   add('creatives', 'meta_review', 'TEXT');                         // سبب الرفض لو اترفض

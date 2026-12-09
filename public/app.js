@@ -232,7 +232,35 @@ async function loadHome() {
     <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
     <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.committed)} ج</div><div class="s">السقف: ${num(o.cap)} ج</div></div>`;
   renderProducts();
+  loadTrash();
 }
+
+// ───── سلة المنتجات ─────
+async function loadTrash() {
+  const list = await api('/products/trash').catch(() => []);
+  $('#trashBox').classList.toggle('hidden', !list.length);
+  $('#trashCount').textContent = list.length;
+  $('#trashList').innerHTML = list.map((p) => `
+    <div class="trash-item" data-id="${p.id}" data-name="${esc(p.name)}">
+      ${p.image ? `<img src="/media/products/${esc(p.image)}" loading="lazy" alt="">` : '<span class="ph">📦</span>'}
+      <div class="ti-txt"><b>${esc(p.name)}</b><small>${p.days_left ? `بيتمسح نهائي بعد ${num(p.days_left)} يوم` : 'بيتمسح نهائي النهارده'}</small></div>
+      <button class="btn small" data-restore>↩️ رجّعه</button>
+      <button class="btn small danger" data-forever>❌ امسح نهائي</button>
+    </div>`).join('');
+}
+$('#trashList').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); const it = e.target.closest('.trash-item');
+  if (!b || !it) return;
+  const { id, name } = it.dataset;
+  if ('restore' in b.dataset) {
+    await act(b, () => api(`/products/${id}/restore`, { body: {} }));
+    loadHome();
+  } else if ('forever' in b.dataset) {
+    if (!await uiConfirm(`تمسح «${name}» نهائي؟\nكل كريتفاته وأرقامه وصوره هتتمسح ومش هتقدر ترجّعه.`, { ok: '❌ امسح نهائي', danger: true })) return;
+    await act(b, () => api(`/products/${id}`, { method: 'DELETE' }));
+    loadTrash();
+  }
+});
 
 // اختيارات الميديا للمنتج (صور الإعلانات / إعلانات الصور / الفيديو)
 const vMode = (p) => (['generate', 'own', 'both', 'none'].includes(p.video_mode) ? p.video_mode : (Number(p.video_enabled) ? 'generate' : 'none'));
@@ -292,6 +320,7 @@ function renderProducts() {
         <button class="btn small" data-view>الكريتفات</button>
         <button class="btn small" data-own title="ارفع صورة إعلان جاهزة وهتتنشر بميزانية المنتج من غير ما يتعمل كريتف جديد">📤 موّل كريتف جاهز</button>
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
+        <button class="btn small danger" data-trash title="يتنقل للسلة 30 يوم وتقدر ترجّعه">🗑 امسح المنتج</button>
       </div>
     </div>`).join('');
 }
@@ -399,6 +428,7 @@ function adsTable(p) {
           ${a.status === 'paused' ? '<button class="btn small" data-ad="activate" title="تشغيل">▶️ شغّل</button>' : ''}
           ${a.status === 'failed' ? '<button class="btn small" data-ad="retry">↻ انشر تاني</button>' : ''}
           ${a.status === 'draft' ? '<button class="btn small" data-ad="retry">📣 انشر</button>' : ''}
+          ${['failed', 'draft'].includes(a.status) ? '<button class="btn small danger" data-ad="del" title="يتمسح، وصورك اللي اتعمل بيها ترجع جديدة عشان تستخدمها تاني">🗑 امسح</button>' : ''}
           ${a.on_shopify ? '<button class="btn small danger" data-ad="unshop" title="الصورة مش عاجباك؟ تتشال من صفحة المنتج على Shopify">🗑 من Shopify</button>' : ''}
         </div>
       </div>
@@ -497,6 +527,12 @@ $('#products').addEventListener('click', async (e) => {
   if (adBtn) {
     const cid = adBtn.closest('.ad-row').dataset.cid;
     const a = adBtn.dataset.ad;
+    if (a === 'del') {
+      if (!await uiConfirm(`تمسح الإعلان C${cid}؟\nلو اتعمل من صورك أو فيديوهاتك، هترجع «جديدة» وتقدر تعمل بيها إعلان تاني.`, { ok: '🗑 امسح', danger: true })) return;
+      await act(adBtn, () => api(`/creatives/${cid}`, { method: 'DELETE' }));
+      loadHome();
+      return;
+    }
     if (a === 'unshop') {
       if (!await uiConfirm(`تشيل صورة C${cid} من صفحة المنتج على Shopify؟\nولو إعلانها شغال هيتوقف كمان.`, { ok: '🗑 شيلها', danger: true })) return;
       await act(adBtn, () => api(`/creatives/${cid}/unshop`, { body: {} }));
@@ -542,6 +578,10 @@ $('#products').addEventListener('click', async (e) => {
   } else if ('view' in b.dataset) {
     $('#creativeFilter').value = id;
     openTab('creatives');
+  } else if ('trash' in b.dataset) {
+    if (!await uiConfirm(`تمسح «${p.name}»؟\n\n• هيتنقل للسلة وتقدر ترجّعه خلال 30 يوم\n• إعلاناته الشغالة هتتوقف${p.shopify_status === 'active' ? '\n• صفحته على Shopify هتتحول مسودة' : ''}`, { ok: '🗑 امسح', danger: true })) return;
+    await act(b, () => api(`/products/${id}/trash`, { body: {} }));
+    loadHome();
   } else if ('pauseall' in b.dataset) {
     if (!await uiConfirm(`توقف كل إعلانات «${p.name}» الشغالة على فيسبوك؟`)) return;
     const r = await act(b, () => api(`/products/${id}/pause-all`, { body: {} }));
