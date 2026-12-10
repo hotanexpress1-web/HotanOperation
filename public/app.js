@@ -66,6 +66,31 @@ const kBadge = (k, long) => (KBADGE[k] ? `<span>${KBADGE[k][long ? 1 : 0]}</span
 const KIND_TXT = { image: '🖼 صورة', video: '🎬 فيديو', clip: '📹 فيديو من عندك', carousel: '🎠 كاروسيل' };
 
 let products = [];
+let seBranches = null; // فروع Stores Empire (id + الاسم)
+
+// ───── فلتر الفرع — مشترك بين الرئيسية والإعلانات، وبيتفتكر ─────
+// «all» = كل الفروع. الأزرار: كل الفروع + الفروع اللي فيها إعلانات شغالة (والفرع المختار حتى لو وقفت إعلاناته)
+let BRANCH = (() => { try { return localStorage.getItem('branch') || 'all'; } catch { return 'all'; } })();
+const branchQ = () => (BRANCH === 'all' ? '' : '&branch=' + encodeURIComponent(BRANCH));
+async function loadBranchBar() {
+  const list = await api('/ad-branches').catch(() => []);
+  // أسماء الفروع من Stores Empire — مش بنستناها: الأزرار بتظهر بالأرقام وتتحدث لما الأسماء توصل
+  if (!seBranches && !loadBranchBar.busy) loadBranchBar.busy = api('/empire/branches').then((r) => { seBranches = r; loadBranchBar(); }).catch(() => {});
+  const name = (id) => (seBranches || []).find((b) => String(b.id) === String(id))?.name || `فرع ${id}`;
+  if (BRANCH !== 'all' && !list.some((b) => String(b.id) === BRANCH)) { BRANCH = 'all'; try { localStorage.setItem('branch', BRANCH); } catch {} }
+  const shown = list.filter((b) => b.live > 0 || String(b.id) === BRANCH);
+  const total = list.reduce((n, b) => n + b.live, 0);
+  const html = `<span class="range-lbl">🏬 الفرع:</span>
+    <button data-branch="all" class="${BRANCH === 'all' ? 'on' : ''}">كل الفروع <small>${num(total)}</small></button>
+    ${shown.map((b) => `<button data-branch="${b.id}" class="${String(b.id) === BRANCH ? 'on' : ''}" title="${num(b.live)} إعلان شغال"><span translate="no">${esc(name(b.id))}</span> <small>${num(b.live)}</small></button>`).join('')}`;
+  $$('.js-branch').forEach((bar) => { bar.innerHTML = html; });
+}
+$$('.js-branch').forEach((bar) => bar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-branch]'); if (!b || b.dataset.branch === BRANCH) return;
+  BRANCH = b.dataset.branch; try { localStorage.setItem('branch', BRANCH); } catch {}
+  $$('.js-branch [data-branch]').forEach((x) => x.classList.toggle('on', x.dataset.branch === BRANCH));
+  Promise.resolve(curTab === 'live' ? loadLiveAds() : loadHome()).catch((er) => toast(er.message, true));
+}));
 
 // ───── فلتر الأيام (الصرف) — مشترك بين الرئيسية والإعلانات، وبيتفتكر ─────
 const RANGE_LBL = { today: 'النهارده', yesterday: 'امبارح', '7d': 'آخر ٧ أيام', '30d': 'آخر ٣٠ يوم', all: 'الإجمالي' };
@@ -215,7 +240,7 @@ function setPending(n) {
 // ───── home ─────
 async function loadHome() {
   loadSyncAt();
-  const [o, p] = await Promise.all([api('/overview?range=' + RANGE), api('/products?range=' + RANGE)]);
+  const [o, p] = await Promise.all([api('/overview?range=' + RANGE + branchQ()), api('/products?range=' + RANGE), loadBranchBar()]);
   products = p;
   $('#masterSwitch').checked = o.automation;
   APPROVAL = o.image_approval !== false;
@@ -230,7 +255,7 @@ async function loadHome() {
     <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
     <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
     <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
-    <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.committed)} ج</div><div class="s">السقف: ${num(o.cap)} ج</div></div>`;
+    <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.branch_budget ?? o.committed)} ج</div><div class="s">${o.branch_budget != null ? `الحساب كله: ${num(o.committed)} ج · ` : ''}السقف: ${num(o.cap)} ج</div></div>`;
   renderProducts();
   loadTrash();
 }
@@ -277,7 +302,9 @@ function mediaHint(p) {
 function renderProducts() {
   const box = $('#products');
   if (!products.length) { box.innerHTML = '<div class="empty">ضيف أول منتج وارفع صوره الأساسية</div>'; return; }
-  box.innerHTML = products.map((p) => `
+  const list = BRANCH === 'all' ? products : products.filter((p) => String(p.branch) === BRANCH);
+  if (!list.length) { box.innerHTML = '<div class="empty">مفيش منتجات في الفرع ده</div>'; return; }
+  box.innerHTML = list.map((p) => `
     <div class="product m-${p.mode}" data-id="${p.id}">
       <div class="p-head">
         <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
@@ -686,7 +713,6 @@ document.addEventListener('click', (e) => {
 });
 
 // فروع Stores Empire (اختيار فرع المنتج)
-let seBranches = null;
 async function loadSeBranches() {
   if (!seBranches) seBranches = await api('/empire/branches').catch(() => []);
   const sel = $('#productForm').se_branch;
@@ -1163,7 +1189,7 @@ const amLink = (acc, type, id) => acc && id ? `https://adsmanager.facebook.com/a
 const hoursTxt = (h) => h == null ? '' : h < 48 ? `${num(h)} ساعة` : `${num(Math.round(h / 24))} يوم`;
 
 async function loadLiveAds() {
-  LA.data = await api('/live-ads?range=' + RANGE + (LA.show === 'all' ? '&all=1' : ''));
+  [LA.data] = await Promise.all([api('/live-ads?range=' + RANGE + (LA.show === 'all' ? '&all=1' : '') + branchQ()), loadBranchBar()]);
   // شيل من التحديد أي حاجة مبقتش شغالة
   const liveIds = new Set(LA.data.products.flatMap((p) => p.campaigns.flatMap((c) => c.adsets.filter((a) => a.status === 'live').map((a) => a.id))));
   for (const id of [...LA.sel]) if (!liveIds.has(id)) LA.sel.delete(id);

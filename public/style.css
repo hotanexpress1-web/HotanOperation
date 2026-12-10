@@ -642,6 +642,8 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .range-bar button { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 7px 15px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: .15s; }
 .range-bar button:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .range-bar button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.branch-bar { margin-top: -6px; }
+.branch-bar button small { font-size: 11.5px; opacity: .75; margin-inline-start: 4px; }
 .stat.period { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--panel)), var(--panel)); }
 
 /* ───── موافقة الصور قبل النشر ───── */

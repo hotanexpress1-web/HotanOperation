@@ -93,23 +93,46 @@ const background = (name, fn) => (req, res) => {
   res.json({ ok: true, message: 'بدأ الشغل — النتيجة هتوصلك على تليجرام وفي السجل' });
 };
 
+// ───── فلتر الفرع (فرع Stores Empire بتاع المنتج — فاضي = الفرع الافتراضي) ─────
+const prodBranch = (p) => Number(p.se_branch) || Number(settings.get('se_branch')) || 0;
+// ?branch=3 ← شرط SQL على الكريتفات (عمود product_id) لمنتجات الفرع ده بس. «all» أو فاضي = من غير فلتر
+function branchSql(req, col = 'product_id') {
+  const b = Number(req.query.branch);
+  if (!b) return '';
+  const ids = db.prepare('SELECT id, se_branch FROM products').all().filter((p) => prodBranch(p) === b).map((p) => p.id);
+  return ` AND ${col} IN (${ids.length ? ids.join(',') : '-1'})`;
+}
+// الفروع اللي ليها منتجات + عدد الإعلانات الشغالة في كل فرع
+app.get('/api/ad-branches', wrap(() => {
+  const m = new Map();
+  for (const p of db.prepare("SELECT p.id, p.se_branch, (SELECT COUNT(*) FROM creatives c WHERE c.product_id=p.id AND c.status='live') live FROM products p WHERE p.deleted_at IS NULL").all()) {
+    const b = prodBranch(p); if (!b) continue;
+    const x = m.get(b) || { id: b, live: 0, products: 0 };
+    x.live += p.live; x.products++; m.set(b, x);
+  }
+  return [...m.values()].sort((a, b) => b.live - a.live || a.id - b.id);
+}));
+
 // ───── نظرة عامة ─────
 app.get('/api/overview', wrap((req) => {
+  const bc = branchSql(req, 'c.product_id');
+  const bcr = bc ? branchSql(req, 'creative_id IN (SELECT id FROM creatives WHERE product_id') + ')' : '';
+  const bp = bc ? branchSql(req) : '';
   const y = cairoDate(-1);
   // ملخص الفترة المختارة في فلتر الأيام
   const range = rangeOf(req.query.range);
   const rw = range.from ? ' AND i.date>=? AND i.date<=?' : '', rwo = range.from ? ' AND date>=? AND date<=?' : '';
   const ra = range.from ? [range.from, range.to] : [];
   const rs = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages,
-    COALESCE(SUM(CASE WHEN c.ad_goal='website' THEN i.spend ELSE 0 END),0) web FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE 1=1${rw}`).get(...ra);
-  const ro = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0${rwo}`).get(...ra);
+    COALESCE(SUM(CASE WHEN c.ad_goal='website' THEN i.spend ELSE 0 END),0) web FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE 1=1${rw}${bc}`).get(...ra);
+  const ro = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0${rwo}${bcr}`).get(...ra);
   const period = { key: range.key, label: range.label, spend: Math.round(rs.spend), messages: rs.messages, cpmsg: rs.messages ? Math.round((rs.spend - rs.web) / rs.messages) : null,
     orders: ro.n, revenue: Math.round(ro.rev), cpo: ro.n ? Math.round(rs.web / ro.n) : null, roas: rs.web ? +(ro.rev / rs.web).toFixed(2) : null };
-  const t = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(impressions),0) imp FROM insights WHERE date=?').get(y);
-  const w = db.prepare('SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages FROM insights WHERE date>=?').get(cairoDate(-7));
+  const t = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(impressions),0) imp FROM insights WHERE date=?${bcr}`).get(y);
+  const w = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages FROM insights WHERE date>=?${bcr}`).get(cairoDate(-7));
   // طلبات Shopify من الإعلانات وصرف إعلانات الموقع
-  const ord = (since, until) => db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0 AND date>=? AND date<=?').get(since, until);
-  const webSpend = (since, until) => db.prepare("SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.ad_goal='website' AND i.date>=? AND i.date<=?").get(since, until).s;
+  const ord = (since, until) => db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM shopify_orders WHERE creative_id IS NOT NULL AND cancelled=0 AND date>=? AND date<=?${bcr}`).get(since, until);
+  const webSpend = (since, until) => db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.ad_goal='website' AND i.date>=? AND i.date<=?${bc}`).get(since, until).s;
   const oy = ord(y, y), ow = ord(cairoDate(-7), cairoDate(0));
   const wy = webSpend(y, y), ww = webSpend(cairoDate(-7), cairoDate(0));
   return {
@@ -117,8 +140,9 @@ app.get('/api/overview', wrap((req) => {
     yesterday: { ...t, spend: Math.round(t.spend), cpmsg: t.messages ? Math.round(t.spend / t.messages) : null, orders: oy.n, revenue: Math.round(oy.rev), cpo: oy.n ? Math.round(wy / oy.n) : null },
     week: { spend: Math.round(w.spend), messages: w.messages, cpmsg: w.messages ? Math.round(w.spend / w.messages) : null, orders: ow.n, revenue: Math.round(ow.rev), cpo: ow.n ? Math.round(ww / ow.n) : null, web_spend: Math.round(ww) },
     shopify: !!(settings.get('shopify_store') && settings.get('shopify_client_id')),
-    live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE status='live'").get().n,
+    live: db.prepare(`SELECT COUNT(*) n FROM creatives WHERE status='live'${bp}`).get().n,
     committed: Math.round(committedBudget()),
+    branch_budget: bp ? Math.round(db.prepare(`SELECT COALESCE(SUM(daily_budget),0) s FROM creatives WHERE status IN ('live','publishing')${bp}`).get().s) : null,
     cap: Number(settings.get('daily_spend_cap')),
     automation: settings.get('automation_enabled') === '1',
     image_approval: settings.get('image_approval') !== '0',
@@ -140,6 +164,7 @@ app.get('/api/products', wrap((req) => {
     const ws = db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND c.ad_goal='website' AND i.date>=?`).get(p.id, since).s;
     return {
       ...p,
+      branch: prodBranch(p),
       images: db.prepare('SELECT id, file, ad_used FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
       videos: db.prepare('SELECT id, file, ad_used FROM product_videos WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
@@ -511,7 +536,7 @@ app.get('/api/live-ads', wrap((req) => {
   const account = String(settings.get('meta_ad_account') || '').replace(/^act_/, '');
   const rows = db.prepare(`SELECT c.*, p.name pname, p.unit_cost, p.meta_campaign_id, p.meta_web_campaign_id, p.meta_web_campaign_kind
     FROM creatives c JOIN products p ON p.id=c.product_id
-    WHERE c.status IN ('live','paused','publishing') AND c.meta_adset_id IS NOT NULL
+    WHERE c.status IN ('live','paused','publishing') AND c.meta_adset_id IS NOT NULL${branchSql(req, 'c.product_id')}
     ORDER BY p.id, c.ad_goal, c.status='live' DESC, c.id DESC`).all();
   // الصرف والنتيجة في الفترة المختارة (النهارده / امبارح / ٧ أيام / ٣٠ يوم / الإجمالي)
   const tIns = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM insights WHERE creative_id=?${rw}`);
