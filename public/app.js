@@ -423,7 +423,7 @@ function qStrip(spend, clicks, imp) {
   const ctr = imp ? 100 * clicks / imp : null;
   const cpc = clicks ? spend / clicks : null;
   const cpm = imp ? 1000 * spend / imp : null;
-  return `<div class="q-strip"><span class="q-lbl">من أول ما اشتغل</span><span class="q-chips">
+  return `<div class="q-strip" title="من أول ما اشتغل"><span class="q-chips">
     ${chip('ctr', 'CTR', ctr, ctr != null ? ctr.toFixed(2) + '%' : '', 'نسبة الضغطات للظهور — الكويس من 2% لفوق')}
     ${chip('cpc', 'CPC', cpc, cpc != null ? cpc.toFixed(2) + ' ج' : '', 'تكلفة الضغطة — الكويس من جنيه لجنيه ونص')}
     ${chip('cpm', 'CPM', cpm, cpm != null ? num(Math.round(cpm)) + ' ج' : '', 'تكلفة كل 1000 ظهور — الكويس 150 لـ 200 جنيه')}
