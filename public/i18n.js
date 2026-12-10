@@ -497,7 +497,7 @@
     'الإشعار ممكن يبقى في كذا قناة مع بعض': 'a notification can be in several channels at once', 'علشان تشيله دوس': 'To remove it, tap', 'عليه أو شده لفوق تاني': 'on it or drag it back up', 'من الموبايل': 'On mobile',
     'دوس على الإشعار وبعدين على القناة': 'tap the notification, then the channel', 'علامة': 'The', 'بتشرح الإشعار وشكله': 'explains the notification and its look', 'والرقم جنبها بيوريك متضاف في أنهي قنوات': 'and the number next to it shows which channels it\'s in',
     'الإشعار اللي': 'A notification that\'s', 'بعد ما تخلّص دوس': 'When you\'re done, press', 'بيبعت للقناة مثال من كل إشعار فيها': 'sends the channel an example of each of its notifications', 'فتح الأصلي': 'Open original',
-    'من أول ما اشتغل': 'Since launch', 'في اللوحة': 'in the panel', 'التقرير اليومي': 'Daily report', 'تحليل Claude': 'Claude analysis',
+    'من أول ما اشتغل': 'Since launch', 'نسبة الضغطات للظهور — الكويس من 2% لفوق': 'Clicks per impression — good is 2% or more', 'تكلفة الضغطة — الكويس من جنيه لجنيه ونص': 'Cost per click — good is EGP 1 to 1.5', 'تكلفة كل 1000 ظهور — الكويس 150 لـ 200 جنيه': 'Cost per 1,000 impressions — good is EGP 150 to 200', 'في اللوحة': 'in the panel', 'التقرير اليومي': 'Daily report', 'تحليل Claude': 'Claude analysis',
     'ملف الإكسيل مع التقرير اليومي': 'Excel file with the daily report', 'ملف الأوردرات': 'Orders file', 'القرارات والموافقات': 'Decisions & approvals', 'بزرار موافقة': 'with approve button',
     'صور جديدة مستنية موافقتك': 'New images awaiting your approval', 'صفحات Shopify': 'Shopify pages', 'اتعملت': 'created', 'مستنية موافقة': 'awaiting approval',
     'النشر والإعلانات': 'Publishing & ads', 'النشر': 'Publishing', 'خطوات النشر والكريتفات': 'Publishing steps & creatives', 'بدأت': 'Started',

@@ -406,6 +406,30 @@ function reviewBox(p) {
     </div>`;
 }
 
+// جودة الإعلان من أول ما اشتغل: CTR · CPC · CPM — أخضر في الحد الكويس، أصفر قريب منه، أحمر بعيد
+const QUALITY = {
+  ctr: { good: 2, warn: 1.5, higher: true },   // % — من 2 لفوق كويس
+  cpc: { good: 1.5, warn: 2 },                  // ج — جنيه لجنيه ونص
+  cpm: { good: 200, warn: 250 },                // ج لكل 1000 ظهور — 150 لـ 200
+};
+function qLevel(k, v) {
+  const t = QUALITY[k];
+  if (t.higher) return v >= t.good ? 'q-good' : v >= t.warn ? 'q-warn' : 'q-bad';
+  return v <= t.good ? 'q-good' : v <= t.warn ? 'q-warn' : 'q-bad';
+}
+function qStrip(spend, clicks, imp) {
+  spend = Number(spend) || 0; clicks = Number(clicks) || 0; imp = Number(imp) || 0;
+  const chip = (k, lbl, v, txt, tip) => `<span class="q-chip ${v == null ? 'q-na' : qLevel(k, v)}" title="${tip}"><span>${lbl}</span><b>${v == null ? '—' : txt}</b></span>`;
+  const ctr = imp ? 100 * clicks / imp : null;
+  const cpc = clicks ? spend / clicks : null;
+  const cpm = imp ? 1000 * spend / imp : null;
+  return `<div class="q-strip"><span class="q-lbl">من أول ما اشتغل</span>
+    ${chip('ctr', 'CTR', ctr, ctr != null ? ctr.toFixed(2) + '%' : '', 'نسبة الضغطات للظهور — الكويس من 2% لفوق')}
+    ${chip('cpc', 'CPC', cpc, cpc != null ? cpc.toFixed(2) + ' ج' : '', 'تكلفة الضغطة — الكويس من جنيه لجنيه ونص')}
+    ${chip('cpm', 'CPM', cpm, cpm != null ? num(Math.round(cpm)) + ' ج' : '', 'تكلفة كل 1000 ظهور — الكويس 150 لـ 200 جنيه')}
+  </div>`;
+}
+
 // جدول أرقام الإعلان: الفترة على الجنب، وقدامها الصرف · الأوردرات (أحمر لو صرف ومفيش) · التكلفة · ROAS
 function mGrid(unit, rows, web) {
   const cell = (v, cls) => (v ? `<span class="mg-c ${cls}">${v}</span>` : '<span class="mg-c mg-na">—</span>');
@@ -448,6 +472,7 @@ function adsTable(p) {
         [rangeLbl(), 'per', a.per.spend, res(a.per, a), cost(a.per, a), web(a) ? a.per.roas : null],
         ['الإجمالي', 'tot', a.total.spend, res(a.total, a), cost(a.total, a), web(a) ? a.total.roas : null],
       ], web(a))}
+      ${qStrip(a.total.spend, a.total.clicks, a.total.impressions)}
       <div class="ad-foot">
         <span class="m-meta"><span>${num(a.daily_budget)} ج/يوم</span>${a.batch_date ? ` · <span>من</span> <span>${esc(a.batch_date)}</span>` : ''}</span>
         <div class="ad-act">
@@ -1225,6 +1250,7 @@ function laRow(p, c, a, flat) {
         ${live ? `<button class="btn small ghost" data-la-one="pause" data-id="${a.id}">⏸ وقّف</button>` : a.status === 'paused' ? `<button class="btn small ghost" data-la-one="activate" data-id="${a.id}">▶️ شغّل</button>` : ''}
         ${am ? `<a class="btn small ghost" href="${am}" target="_blank" rel="noopener" title="افتحها في Ads Manager">↗</a>` : ''}
       </div>
+      ${qStrip(a.life.fb_spend, a.life.clicks, a.life.imp)}
     </div>`;
 }
 

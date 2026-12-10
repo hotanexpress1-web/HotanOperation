@@ -824,3 +824,16 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .ad-foot .ad-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .m-lbl.m-per { background: var(--accent-soft); color: var(--accent-text); }
 .m-lbl.m-tot { background: var(--purple-soft); color: var(--purple); }
+
+/* جودة الإعلان من أول ما اشتغل: CTR · CPC · CPM */
+.q-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.q-lbl { font-size: 11px; color: var(--muted); margin-inline-end: 2px; }
+.q-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 9px; border-radius: var(--radius-pill); border: 1px solid var(--line-soft); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.q-chip span { color: var(--muted); font-weight: var(--fw-bold); }
+.q-chip b { font-size: 12.5px; font-weight: var(--fw-bold); }
+.q-chip.q-good { background: var(--green-soft); border-color: var(--green-line); color: var(--green); }
+.q-chip.q-warn { background: var(--yellow-soft); border-color: var(--yellow-line); color: var(--yellow); }
+.q-chip.q-bad { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
+.q-chip.q-na { color: var(--faint); }
+.la-row .q-strip { grid-column: 3 / -1; margin-top: 0; }
+@media (max-width: 960px) { .la-row .q-strip { grid-column: 1 / -1; } }

@@ -541,7 +541,7 @@ app.get('/api/live-ads', wrap((req) => {
   // الصرف والنتيجة في الفترة المختارة (النهارده / امبارح / ٧ أيام / ٣٠ يوم / الإجمالي)
   const tIns = db.prepare(`SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(messages),0) messages, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) impressions FROM insights WHERE creative_id=?${rw}`);
   const tOrd = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) v FROM shopify_orders WHERE creative_id=? AND cancelled=0${rw}`);
-  const lMsg = db.prepare('SELECT COALESCE(SUM(messages),0) m FROM insights WHERE creative_id=?');
+  const lMsg = db.prepare('SELECT COALESCE(SUM(messages),0) m, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(impressions),0) imp, COALESCE(SUM(spend),0) spend FROM insights WHERE creative_id=?');
   const pImg = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1');
   const products = new Map();
   for (const c of rows) {
@@ -559,6 +559,7 @@ app.get('/api/live-ads', wrap((req) => {
       live: 0, paused: 0, publishing: 0, budget: 0, per: { spend: 0, orders: 0, value: 0, msgs: 0 }, life: { spend: 0, orders: 0, msgs: 0, profit: 0, hasCost: P.unit_cost > 0 }, adsets: [],
     };
     const L = lifetime(c);
+    const LM = lMsg.get(c.id);
     let file = null; try { file = JSON.parse(c.files || '[]')[0] || null; } catch {}
     const since = c.published_at || c.created_at;
     const a = {
@@ -566,7 +567,7 @@ app.get('/api/live-ads', wrap((req) => {
       budget: Number(c.daily_budget) || 0, file, adset_id: c.meta_adset_id, since,
       hours: since ? Math.max(0, Math.round((Date.now() - new Date(since.replace(' ', 'T') + 'Z')) / 3600000)) : null,
       per: { spend: Math.round(t.spend || 0), msgs: t.messages || 0, clicks: t.clicks || 0, imp: t.impressions || 0, orders: o.n, value: Math.round(o.v) },
-      life: { spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, msgs: lMsg.get(c.id).m, profit: P.unit_cost ? Math.round(L.at(rate)) : null },
+      life: { spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, msgs: LM.m, clicks: LM.clicks, imp: LM.imp, fb_spend: LM.spend, profit: P.unit_cost ? Math.round(L.at(rate)) : null },
     };
     camp.adsets.push(a);
     camp[c.status === 'live' ? 'live' : c.status === 'paused' ? 'paused' : 'publishing']++;
