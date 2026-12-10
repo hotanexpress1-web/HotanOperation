@@ -307,7 +307,6 @@ function renderProducts() {
       </div>
       ${p.ad_goal === 'website' ? `<div class="mode-hint">🛒 ${p.shopify_status === 'pending' ? '⏳ صفحة Shopify مستنية موافقتك' : p.shop_url ? `<a href="${esc(p.shop_url)}" target="_blank" dir="ltr">${esc(p.shop_url.replace(/^https?:\/\//, ''))}</a>` : 'مفيش صفحة على Shopify لسه'}</div>` : ''}
       ${reviewBox(p)}
-      ${adsTable(p)}
       <div class="pipe">
         <label><input type="checkbox" data-step="creative" checked> ${p.media_source === 'own' ? `📸 إعلانات من صورك <small>(${ownNew(p)})</small>` : `🎨 كريتف جديد <small>(${num(p.creatives_per_day)}${newVids(p) && ['own', 'both'].includes(vMode(p)) ? ` + ${newVids(p)} فيديو` : ''})</small>`}</label>
         <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : '(بصور الكريتف)'}</small></label>
@@ -322,6 +321,7 @@ function renderProducts() {
         <button class="btn small danger" data-pauseall>⏸ وقّف كل إعلاناته</button>
         <button class="btn small danger" data-trash title="يتنقل للسلة 30 يوم وتقدر ترجّعه">🗑 امسح المنتج</button>
       </div>
+      ${adsTable(p)}
     </div>`).join('');
 }
 
