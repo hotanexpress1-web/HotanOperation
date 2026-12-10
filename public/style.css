@@ -827,14 +827,15 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 
 /* جودة الإعلان من أول ما اشتغل: CTR · CPC · CPM */
 .q-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
-.q-chips { display: flex; flex-wrap: nowrap; gap: 5px; min-width: 0; }
+.q-chips { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; }
 .q-lbl { font-size: 11px; color: var(--muted); margin-inline-end: 2px; }
-.q-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 7px; border-radius: var(--radius-pill); border: 1px solid var(--line-soft); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.q-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: var(--radius-pill); border: 1px solid var(--line-soft); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .q-chip span { color: var(--muted); font-weight: var(--fw-bold); }
-.q-chip b { font-size: 12px; font-weight: var(--fw-bold); }
+.q-chip b { font-size: 14.5px; font-weight: var(--fw-bold); }
 .q-chip.q-good { background: var(--green-soft); border-color: var(--green-line); color: var(--green); }
 .q-chip.q-warn { background: var(--yellow-soft); border-color: var(--yellow-line); color: var(--yellow); }
 .q-chip.q-bad { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
 .q-chip.q-na { color: var(--faint); }
 .la-row .q-strip { grid-column: 3 / -1; margin-top: 0; }
 @media (max-width: 960px) { .la-row .q-strip { grid-column: 1 / -1; } }
+@media (max-width: 380px) { .q-chip { padding: 4px 7px; gap: 4px; font-size: 11.5px; } .q-chip b { font-size: 13px; } .q-chips { gap: 4px; } }
