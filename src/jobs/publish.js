@@ -80,7 +80,7 @@ async function publishCreative(creativeId) {
       // اهتمام فيسبوك لغاه → نشيله من المنتج ونحاول تاني مرة واحدة
       const dropped = require('./targeting').dropDeprecated(product, e.message);
       if (!dropped.length) throw e;
-      require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`, { cat: 'publishing' }).catch(() => {});
+      require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`, { cat: 'targeting' }).catch(() => {});
       adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
     }
     const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link, cards });

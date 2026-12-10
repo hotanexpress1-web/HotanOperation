@@ -418,7 +418,8 @@ app.get('/api/export.xlsx', async (req, res) => {
 app.post('/api/run/excel', background('ملف إكسيل', async (req) => {
   const days = Math.min(90, Math.max(1, Number(req.body?.days) || 7));
   await syncInsights(days).catch((e) => log('warn', e.message));
-  return require('./jobs/excel').sendReport({ days, ordersFrom: cairoDate(-days), ordersTo: cairoDate(0) });
+  // من اللوحة: بيروح لقناة «إكسيل التقرير» (حتى لو الإشعار مقفول — انت اللي طلبته)
+  return require('./notify').forced(() => require('./jobs/excel').sendReport({ days, ordersFrom: cairoDate(-days), ordersTo: cairoDate(0), cat: 'daily_excel' }));
 }));
 // ───── الطلبات ─────
 const ordersQ = (req) => ({ from: req.query.from || null, to: req.query.to || null, product: req.query.product || '', status: req.query.status || 'all', q: req.query.q || '', ads: req.query.ads || '' });
@@ -792,17 +793,19 @@ async function handleTelegram(u) {
     await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: ans === 'yes' ? 'جاري التنفيذ...' : 'اتلغى' });
     await telegram.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
     const who = q.from?.first_name || '';
+    // نتيجة الزرار بترجع في نفس القناة اللي اتداس فيها (مش التشانل الرئيسي)
+    const here = (t) => require('./notify').forced(() => telegram.send(t), { replyTo: String(q.message.chat.id) });
     if (kind === 'shp') {
       const msg = ans === 'yes' ? await shopifyProduct.approve(Number(id)).catch((e) => '❌ ' + e.message) : await shopifyProduct.reject(Number(id)).catch((e) => '❌ ' + e.message);
-      await telegram.send(`${ans === 'yes' ? '👌' : '🚫'} ${who}: ${msg}`);
+      await here(`${ans === 'yes' ? '👌' : '🚫'} ${who}: ${msg}`);
       return;
     }
     if (ans === 'yes') {
       const result = await executeDecision(Number(id));
-      await telegram.send(`👌 ${who} وافق على القرار #${id}\n${result}`);
+      await here(`👌 ${who} وافق على القرار #${id}\n${result}`);
     } else {
       rejectDecision(Number(id));
-      await telegram.send(`🚫 ${who} رفض القرار #${id} — مفيش حاجة اتغيرت`);
+      await here(`🚫 ${who} رفض القرار #${id} — مفيش حاجة اتغيرت`);
     }
     return;
   }

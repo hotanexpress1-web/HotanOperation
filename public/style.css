@@ -443,6 +443,9 @@ dialog.ask.danger #askOk { background: var(--red); border-color: var(--red); box
   .tg-palette .tg-chip-foot { flex-basis: 100%; justify-content: center; }
 }
 .tg-ch.empty .tg-ch-empty { display: flex; }
+.tg-ch-warn { display: none; color: var(--yellow); font-size: 12px; font-weight: 600; }
+.tg-ch.noid .tg-ch-warn { display: block; }
+.tg-ch.noid > input { border-color: var(--yellow-line); }
 fieldset label > small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 3px; }
 .notify-info { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-bold); font-size: 14px; line-height: 1; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
 .notify-info:hover, .notify-info:focus-visible { background: var(--accent); color: var(--on-color); outline: none; }

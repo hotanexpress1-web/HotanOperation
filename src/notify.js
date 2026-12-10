@@ -13,6 +13,7 @@ const CATEGORIES = [
   { key: 'review', group: 'القرارات والموافقات', channel: 'ads', icon: '👀', short: 'موافقة الصور', short_en: 'Image approval', label_en: 'New images awaiting your approval', label: 'صور جديدة مستنية موافقتك', hint: 'لو قفلته وافق من كارت المنتج في اللوحة', def: '1' },
   { key: 'shopify', group: 'القرارات والموافقات', channel: 'ads', icon: '🛍', short: 'صفحات Shopify', short_en: 'Shopify pages', label_en: 'Shopify pages (created / awaiting approval)', label: 'صفحات Shopify (اتعملت / مستنية موافقة)', hint: 'لو قفلته وافق من كارت المنتج', def: '1' },
 
+  { key: 'targeting', group: 'النشر والإعلانات', channel: 'ads', inherit: 'publishing', icon: '🎯', short: 'الاستهداف', short_en: 'Targeting', label_en: 'Targeting for each product (audience, interests, removed interests)', label: 'الاستهداف لكل منتج (الجمهور، الاهتمامات، اهتمام فيسبوك لغاه)', hint: 'بيتحفظ في المنتج — شوفه من «تعديل»', def: '1' },
   { key: 'publishing', group: 'النشر والإعلانات', channel: 'ads', icon: '🚀', short: 'النشر', short_en: 'Publishing', label_en: 'Publishing steps & creatives', label: 'خطوات النشر والكريتفات', hint: 'بدأت ← تم الإعلان X من N ← الملخص، وكريتفات النهارده', def: '1' },
   { key: 'losers_paused', group: 'النشر والإعلانات', channel: 'ads', icon: '⛔', short: 'وقف خسران', short_en: 'Loser paused', label_en: 'A message for each campaign paused as a loser', label: 'رسالة لكل حملة بتتوقف علشان خسرانة', hint: '', def: '1' },
   { key: 'losers_summary', group: 'النشر والإعلانات', channel: 'ads', icon: '📉', short: 'ملخص الخسرانين', short_en: 'Losers summary', label_en: 'Losers review summary', label: 'ملخص مراجعة الخسرانين', hint: '', def: '1' },
@@ -31,7 +32,7 @@ const CATEGORIES = [
 // لو القناة فاضية الرسالة بتروح للتشانل الرئيسي (telegram_chat_id) زي الأول — مفيش رسالة بتضيع
 const CHANNELS = [
   { key: 'orders', label: '🛒 الأوردرات', label_en: '🛒 Orders', hint: 'ملف الأوردرات الجديدة، تسجيل الأوردرات في Stores Empire' },
-  { key: 'ads', label: '📸 الإعلانات والنشر', label_en: '📸 Ads & publishing', hint: 'الصور المستنية موافقتك، صفحات Shopify، خطوات النشر، الخسرانين، الإعلانات المرفوضة، قرارات الـ ٤٨ ساعة' },
+  { key: 'ads', label: '📸 الإعلانات والنشر', label_en: '📸 Ads & publishing', hint: 'الصور المستنية موافقتك، صفحات Shopify، خطوات النشر، الاستهداف، الخسرانين، الإعلانات المرفوضة، قرارات الـ ٤٨ ساعة' },
   { key: 'reports', label: '💰 التقارير والصرف', label_en: '💰 Reports & spend', hint: 'السحب كل ساعة، تقرير آخر اليوم، التقرير اليومي وملف الإكسيل' },
   { key: 'alerts', label: '⚠️ التنبيهات والأخطاء', label_en: '⚠️ Alerts & errors', hint: 'الرصيد الإعلاني، رصيد Claude / Gemini، تنبيهات السيستم، تحديثات اللوحة' },
   { key: 'ops', label: '📦 المخزون والأوبريشن', label_en: '📦 Stock & operations', hint: 'صنف قرب يخلص من الستوك (وأي تنبيه أوبريشن جاي)' },
@@ -71,9 +72,22 @@ function channelsOf(cat) {
   const v = String(require('./settings').get(routeKey(cat)) || '').trim();
   if (v === 'none') return [];
   const list = [...new Set(v.split(',').map((x) => x.trim()).filter(VALID))];
-  return list.length ? list : [c.channel || 'main'];
+  if (list.length) return list;
+  // نوع اتقسم من نوع تاني (زي الاستهداف من النشر): لحد ما تحطه في قناة بإيدك بيمشي ورا القناة القديمة
+  if (c.inherit && String(require('./settings').get(routeKey(c.inherit)) || '').trim()) return channelsOf(c.inherit);
+  return [c.channel || 'main'];
 }
 const channelOf = (cat) => channelsOf(cat)[0] || 'main';
+
+// إشعار متضاف في قناة رقمها فاضي ← بيروح للتشانل الرئيسي. بنكتبها في «السجل» (مرة كل ٦ ساعات لكل نوع) علشان تبقى واضحة
+const warned = new Map();
+function warnEmpty(cat, chans) {
+  const k = cat + ':' + chans.join(',');
+  if (Date.now() - (warned.get(k) || 0) < 6 * 3600000) return;
+  warned.set(k, Date.now());
+  const names = chans.map((ch) => CHANNELS.find((x) => x.key === ch)?.label || ch).join('، ');
+  try { require('./db').log('warn', `إشعار «${CATEGORIES.find((x) => x.key === cat)?.short || cat}» متضاف في قناة ${names} بس رقمها فاضي في الإعدادات ← راح للتشانل الرئيسي`); } catch {}
+}
 
 // أرقام القنوات اللي الرسالة دي تروحلها (من غير تكرار) — قناة رقمها فاضي = التشانل الرئيسي
 function chatsFor(cat) {
@@ -81,7 +95,10 @@ function chatsFor(cat) {
   const main = settings.get('telegram_chat_id');
   const reply = ctx.getStore()?.replyTo;
   if (reply) return [String(reply)];
-  const ids = channelsOf(cat).map((ch) => (ch !== 'main' && settings.get(chatKey(ch))) || main).filter(Boolean).map(String);
+  const chans = channelsOf(cat);
+  const empty = chans.filter((ch) => ch !== 'main' && !settings.get(chatKey(ch)));
+  if (empty.length && cat) warnEmpty(cat, empty);
+  const ids = chans.map((ch) => (ch !== 'main' && settings.get(chatKey(ch))) || main).filter(Boolean).map(String);
   return [...new Set(ids)];
 }
 const chatFor = (cat) => chatsFor(cat)[0] || require('./settings').get('telegram_chat_id');

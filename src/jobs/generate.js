@@ -230,6 +230,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
   const clips = own ? ownPlan.clips : (M.wantsOwnVideo(product) ? M.unusedVideos(product.id).slice(0, Math.max(0, roomAds - count)) : []);
   const clipsLeft = own ? 0 : (M.wantsOwnVideo(product) ? M.unusedVideos(product.id).length - clips.length : 0);
   const tg = (t) => telegram.send(t, { cat: 'publishing' }).catch((e) => log('error', 'تليجرام: ' + e.message));
+  const tgT = (t) => telegram.send(t, { cat: 'targeting' }).catch((e) => log('error', 'تليجرام: ' + e.message));
   const carousel = M.imageAdMode(product) === 'carousel';
   const what = own
     ? [ownPlan.images.length && `${ownPlan.images.length} صورة من صورك${carousel && ownPlan.images.length >= 2 ? ' (في إعلان كاروسيل)' : ' (كل صورة إعلان)'}`, ownPlan.slideshow && 'فيديو slideshow من صورك', clips.length && `${clips.length} فيديو من فيديوهاتك (كل فيديو إعلان)`].filter(Boolean).join(' + ')
@@ -248,7 +249,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
       // لو السبب اهتمام فيسبوك لغاه: نشيله قبل ما نعمل الإعلانات ونحسب تاني
       const dropped = targeting.dropDeprecated(product, e.message);
       if (dropped.length) {
-        await tg(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف`);
+        await tgT(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف`);
         try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e2) { log('warn', 'حجم الجمهور: ' + e2.message); }
       } else log('warn', 'حجم الجمهور: ' + e.message);
     }
@@ -261,10 +262,10 @@ async function generateForProduct(product, { force = false, publish = true, skip
         ? '\n🛒 الهدف: Conversion — بيدوّر على الناس اللي هتشتري (بالبيكسل).'
         : '\n⚠️ الهدف: Traffic (ضغطات) لأن مفيش بيكسل في الإعدادات. حطه عشان يبقى Conversion.';
     }
-    await tg(`🎯 الاستهداف لـ «${product.name}»\n${targeting.describe(product, est)}${warn}`);
+    await tgT(`🎯 الاستهداف لـ «${product.name}»\n${targeting.describe(product, est)}${warn}`);
   } catch (e) {
     log('error', `الاستهداف «${product.name}»: ${e.message}`);
-    await tg(`⚠️ مقدرتش أجهز الاهتمامات لـ «${product.name}» (${e.message}) — هكمّل بالسن والنوع بس.`);
+    await tgT(`⚠️ مقدرتش أجهز الاهتمامات لـ «${product.name}» (${e.message}) — هكمّل بالسن والنوع بس.`);
   }
 
   const created = [];   // كريتفات Gemini (محتاجة موافقتك)

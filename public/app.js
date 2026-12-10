@@ -1432,7 +1432,8 @@ async function loadSettings() {
   for (const c of notifyCats) {
     const v = String(s[c.route] || '').trim();
     const list = v === 'none' ? [] : v.split(',').map((x) => x.trim()).filter((k) => tgChannelList.some((ch) => ch.key === k));
-    tgRoutes[c.key] = new Set(v === 'none' ? [] : list.length ? list : [c.defChannel || 'main']);
+    // فاضي = الافتراضي اللي السيرفر حسبه (ممكن يكون ماشي ورا نوع تاني زي «الاستهداف» ورا «النشر»)
+    tgRoutes[c.key] = new Set(v === 'none' ? [] : list.length ? list : (c.channels?.length ? c.channels : [c.defChannel || 'main']));
   }
   renderTg();
 }
@@ -1455,6 +1456,7 @@ async function buildTgChannels() {
       ${c.name ? `<input name="${esc(c.name)}" dir="ltr" placeholder="-100...">` : '<small class="tg-ch-note">الرقم بتاعه في خانة «Chat ID» اللي فوق</small>'}
       <div class="tg-ch-list"></div>
       <small class="tg-ch-empty">شد إشعار من فوق وحطه هنا</small>
+      <small class="tg-ch-warn">⚠️ رقم القناة فاضي — الإشعارات دي بتروح للتشانل الرئيسي لحد ما تحط الرقم</small>
     </div>`).join('');
   $('#tgRouteInputs').innerHTML = notifyCats.map((c) => `<input type="hidden" name="${esc(c.route)}">`).join('');
   tgChannelsBuilt = true;
@@ -1480,6 +1482,7 @@ function renderTg() {
     const cats = notifyCats.filter((c) => tgRoutes[c.key]?.has(ch.key));
     box.querySelector('.tg-ch-list').innerHTML = cats.map((c) => chip(c, ch.key)).join('');
     box.classList.toggle('empty', !cats.length);
+    box.classList.toggle('noid', ch.key !== 'main' && !!cats.length && !String(box.querySelector('input')?.value || '').trim());
     box.classList.toggle('target', !!tgPick && !tgRoutes[tgPick.cat]?.has(ch.key));
   }
   $('#tgPalette').classList.toggle('target', !!tgPick?.from);
@@ -1510,6 +1513,7 @@ tgZone.addEventListener('dragstart', (e) => {
   e.dataTransfer.effectAllowed = 'copyMove';
   c.classList.add('dragging');
 });
+tgZone.addEventListener('input', (e) => { if (e.target.closest('.tg-ch > input')) renderTg(); });
 tgZone.addEventListener('dragend', (e) => { e.target.closest?.('.tg-chip')?.classList.remove('dragging'); $$('.tg-over').forEach((x) => x.classList.remove('tg-over')); });
 tgZone.addEventListener('dragover', (e) => {
   const z = e.target.closest('.tg-ch, #tgPalette');
