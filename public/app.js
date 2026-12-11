@@ -254,7 +254,8 @@ async function loadHome() {
     ${o.shopify ? `<div class="stat"><div class="k">طلبات Shopify امبارح</div><div class="v">${num(o.yesterday.orders)}</div><div class="s">تكلفة الطلب: ${o.yesterday.cpo ? num(o.yesterday.cpo) + ' ج' : '—'} · ٧ أيام: ${num(o.week.orders)} طلب</div></div>` : ''}
     <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
     <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
-    <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
+    <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني${o.balance_2 !== undefined ? ' 👕 الملابس' : ''}</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
+    ${o.balance_2 !== undefined ? `<div class="stat ${o.balance_2 != null && o.balance_2 <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني 📦 المنتجات</div><div class="v">${o.balance_2 != null ? num(o.balance_2) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>` : ''}
     <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.branch_budget ?? o.committed)} ج</div><div class="s">${o.branch_budget != null ? `الحساب كله: ${num(o.committed)} ج · ` : ''}السقف: ${num(o.cap)} ج</div></div>`;
   renderProducts();
   loadTrash();
@@ -307,7 +308,7 @@ function renderProducts() {
   box.innerHTML = list.map((p) => `
     <div class="product m-${p.mode}" data-id="${p.id}">
       <div class="p-head">
-        <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
+        <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'}${p.acc ? ` · ${p.acc === '2' ? '📦 حساب المنتجات' : '👕 حساب الملابس'}` : ''} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
         <button class="btn small ghost" data-edit>تعديل</button>
       </div>
       <div class="thumbs">
@@ -1232,7 +1233,7 @@ function laRow(p, c, a, flat) {
   const web = c.goal === 'website';
   const res = (o) => { const n = web ? o.orders : o.msgs; return `<span class="m-chip m-res${!Number(n) && Number(o.spend) > 0 ? ' m-zero' : ''}"><b>${num(n || 0)}</b> <span>${web ? 'أوردر' : 'رسالة'}</span></span>`; };
   const cost = (o) => { const n = web ? o.orders : o.msgs; return n && o.spend ? ` <span class="m-chip m-cost"><b>${money(o.spend / n)}</b><span>/${web ? 'أوردر' : 'رسالة'}</span></span>` : ''; };
-  const am = amLink(LA.data.account, 'adsets', a.adset_id);
+  const am = amLink(a.account || LA.data.account, 'adsets', a.adset_id);
   return `
     <div class="la-row ${live ? '' : 'off'}" data-id="${a.id}">
       <label class="la-check" title="${live ? 'اختار عشان توقفه مع غيره' : ''}">${live ? `<input type="checkbox" data-la-sel="${a.id}" ${LA.sel.has(a.id) ? 'checked' : ''}>` : ''}</label>
@@ -1280,7 +1281,7 @@ function renderLiveAds() {
           ${pLive ? `<button class="btn small danger" data-la-pause-prod="${p.id}">⏸ وقّف كل إعلانات المنتج</button>` : ''}
         </div>
         ${p.campaigns.map((c) => {
-          const am = amLink(d.account, 'campaigns', c.campaign_id);
+          const am = amLink(c.account || d.account, 'campaigns', c.campaign_id);
           const web = c.goal === 'website';
           return `
           <div class="la-camp">
@@ -1384,7 +1385,8 @@ function renderHourly(snap) {
     hasWeb && [`الربح المتوقع لو اتسلّم ${d.rate}%`, pl(t.profit[ri]), 'بعد الإعلانات وتكلفة القطع', t.profit[ri] < 0 ? 'bad' : 'good'],
     t.msgs ? ['الرسايل', num(t.msgs), t.cpmsg ? `تكلفة الرسالة ${money(t.cpmsg)}` : ''] : null,
     ['كل أوردرات المتجر', num(t.storeOrders), t.storeOrders ? money(t.storeRevenue) : '—'],
-    d.balance && d.balance.remaining != null ? ['رصيد الحساب الإعلاني', money(d.balance.remaining), esc(d.balance.line.replace(/^💳\s*/, '').replace(/^الرصيد المتبقي في الحساب الإعلاني: [^(]*/, ''))] : null,
+    d.balance && d.balance.remaining != null ? [`رصيد الحساب الإعلاني${d.balance.others?.length ? ' 👕 الملابس' : ''}`, money(d.balance.remaining), esc(d.balance.line.replace(/^💳\s*/, '').replace(/^الرصيد المتبقي في الحساب الإعلاني: [^(]*/, ''))] : null,
+    ...(d.balance?.others || []).filter((x) => x.remaining != null).map((x) => [`رصيد الحساب الإعلاني ${x.name}`, money(x.remaining), esc(x.line.replace(/^💳\s*/, '').replace(/^الرصيد المتبقي في الحساب الإعلاني: [^(]*/, ''))]),
   ].filter(Boolean);
   const groups = { winning: [], losing: [], early: [], nocost: [], msgs: [] };
   for (const c of d.creatives) (groups[c.verdict] || groups.early).push(c);
@@ -1689,7 +1691,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#testBtn').addEventListener('click', async (e) => {
   const r = await act(e.target, () => api('/settings/test', { body: {} }));
   if (!r) return;
-  const names = { meta: 'فيسبوك', pixel: 'البيكسل', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام (الرئيسي)', tg_orders: 'قناة الأوردرات', tg_ads: 'قناة الإعلانات', tg_reports: 'قناة التقارير', tg_alerts: 'قناة التنبيهات', tg_ops: 'قناة المخزون' };
+  const names = { meta: 'فيسبوك', meta_2: 'فيسبوك — حساب المنتجات', pixel: 'البيكسل', pixel_2: 'بيكسل المنتجات', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام (الرئيسي)', tg_orders: 'قناة الأوردرات', tg_ads: 'قناة الإعلانات', tg_reports: 'قناة التقارير', tg_alerts: 'قناة التنبيهات', tg_ops: 'قناة المخزون' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
 // ───── Stores Empire ─────

@@ -122,15 +122,19 @@ const SYSTEM = `انت ميديا باير محترف مسؤول عن إعلان
 
 // بنشيك على حالة الدفع في الحساب الإعلاني كل تقرير
 async function checkMetaAccount() {
+  for (const acc of meta.accounts()) await meta.withAcc(acc.acc, () => checkOneAccount(meta.accounts().length > 1 ? ' ' + acc.name : ''));
+}
+
+async function checkOneAccount(nm) {
   try {
     const a = await meta.accountStatus();
     const st = Number(a.account_status);
-    if (st === 3 || st === 9) await require('../alerts').balanceAlert('meta', `حالة الحساب: ${st === 3 ? 'عليه مبلغ متدفعش (UNSETTLED)' : 'في فترة سماح (IN_GRACE_PERIOD)'}`);
-    else if (st === 2) await require('../alerts').balanceAlert('meta', `الحساب متقفل (disable_reason=${a.disable_reason})`);
+    if (st === 3 || st === 9) await require('../alerts').balanceAlert('meta', `حالة الحساب${nm}: ${st === 3 ? 'عليه مبلغ متدفعش (UNSETTLED)' : 'في فترة سماح (IN_GRACE_PERIOD)'}`);
+    else if (st === 2) await require('../alerts').balanceAlert('meta', `الحساب${nm} متقفل (disable_reason=${a.disable_reason})`);
     // سقف الصرف للحساب (لو متحدد) قرب يخلص
     const cap = Number(a.spend_cap || 0), spent = Number(a.amount_spent || 0);
-    if (cap > 0 && spent / cap >= 0.9) await require('../alerts').balanceAlert('meta', `سقف صرف الحساب قرب يخلص: اتصرف ${Math.round(spent / 100)} من ${Math.round(cap / 100)}`);
-  } catch (e) { log('error', 'حالة الحساب الإعلاني: ' + e.message); }
+    if (cap > 0 && spent / cap >= 0.9) await require('../alerts').balanceAlert('meta', `سقف صرف الحساب${nm} قرب يخلص: اتصرف ${Math.round(spent / 100)} من ${Math.round(cap / 100)}`);
+  } catch (e) { log('error', `حالة الحساب الإعلاني${nm}: ` + e.message); }
 }
 
 async function dailyReport() {

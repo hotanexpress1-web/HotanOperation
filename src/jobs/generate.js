@@ -244,13 +244,13 @@ async function generateForProduct(product, { force = false, publish = true, skip
     const ints = await targeting.ensureInterests(product);
     const g = await targeting.ensureGeo(product);
     let est = null;
-    try { est = await meta.audienceEstimate(meta.targetingFor(product)); }
+    try { est = await meta.forProduct(product, () => meta.audienceEstimate(meta.targetingFor(product))); }
     catch (e) {
       // لو السبب اهتمام فيسبوك لغاه: نشيله قبل ما نعمل الإعلانات ونحسب تاني
       const dropped = targeting.dropDeprecated(product, e.message);
       if (dropped.length) {
         await tgT(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف`);
-        try { est = await meta.audienceEstimate(meta.targetingFor(product)); } catch (e2) { log('warn', 'حجم الجمهور: ' + e2.message); }
+        try { est = await meta.forProduct(product, () => meta.audienceEstimate(meta.targetingFor(product))); } catch (e2) { log('warn', 'حجم الجمهور: ' + e2.message); }
       } else log('warn', 'حجم الجمهور: ' + e.message);
     }
     let warn = '';
@@ -258,10 +258,11 @@ async function generateForProduct(product, { force = false, publish = true, skip
     if (!meta.advantageOn(product) && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';
     if (est && est.upper && est.upper < 100000) warn += '\n⚠️ الجمهور صغير — ممكن الإعلانات تبقى غالية. وسّع السن أو الاهتمامات من «تعديل».';
     if (goalOf(product) === 'website') {
-      warn += settings.get('meta_pixel_id')
+      warn += meta.pixelId(product)
         ? '\n🛒 الهدف: Conversion — بيدوّر على الناس اللي هتشتري (بالبيكسل).'
-        : '\n⚠️ الهدف: Traffic (ضغطات) لأن مفيش بيكسل في الإعدادات. حطه عشان يبقى Conversion.';
+        : '\n⚠️ الهدف: Traffic (ضغطات) لأن مفيش بيكسل لحساب المنتج ده في الإعدادات. حطه عشان يبقى Conversion.';
     }
+    if (meta.accounts().length > 1) warn += `\n📣 الحساب الإعلاني: ${meta.accInfo(meta.accOf(product)).name}`;
     await tgT(`🎯 الاستهداف لـ «${product.name}»\n${targeting.describe(product, est)}${warn}`);
   } catch (e) {
     log('error', `الاستهداف «${product.name}»: ${e.message}`);

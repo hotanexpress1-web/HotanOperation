@@ -52,10 +52,15 @@ async function ensurePage(productId, creativeIds, tg) {
 }
 
 // فحص قبل النشر: أي حاجة هتخلي الإعلانات تفشل بعد ما نصرف على الكريتف بتتمسك هنا الأول
-async function preflight(productId, { creative = true, shopify = true, ads = true } = {}) {
-  const errors = [], warnings = [];
+// الفحص بيتعمل على حساب المنتج الإعلاني (ملابس / منتجات)
+async function preflight(productId, opts = {}) {
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
-  if (!p) return { errors: ['المنتج مش موجود'], warnings };
+  if (!p) return { errors: ['المنتج مش موجود'], warnings: [] };
+  return require('../clients/meta').forProduct(p, () => preflightOn(p, opts));
+}
+
+async function preflightOn(p, { creative = true, shopify = true, ads = true } = {}) {
+  const errors = [], warnings = [];
   const price = shopifyProduct.toNum(p.price);
   const imgs = db.prepare('SELECT COUNT(*) n FROM product_images WHERE product_id=?').get(p.id).n;
   const perDay = Number(p.creatives_per_day) || 0, budget = Number(p.budget_per_creative) || 0;
@@ -107,19 +112,24 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
 
   if (ads) {
     if (budget <= 0) errors.push('ميزانية الكريتف لازم تكون أكبر من صفر');
-    if (!settings.get('meta_token') || !settings.get('meta_ad_account') || !settings.get('meta_page_id')) errors.push('بيانات فيسبوك (التوكن / الحساب الإعلاني / البيدج) ناقصة في الإعدادات');
+    const meta = require('../clients/meta');
+    if (!settings.get('meta_token') || !meta.accInfo(meta.curAcc()).id || !settings.get('meta_page_id')) errors.push('بيانات فيسبوك (التوكن / الحساب الإعلاني / البيدج) ناقصة في الإعدادات');
     else {
-      const meta = require('../clients/meta');
+      const accName = meta.accounts().length > 1 ? ` (${meta.accInfo(meta.curAcc()).name})` : '';
       try {
         const a = await meta.accountStatus();
-        if (Number(a.account_status) !== 1) errors.push(`الحساب الإعلاني مش شغال (الحالة ${a.account_status}${a.disable_reason ? `، السبب ${a.disable_reason}` : ''}) — افتح Ads Manager وشوف التنبيه`);
-      } catch (e) { errors.push('فيسبوك مش راضي يرد: ' + e.message); }
-      const pixel = settings.get('meta_pixel_id');
+        if (Number(a.account_status) !== 1) errors.push(`الحساب الإعلاني${accName} مش شغال (الحالة ${a.account_status}${a.disable_reason ? `، السبب ${a.disable_reason}` : ''}) — افتح Ads Manager وشوف التنبيه`);
+      } catch (e) {
+        errors.push(meta.curAcc() === '2' && /permission|access|#200|#10|#100|does not exist|not exist/i.test(e.message)
+          ? `التوكن مش واخد صلاحية على الحساب الإعلاني التاني ${meta.accInfo('2').id} (${e.message}).\nالحل: Business settings ← Users ← System users ← اختار اليوزر بتاع التوكن ← Assign assets ← Ad accounts ← Hotan Ads Products 1 ← Manage campaigns (Full control)`
+          : 'فيسبوك مش راضي يرد: ' + e.message);
+      }
+      const pixel = meta.pixelId();
       if (website && pixel) {
         try {
           const d = await meta.graph('GET', `${meta.cfg().act}/adspixels`, { fields: 'id,name', limit: 100 });
           if (!(d.data || []).some((x) => String(x.id) === String(pixel))) {
-            errors.push(`البيكسل ${pixel} مش مربوط بالحساب الإعلاني — إعلانات Conversion هتفشل كلها.\nالحل: Business settings ← Data sources ← Datasets ← HotanExpress Pixel ← Connected assets ← Add assets ← اختار الحساب الإعلاني Hotan ADS`);
+            errors.push(`البيكسل ${pixel} مش مربوط بالحساب الإعلاني — إعلانات Conversion هتفشل كلها.\nالحل: Business settings ← Data sources ← Datasets ← ${meta.curAcc() === '2' ? 'Hotan Pixel Products 1' : 'HotanExpress Pixel'} ← Connected assets ← Add assets ← اختار الحساب الإعلاني ${meta.curAcc() === '2' ? 'Hotan Ads Products 1' : 'Hotan ADS'}`);
           }
         } catch (e) { warnings.push('مقدرتش أتأكد من البيكسل: ' + e.message); }
       } else if (website) warnings.push('مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic (زيارات) مش Conversion (شرا)');
@@ -129,7 +139,7 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
       try {
         const b = await require('./balance').getBalance();
         if (b && b.remaining != null) {
-          if (b.remaining < budget) errors.push(`الرصيد في الحساب الإعلاني ${Math.round(b.remaining)} ج — مش مكفّي ولا إعلان واحد (${budget} ج). اشحن الأول`);
+          if (b.remaining < budget) errors.push(`الرصيد في الحساب الإعلاني${accName} ${Math.round(b.remaining)} ج — مش مكفّي ولا إعلان واحد (${budget} ج). اشحن الأول`);
           else if (b.remaining < total) warnings.push(`الرصيد ${Math.round(b.remaining)} ج أقل من يوم كامل (${total} ج) — الإعلانات هتقف قبل آخر اليوم لو مشحنتش`);
         }
       } catch (e) { warnings.push('مقدرتش أجيب الرصيد: ' + e.message); }
@@ -144,7 +154,13 @@ async function preflight(productId, { creative = true, shopify = true, ads = tru
   return { errors, warnings };
 }
 
-async function run(productId, { creative = true, shopify = true, ads = true } = {}) {
+async function run(productId, opts = {}) {
+  const p0 = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  if (!p0) throw new Error('المنتج مش موجود');
+  return require('../clients/meta').forProduct(p0, () => runOn(productId, opts));
+}
+
+async function runOn(productId, { creative = true, shopify = true, ads = true } = {}) {
   return withLock(`pipeline_${productId}`, async () => {
     let p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
     if (!p) throw new Error('المنتج مش موجود');
@@ -196,7 +212,7 @@ async function run(productId, { creative = true, shopify = true, ads = true } = 
       await tg(`❌ النشر وقف عند خطأ — «${p.name}»\n${e.message}\n\nاللي اتعمل قبل الخطأ محفوظ (الكريتفات اللي اتعملت تلاقيها مسودة في كارت المنتج).`);
       return { error: e.message };
     }
-    const pixel = settings.get('meta_pixel_id');
+    const pixel = require('../clients/meta').pixelId(p);
     await tg(`🏁 خلص النشر — «${p.name}»\n${summary.join('\n')}${ads && (shopify || p.ad_goal === 'website') && !pixel ? '\n⚠️ مفيش بيكسل — الإعلانات اتعملت Traffic مش Conversion' : ''}`);
     return { ok: true, summary };
   });

@@ -160,7 +160,8 @@ function snapshotData(date, { endOfDay = false, balance = null } = {}) {
       cpo: c.orders ? Math.round(c.spend / c.orders) : null, cpmsg: c.msgs ? Math.round(c.spend / c.msgs) : null, roas: c.spend ? +(c.revenue / c.spend).toFixed(2) : null })).sort((a, b) => b.spend - a.spend),
     creatives,
     lifetime,
-    balance: balance ? { remaining: balance.remaining ?? null, display: balance.display || '', line: require('./balance').line(balance) } : null,
+    balance: balance ? { remaining: balance.remaining ?? null, display: balance.display || '', line: require('./balance').line({ ...balance, others: null }),
+      others: (balance.others || []).map((x) => ({ name: require('../clients/meta').accInfo(x.acc).name, remaining: x.remaining ?? null, line: require('./balance').line(x) })) } : null,
   };
 }
 

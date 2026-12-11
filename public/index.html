@@ -241,7 +241,8 @@
         <fieldset>
           <legend>فيسبوك (Meta)</legend>
           <label>Access Token (System User)<input name="meta_token" autocomplete="off"></label>
-          <label>رقم الحساب الإعلاني<input name="meta_ad_account" placeholder="123456789"></label>
+          <label>رقم الحساب الإعلاني (👕 الملابس)<input name="meta_ad_account" placeholder="123456789"></label>
+          <label>رقم الحساب الإعلاني التاني (📦 المنتجات غير الملابس)<input name="meta_ad_account_2" dir="ltr" placeholder="اكتب 0 علشان كل المنتجات تبقى على الحساب الأول"></label>
           <label>رقم البيدج (Page ID)<input name="meta_page_id"></label>
           <label>الرسايل تروح على
             <select name="destination"><option value="MESSENGER">ماسنجر</option><option value="WHATSAPP">واتساب</option></select>
@@ -261,7 +262,8 @@
           <label>Client ID<input name="shopify_client_id" dir="ltr" autocomplete="off"></label>
           <label>Client Secret<input name="shopify_client_secret" dir="ltr" autocomplete="off"></label>
           <label>إصدار Shopify API<input name="shopify_api_version" dir="ltr"></label>
-          <label>رقم بيكسل فيسبوك (اختياري)<input name="meta_pixel_id" dir="ltr" placeholder="لو موجود، الإعلانات بتتحسن على المشتريات"></label>
+          <label>رقم بيكسل فيسبوك (👕 الملابس — اختياري)<input name="meta_pixel_id" dir="ltr" placeholder="لو موجود، الإعلانات بتتحسن على المشتريات"></label>
+          <label>رقم بيكسل الحساب التاني (📦 المنتجات)<input name="meta_pixel_id_2" dir="ltr"></label>
           <p class="hint">المنتجات اللي هدفها الموقع ومفيهاش لينك، السيستم بيعملها صفحة على Shopify (مسودة) ويستنى موافقتك. الطلبات بتتربط بالكريتف من اللينك (utm_content=C123). <b>مع البيكسل الإعلانات بتبقى Conversion (شراء)</b>، ومن غيره Traffic.</p>
         </fieldset>
         <fieldset>
@@ -377,6 +379,7 @@
     </div>
     <label>تكلفة القطعة (ج) — للربح المتوقع في التقارير<input name="unit_cost" type="number" min="0" step="0.01" placeholder="مثلاً 120"></label>
     <label>🧾 أوردراته تتسجل في فرع (Stores Empire)<select name="se_branch" required><option value="" selected disabled hidden>— اختار الفرع —</option><option value="0">الفرع الافتراضي (من الإعدادات)</option></select></label>
+    <label>📣 الحساب الإعلاني والبيكسل<select name="meta_acc"><option value="">تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)</option><option value="1">👕 الملابس — الحساب والبيكسل القديم</option><option value="2">📦 المنتجات — Hotan Ads Products 1</option></select></label>
     <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
     <label>تعليمات للكريتف (للمنتج ده بس — Claude وGemini بيلتزموا بيها)<textarea name="creative_notes" rows="3" placeholder="مثلاً: دي دفاية بتتلبس تحت الهدوم، مش لبس خروج. متعملش موديل لابسها لوحدها في الشارع…"></textarea></label>
     <label>العرض الحالي<input name="offer" placeholder="الشحن مجاني لحد الخميس"></label>

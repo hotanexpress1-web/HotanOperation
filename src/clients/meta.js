@@ -1,14 +1,61 @@
 // Meta Marketing API — كل التعامل مع فيسبوك هنا
 const settings = require('../settings');
 
+const { AsyncLocalStorage } = require('async_hooks');
+
 const BASE = process.env.META_BASE_URL || 'https://graph.facebook.com';
+
+// ───── حسابين إعلانيين على نفس البيزنس ─────
+// «1» = الحساب القديم + البيكسل القديم (الملابس) · «2» = الحساب الجديد + البيكسل الجديد (المنتجات غير الملابس)
+// كل منتج ليه حساب (products.meta_acc): '1' / '2' / '' = تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)
+const ACC_KEYS = { 1: ['meta_ad_account', 'meta_pixel_id'], 2: ['meta_ad_account_2', 'meta_pixel_id_2'] };
+const ACC_NAMES = { 1: '👕 الملابس', 2: '📦 المنتجات' };
+const ctx = new AsyncLocalStorage();
+// «0» أو «-» = مقفول (لأن الخانة الفاضية في الإعدادات بترجع للقيمة الافتراضية)
+const cleanId = (v) => { const t = String(v || '').trim().replace(/^act_/, ''); return t === '0' || t === '-' ? '' : t; };
+function accInfo(acc) {
+  const k = ACC_KEYS[acc] || ACC_KEYS[1];
+  return { acc: ACC_KEYS[acc] ? String(acc) : '1', id: cleanId(settings.get(k[0])), pixel: cleanId(settings.get(k[1])), name: ACC_NAMES[acc] || ACC_NAMES[1] };
+}
+// الحسابات المتسجلة (اللي ليها رقم)
+function accounts() { return ['1', '2'].map(accInfo).filter((a) => a.id); }
+const isClothes = (p) => String(p?.sizes || '').split(/[-–,،/|\n]+/).some((x) => x.trim()) || String(p?.ask_weight) === '1';
+// حساب المنتج: الاختيار اليدوي، أو تلقائي. لو الحساب التاني مش متسجل بيرجع للأول
+function accOf(product) {
+  const want = ['1', '2'].includes(String(product?.meta_acc || '')) ? String(product.meta_acc) : (isClothes(product) ? '1' : '2');
+  return want === '2' && !accInfo('2').id ? '1' : want;
+}
+const curAcc = () => ctx.getStore() || '1';
+// شغّل fn على حساب معيّن — كل طلبات فيسبوك جواها بتروح للحساب ده
+const withAcc = (acc, fn) => ctx.run(accInfo(acc).acc, fn);
+const forProduct = (product, fn) => withAcc(accOf(product), fn);
+// بيكسل الحساب الحالي (أو حساب المنتج)
+const pixelId = (product) => accInfo(product ? accOf(product) : curAcc()).pixel;
 
 function cfg() {
   const token = settings.get('meta_token');
-  const account = settings.get('meta_ad_account').replace(/^act_/, '');
+  const { id: account, acc } = accInfo(curAcc());
   const page = settings.get('meta_page_id');
-  if (!token || !account || !page) throw new Error('بيانات فيسبوك ناقصة (التوكن / الحساب الإعلاني / البيدج)');
-  return { token, act: `act_${account}`, page, v: settings.get('meta_graph_version') };
+  if (!token || !account || !page) throw new Error(`بيانات فيسبوك ناقصة (التوكن / الحساب الإعلاني${acc === '2' ? ' التاني' : ''} / البيدج)`);
+  return { token, act: `act_${account}`, acc, page, v: settings.get('meta_graph_version') };
+}
+
+// نفس الطلب على كل الحسابات المتسجلة ونجمع النتايج
+// لو الحساب التاني وقع (مثلاً التوكن لسه مش واخد صلاحية عليه) الحساب الأول بيكمّل عادي، والخطأ بيتسجل مرة كل ساعة
+const accWarned = {};
+async function eachAcc(fn) {
+  const out = [];
+  for (const a of accounts()) {
+    try { out.push(...(await withAcc(a.acc, fn))); }
+    catch (e) {
+      if (a.acc === '1') throw e;
+      if (!accWarned[a.acc] || Date.now() - accWarned[a.acc] > 3600000) {
+        accWarned[a.acc] = Date.now();
+        try { require('../db').log('warn', `الحساب الإعلاني ${a.name} (${a.id}): ${e.message}`); } catch {}
+      }
+    }
+  }
+  return out;
 }
 
 async function graph(method, path, params = {}, tokenOverride) {
@@ -104,7 +151,7 @@ async function videoThumb(id) {
 }
 
 // حملة لكل منتج لكل هدف: رسايل (ENGAGEMENT) أو موقع Shopify (SALES بالبيكسل / TRAFFIC من غيره)
-function webKind() { return settings.get('meta_pixel_id') ? 'sales' : 'traffic'; }
+function webKind() { return pixelId() ? 'sales' : 'traffic'; }
 
 async function createCampaign(name, objective) {
   const { act } = cfg();
@@ -114,15 +161,17 @@ async function createCampaign(name, objective) {
   return data.id;
 }
 
+// الحملة لازم تبقى على نفس الحساب: لو المنتج اتنقل لحساب تاني بتتعمل حملة جديدة هناك (القديمة بتفضل زي ما هي)
 async function ensureCampaign(product, goal = 'messages') {
+  const acc = curAcc();
   if (goal === 'website') {
     const kind = webKind();
-    if (product.meta_web_campaign_id && product.meta_web_campaign_kind === kind) return { id: product.meta_web_campaign_id, kind };
+    if (product.meta_web_campaign_id && product.meta_web_campaign_kind === kind && String(product.meta_web_campaign_acc || '1') === acc) return { id: product.meta_web_campaign_id, kind, acc };
     const id = await createCampaign(`[Claude] ${product.name} · Shopify`, kind === 'sales' ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC');
-    return { id, kind };
+    return { id, kind, acc };
   }
-  if (product.meta_campaign_id) return { id: product.meta_campaign_id };
-  return { id: await createCampaign(`[Claude] ${product.name}`, 'OUTCOME_ENGAGEMENT') };
+  if (product.meta_campaign_id && String(product.meta_campaign_acc || '1') === acc) return { id: product.meta_campaign_id, acc };
+  return { id: await createCampaign(`[Claude] ${product.name}`, 'OUTCOME_ENGAGEMENT'), acc };
 }
 
 // الاستهداف:
@@ -212,7 +261,7 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
     };
     if (kind === 'sales') {
       params.optimization_goal = 'OFFSITE_CONVERSIONS';
-      params.promoted_object = { pixel_id: settings.get('meta_pixel_id'), custom_event_type: 'PURCHASE' };
+      params.promoted_object = { pixel_id: pixelId(), custom_event_type: 'PURCHASE' };
     } else {
       params.optimization_goal = 'LINK_CLICKS';
     }
@@ -317,14 +366,13 @@ async function paged(path, params) {
 }
 
 async function adInsights(since, until) {
-  const { act } = cfg();
-  const rows = await paged(`${act}/insights`, {
+  const rows = await eachAcc(() => paged(`${cfg().act}/insights`, {
     level: 'ad',
     fields: 'ad_id,spend,impressions,reach,clicks,ctr,cpm,frequency,actions,action_values,video_thruplay_watched_actions',
     time_range: { since, until },
     time_increment: 1,
     limit: 500,
-  });
+  }));
   return rows.map((r) => ({
     ad_id: r.ad_id,
     date: r.date_start,
@@ -350,11 +398,10 @@ async function adInsights(since, until) {
 
 // تقسيم الأداء (سن ونوع / منصة ومكان) لآخر كام يوم — لكل إعلان
 async function adBreakdown(since, until, breakdowns) {
-  const { act } = cfg();
-  const rows = await paged(`${act}/insights`, {
+  const rows = await eachAcc(() => paged(`${cfg().act}/insights`, {
     level: 'ad', fields: 'ad_id,spend,impressions,clicks,actions,action_values',
     time_range: { since, until }, breakdowns, limit: 500,
-  });
+  }));
   return rows.map((r) => ({
     ad_id: r.ad_id, age: r.age, gender: r.gender, platform: r.publisher_platform, position: r.platform_position,
     spend: Number(r.spend || 0), impressions: Number(r.impressions || 0), clicks: Number(r.clicks || 0),
@@ -367,14 +414,13 @@ async function adStatuses(adIds) {
   const out = {};
   for (let i = 0; i < adIds.length; i += 50) {
     const ids = adIds.slice(i, i + 50);
-    // ?ids= اتلغى في v26 — بنجيبهم من إعلانات الحساب بفلتر على الـ ids
-    const { act } = cfg();
-    const d = await graph('GET', `${act}/ads`, {
+    // ?ids= اتلغى في v26 — بنجيبهم من إعلانات الحساب بفلتر على الـ ids (من الحسابين)
+    const found = await eachAcc(async () => (await graph('GET', `${cfg().act}/ads`, {
       fields: 'id,effective_status,ad_review_feedback,issues_info,adset{daily_budget,issues_info}',
       filtering: JSON.stringify([{ field: 'id', operator: 'IN', value: ids }]),
       limit: 100,
-    });
-    const byId = Object.fromEntries((d.data || []).map((a) => [String(a.id), a]));
+    })).data || []);
+    const byId = Object.fromEntries(found.map((a) => [String(a.id), a]));
     for (const id of ids) {
       const a = byId[String(id)];
       if (!a) continue;
@@ -402,7 +448,7 @@ async function adsetBudget(adsetId) {
 
 // تفاصيل مشكلة إعلان واحد (للفحص)
 const adIssues = (adId) => graph('GET', adId, { fields: 'effective_status,issues_info,ad_review_feedback,adset{effective_status,daily_budget,issues_info}' });
-module.exports = { adIssues, videoSource,
+module.exports = { adIssues, videoSource, accInfo, accounts, accOf, curAcc, withAcc, forProduct, pixelId, isClothes, ACC_NAMES,
   graph, cfg, uploadImage, createSlideshow, uploadVideoUrl, videoThumb, waitVideo, ensureCampaign, createAdSet, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,

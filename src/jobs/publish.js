@@ -21,6 +21,11 @@ function adLink(product, c) {
 async function publishCreative(creativeId) {
   const c = db.prepare('SELECT * FROM creatives WHERE id = ?').get(creativeId);
   const product = db.prepare('SELECT * FROM products WHERE id = ?').get(c.product_id);
+  // كل طلبات فيسبوك هنا بتروح لحساب المنتج (ملابس / منتجات)
+  return meta.forProduct(product, () => publishOn(c, product));
+}
+
+async function publishOn(c, product) {
   const files = JSON.parse(c.files || '[]');
   const budget = c.daily_budget || product.budget_per_creative;
   db.prepare("UPDATE creatives SET status='publishing', error=NULL WHERE id=?").run(c.id);
@@ -33,11 +38,11 @@ async function publishCreative(creativeId) {
     const camp = await meta.ensureCampaign(product, goal);
     const campaignId = camp.id;
     if (goal === 'website') {
-      if (campaignId !== product.meta_web_campaign_id || camp.kind !== product.meta_web_campaign_kind) {
-        db.prepare('UPDATE products SET meta_web_campaign_id=?, meta_web_campaign_kind=? WHERE id=?').run(campaignId, camp.kind, product.id);
+      if (campaignId !== product.meta_web_campaign_id || camp.kind !== product.meta_web_campaign_kind || camp.acc !== String(product.meta_web_campaign_acc || '1')) {
+        db.prepare('UPDATE products SET meta_web_campaign_id=?, meta_web_campaign_kind=?, meta_web_campaign_acc=? WHERE id=?').run(campaignId, camp.kind, camp.acc, product.id);
       }
-    } else if (campaignId !== product.meta_campaign_id) {
-      db.prepare('UPDATE products SET meta_campaign_id=? WHERE id=?').run(campaignId, product.id);
+    } else if (campaignId !== product.meta_campaign_id || camp.acc !== String(product.meta_campaign_acc || '1')) {
+      db.prepare('UPDATE products SET meta_campaign_id=?, meta_campaign_acc=? WHERE id=?').run(campaignId, camp.acc, product.id);
     }
 
     let imageHash, videoId, thumbUrl, cards;

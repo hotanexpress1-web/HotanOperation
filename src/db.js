@@ -123,6 +123,9 @@ function CREATE_EXTRA() {
   add('products', 'shop_url', 'TEXT');                               // لينك المنتج على Shopify
   add('products', 'meta_web_campaign_id', 'TEXT');
   add('products', 'meta_web_campaign_kind', 'TEXT');                 // sales | traffic
+  add('products', 'meta_acc', "TEXT DEFAULT ''");                    // الحساب الإعلاني: '' تلقائي · '1' ملابس · '2' منتجات
+  add('products', 'meta_campaign_acc', 'TEXT');                      // حساب حملة الرسايل (فاضي = 1)
+  add('products', 'meta_web_campaign_acc', 'TEXT');                  // حساب حملة الموقع (فاضي = 1)
   add('products', 'interest_keywords', 'TEXT');                      // أسماء الاهتمامات (بتتكتب أو Claude بيختارها)
   add('products', 'interests', 'TEXT');                              // JSON: الاهتمامات الحقيقية من فيسبوك {id,name,size}
   add('products', 'shopify_product_id', 'TEXT');                    // gid://shopify/Product/...

@@ -80,7 +80,7 @@ async function createForProduct(productId, opts = {}) {
     title: p.name,
     descriptionHtml: (offersHtml(p) ? `<!--offers-->${offersHtml(p)}<!--/offers-->` : '') + await writeDescription(p),
     vendor: settings.get('brand_name'),
-    productType: (split(p.sizes).length || String(p.ask_weight) === '1') ? 'ملابس' : 'منتجات',
+    productType: require('../clients/meta').accOf(p) === '2' ? 'منتجات' : 'ملابس', // البيكسل التاني على Shopify بيتتبع النوع «منتجات» بس
     tags: ['hotan-ads', weightTag(p)].filter(Boolean),
     imageUrls,
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
@@ -112,7 +112,7 @@ async function approve(productId) {
   let disc = 0;
   try { disc = await syncOffers(p.id) || 0; } catch (e) { log('error', `خصومات الكمية «${p.name}»: ${e.message}`); }
   log('info', `Shopify: «${p.name}» اتنشر — ${url}`);
-  return `✅ «${p.name}» اتنشر في المتجر:\n${url}${disc ? `\n🔥 عروض الكمية اتعملت (${disc} خصم أوتوماتيك في السلة)` : ''}\n\nالإعلانات الجاية هتودّي على الصفحة دي.${settings.get('meta_pixel_id') ? '' : '\n⚠️ مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic مش Conversion.'}`;
+  return `✅ «${p.name}» اتنشر في المتجر:\n${url}${disc ? `\n🔥 عروض الكمية اتعملت (${disc} خصم أوتوماتيك في السلة)` : ''}\n\nالإعلانات الجاية هتودّي على الصفحة دي.${require('../clients/meta').pixelId(p) ? '' : '\n⚠️ مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic مش Conversion.'}`;
 }
 
 async function reject(productId) {

@@ -148,12 +148,14 @@ app.get('/api/overview', wrap((req) => {
     image_approval: settings.get('image_approval') !== '0',
     pending: db.prepare("SELECT COUNT(*) n FROM reports WHERE status='pending'").get().n,
     balance: (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last'").get(); return r ? Math.round(Number(r.value)) : null; })(),
+    // رصيد الحساب التاني (المنتجات) لو متسجل
+    balance_2: meta.accInfo('2').id ? (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last_2'").get(); return r ? Math.round(Number(r.value)) : null; })() : undefined,
     balance_limit: Number(settings.get('balance_alert_egp')) || 100,
   };
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'media_source', 'image_ad_mode', 'video_mode'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -165,6 +167,8 @@ app.get('/api/products', wrap((req) => {
     return {
       ...p,
       branch: prodBranch(p),
+      // الحساب الإعلاني الفعلي (بعد التلقائي) — بيظهر في الكارت لو فيه حسابين
+      acc: meta.accounts().length > 1 ? meta.accOf(p) : null,
       images: db.prepare('SELECT id, file, ad_used FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
       videos: db.prepare('SELECT id, file, ad_used FROM product_videos WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
@@ -534,7 +538,7 @@ app.get('/api/live-ads', wrap((req) => {
   const rate = (Number(settings.get('loss_rate')) || 50) / 100;
   const { lifetime } = require('./jobs/losers');
   const account = String(settings.get('meta_ad_account') || '').replace(/^act_/, '');
-  const rows = db.prepare(`SELECT c.*, p.name pname, p.unit_cost, p.meta_campaign_id, p.meta_web_campaign_id, p.meta_web_campaign_kind
+  const rows = db.prepare(`SELECT c.*, p.name pname, p.unit_cost, p.meta_campaign_id, p.meta_web_campaign_id, p.meta_web_campaign_kind, p.meta_campaign_acc, p.meta_web_campaign_acc
     FROM creatives c JOIN products p ON p.id=c.product_id
     WHERE c.status IN ('live','paused','publishing') AND c.meta_adset_id IS NOT NULL${branchSql(req, 'c.product_id')}
     ORDER BY p.id, c.ad_goal, c.status='live' DESC, c.id DESC`).all();
@@ -555,7 +559,8 @@ app.get('/api/live-ads', wrap((req) => {
     const P = products.get(c.product_id);
     const goal = c.ad_goal === 'website' ? 'website' : 'messages';
     const camp = P.campaigns[goal] ||= {
-      goal, campaign_id: goal === 'website' ? c.meta_web_campaign_id : c.meta_campaign_id, kind: goal === 'website' ? c.meta_web_campaign_kind : 'engagement',
+      goal, campaign_id: goal === 'website' ? c.meta_web_campaign_id : c.meta_campaign_id,
+      account: meta.accInfo(String((goal === 'website' ? c.meta_web_campaign_acc : c.meta_campaign_acc) || '1')).id || account, kind: goal === 'website' ? c.meta_web_campaign_kind : 'engagement',
       live: 0, paused: 0, publishing: 0, budget: 0, per: { spend: 0, orders: 0, value: 0, msgs: 0 }, life: { spend: 0, orders: 0, msgs: 0, profit: 0, hasCost: P.unit_cost > 0 }, adsets: [],
     };
     const L = lifetime(c);
@@ -564,7 +569,7 @@ app.get('/api/live-ads', wrap((req) => {
     const since = c.published_at || c.created_at;
     const a = {
       id: c.id, kind: c.kind, angle: c.angle, headline: c.headline, status: c.status, meta_status: c.meta_status, meta_review: c.meta_review,
-      budget: Number(c.daily_budget) || 0, file, adset_id: c.meta_adset_id, since,
+      budget: Number(c.daily_budget) || 0, file, adset_id: c.meta_adset_id, account: camp.account, since,
       hours: since ? Math.max(0, Math.round((Date.now() - new Date(since.replace(' ', 'T') + 'Z')) / 3600000)) : null,
       per: { spend: Math.round(t.spend || 0), msgs: t.messages || 0, clicks: t.clicks || 0, imp: t.impressions || 0, orders: o.n, value: Math.round(o.v) },
       life: { spend: Math.round(L.spend), orders: L.orders, pieces: L.pieces, msgs: LM.m, clicks: LM.clicks, imp: LM.imp, fb_spend: LM.spend, profit: P.unit_cost ? Math.round(L.at(rate)) : null },
@@ -715,6 +720,11 @@ app.post('/api/settings/test', wrap(async () => {
     const p = await meta.graph('GET', page, { fields: 'name' });
     return `الحساب: ${a.name} (${a.currency}) — البيدج: ${p.name}`;
   });
+  // الحساب الإعلاني التاني (المنتجات) — نفس التوكن لازم يبقى واخد صلاحية عليه
+  if (meta.accInfo('2').id) await run('meta_2', () => meta.withAcc('2', async () => {
+    const a = await meta.graph('GET', meta.cfg().act, { fields: 'name,currency,account_status' });
+    return `الحساب التاني: ${a.name} (${a.currency})${Number(a.account_status) === 1 ? '' : ` — ⚠️ مش شغال (الحالة ${a.account_status})`}`;
+  }));
   await run('claude', async () => (await claude.ask({ messages: [{ role: 'user', content: 'رد بكلمة واحدة: تمام' }], maxTokens: 20 })).trim());
   await run('gemini', async () => {
     const key = settings.get('gemini_key');
@@ -724,8 +734,8 @@ app.post('/api/settings/test', wrap(async () => {
     if (!r.ok) throw new Error(d.error?.message || r.status);
     return d.displayName || d.name;
   });
-  if (settings.get('meta_pixel_id')) await run('pixel', async () => {
-    const px = await meta.graph('GET', settings.get('meta_pixel_id'), { fields: 'name,last_fired_time' });
+  for (const A of ['1', '2'].map(meta.accInfo).filter((x) => x.pixel)) await run(A.acc === '1' ? 'pixel' : 'pixel_2', async () => {
+    const px = await meta.graph('GET', A.pixel, { fields: 'name,last_fired_time' });
     return `${px.name} — ${px.last_fired_time ? 'آخر حدث: ' + px.last_fired_time.slice(0, 16).replace('T', ' ') : '⚠️ لسه مستقبلش أي حدث من المتجر'}`;
   });
   await run('shopify', async () => {
