@@ -255,7 +255,7 @@ async function generateForProduct(product, { force = false, publish = true, skip
     }
     let warn = '';
     if (g.missing.length) warn += `\n⚠️ محافظات ملقتهاش في فيسبوك واتشالت: ${g.missing.join('، ')}${g.keys.length ? '' : ' — الإعلانات هتشتغل على مصر كلها'}`;
-    if (!meta.advantageOn(product) && !ints.length) warn = '\n⚠️ ملقتش اهتمامات صالحة — الإعلانات هتشتغل على السن والنوع بس.';
+    void ints; // مبقاش فيه اهتمامات
     if (est && est.upper && est.upper < 100000) warn += '\n⚠️ الجمهور صغير — ممكن الإعلانات تبقى غالية. وسّع السن أو الاهتمامات من «تعديل».';
     if (goalOf(product) === 'website') {
       warn += meta.pixelId(product)

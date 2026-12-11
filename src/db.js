@@ -124,6 +124,12 @@ function CREATE_EXTRA() {
   add('products', 'meta_web_campaign_id', 'TEXT');
   add('products', 'meta_web_campaign_kind', 'TEXT');                 // sales | traffic
   add('products', 'meta_acc', "TEXT DEFAULT ''");                    // الحساب الإعلاني: '' تلقائي · '1' ملابس · '2' منتجات
+  add('products', 'ad_description', 'TEXT');                         // الوصف تحت عنوان الإعلان (فاضي = Claude يكتبه، «-» = من غير)
+  // 11 ديسمبر 2026: الجمهور الذكي (Advantage+) بقى الافتراضي — مرة واحدة بس، وبعد كده الإعداد بيتغير من الصفحة عادي
+  if (!db.prepare("SELECT 1 FROM settings WHERE key='state_mig_adv_default'").get()) {
+    db.prepare("UPDATE settings SET value='1' WHERE key='advantage_audience'").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('state_mig_adv_default', '1')").run();
+  }
   add('products', 'meta_campaign_acc', 'TEXT');                      // حساب حملة الرسايل (فاضي = 1)
   add('products', 'meta_web_campaign_acc', 'TEXT');                  // حساب حملة الموقع (فاضي = 1)
   add('products', 'interest_keywords', 'TEXT');                      // أسماء الاهتمامات (بتتكتب أو Claude بيختارها)

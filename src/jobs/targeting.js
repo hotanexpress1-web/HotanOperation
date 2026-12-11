@@ -26,7 +26,10 @@ async function suggestKeywords(product) {
 }
 
 // بيرجّع الاهتمامات الجاهزة للمنتج (من الكاش أو بيعملها)
+// من 11 ديسمبر 2026: الإعلانات من غير اهتمامات خالص (جمهور ذكي أو سن مظبوط بس)، فمبقاش فيه بحث اهتمامات
 async function ensureInterests(product) {
+  return [];
+  // eslint-disable-next-line no-unreachable
   if (meta.advantageOn(product)) return [];
   const cached = meta.parseInterests(product.interests);
   if (cached.length) return cached;
@@ -94,10 +97,11 @@ function describe(product, estimate) {
   const lines = [
     wanted.length && keys.length ? `📍 ${keys.map((k) => k.ar || k.name).join('، ')}` : `📍 مصر كلها`,
     meta.advantageOn(product)
-      ? `🎚 Advantage+ (فيسبوك بيوسّع) · السن المقترح ${product.age_min}-${product.age_max}`
-      : `👤 ${t.age_min}-${t.age_max} سنة · ${g}`,
+      ? `🎚 جمهور ذكي (Advantage+) · من ${t.age_min} سنة وطالع · السن المقترح ${product.age_min}-${product.age_max}`
+      : `👤 سن مظبوط: ${t.age_min}-${t.age_max} سنة · ${g}`,
+    '📱 موبايل بس · فيسبوك وإنستجرام (من غير ماركت بليس، العمود اليمين، ثريدز، حالة واتساب، Audience Network)',
   ];
-  if (ints.length) lines.push(`🎯 الاهتمامات (أي واحد منهم): ${ints.map((i) => i.name).join('، ')}`);
+  void ints;
   if (estimate && estimate.upper) lines.push(`👥 حجم الجمهور التقريبي: ${fmt(estimate.lower)} - ${fmt(estimate.upper)}`);
   return lines.join('\n');
 }

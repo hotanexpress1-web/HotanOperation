@@ -196,11 +196,24 @@ function advantageOn(product) {
   return (v === null || v === undefined || v === '' ? settings.get('advantage_audience') : String(v)) === '1';
 }
 
-function targetingFor(product) {
+// أماكن الظهور (زي حملة «Learn From it»): موبايل بس، فيسبوك وإنستجرام
+// مستبعد: ماركت بليس، العمود اليمين، Business Explore، ثريدز، الإشعارات، حالة واتساب، Audience Network
+const PLACEMENTS = {
+  device_platforms: ['mobile'],
+  publisher_platforms: ['facebook', 'instagram'],
+  facebook_positions: ['feed', 'profile_feed', 'story', 'facebook_reels', 'facebook_reels_overlay', 'instream_video', 'search'],
+  instagram_positions: ['stream', 'profile_feed', 'explore_home', 'story', 'reels', 'ig_search'],
+};
+const PLACEMENT_KEYS = Object.keys(PLACEMENTS);
+
+// الاستهداف — من غير اهتمامات خالص (الاتنين):
+// - جمهور ذكي (Advantage+، الافتراضي): أقل سن بيتقفل عليه (لحد 25)، والسن اللي إنت محدده بيبقى اقتراح (age_range).
+// - سن مظبوط: السن والنوع بالظبط، وفيسبوك ميوسّعش.
+// placements = false ← من غير أماكن الظهور (فيسبوك بيختار تلقائي)
+function targetingFor(product, { placements = true } = {}) {
   const ageMin = Number(product.age_min) || 18;
   const ageMax = Number(product.age_max) || 45;
-  const interests = parseInterests(product.interests);
-  const t = { geo_locations: geoFor(product) };
+  const t = { geo_locations: geoFor(product), ...(placements ? PLACEMENTS : {}) };
   if (advantageOn(product)) {
     t.age_min = Math.min(ageMin, 25);
     t.age_max = 65;
@@ -212,7 +225,6 @@ function targetingFor(product) {
   t.age_max = ageMax;
   if (product.genders === 'male') t.genders = [1];
   if (product.genders === 'female') t.genders = [2];
-  if (interests.length) t.flexible_spec = [{ interests: interests.map((i) => ({ id: i.id, name: i.name })) }];
   t.targeting_automation = { advantage_audience: 0 };
   return t;
 }
@@ -240,10 +252,20 @@ async function audienceEstimate(targeting) {
 }
 
 function ctaFor(link) {
-  if (link) return { type: 'SHOP_NOW', value: { link } };
+  if (link) return { type: 'ORDER_NOW', value: { link } }; // «اطلب دلوقتي»
   const dest = settings.get('destination');
   if (dest === 'WHATSAPP') return { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } };
   return { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } };
+}
+
+// لو فيسبوك رفض أماكن الظهور (مثلاً مكان مش متاح لإعلانات الرسايل) بنعيد من غيرها بدل ما الإعلان يفشل
+async function postAdSet(act, params, product) {
+  try { return await graph('POST', `${act}/adsets`, params); }
+  catch (e) {
+    if (!/placement|position|publisher_platform|device_platform|مكان|موضع/i.test(e.message)) throw e;
+    try { require('../db').log('warn', `«${product.name}»: فيسبوك رفض أماكن الظهور (${e.message}) — الإعلان اتعمل بأماكن تلقائية`); } catch {}
+    return graph('POST', `${act}/adsets`, { ...params, targeting: targetingFor(product, { placements: false }) });
+  }
 }
 
 async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'messages', webKind: kind }) {
@@ -265,13 +287,13 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
     } else {
       params.optimization_goal = 'LINK_CLICKS';
     }
-    const data = await graph('POST', `${act}/adsets`, params);
+    const data = await postAdSet(act, params, product);
     return data.id;
   }
   const dest = settings.get('destination');
   const promoted = { page_id: page };
   if (dest === 'WHATSAPP' && settings.get('whatsapp_number')) promoted.whatsapp_phone_number = settings.get('whatsapp_number');
-  const data = await graph('POST', `${act}/adsets`, {
+  const data = await postAdSet(act, {
     name,
     campaign_id: campaignId,
     daily_budget: toMinor(dailyBudget),
@@ -282,13 +304,24 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
     promoted_object: promoted,
     targeting: targetingFor(product),
     status: 'ACTIVE',
-  });
+  }, product);
   return data.id;
 }
 
 // link = لينك المنتج على Shopify (بالـ UTM) لإعلانات الموقع، أو فاضي لإعلانات الرسايل
 // cards = [{ imageHash, headline }] → إعلان كاروسيل (من 2 لـ 10 كروت)
-async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl, link, cards }) {
+// تحسينات فيسبوك للكريتف (زي «Learn From it»): كلها مفتوحة، ما عدا «تغيير النص حسب الشخص» و«التفاعل مع الإعلان»
+// لو فيسبوك رفض ميزة، بنجرب الأساسيات بس، ولو رفض تاني بنعمل الكريتف من غير تحسينات
+const OPT = (keys) => Object.fromEntries(keys.map((k) => [k, { enroll_status: 'OPT_IN' }]));
+const FEATURES = {
+  image: { full: ['image_templates', 'image_touchups', 'image_animation', 'music_generation', 'inline_comment', 'enhance_cta', 'image_brightness_and_contrast', 'adapt_to_placement'],
+    core: ['image_templates', 'image_touchups', 'inline_comment', 'enhance_cta', 'image_brightness_and_contrast'] },
+  video: { full: ['video_auto_crop', 'inline_comment', 'enhance_cta', 'adapt_to_placement'], core: ['video_auto_crop', 'inline_comment'] },
+  carousel: { full: ['image_touchups', 'inline_comment', 'enhance_cta', 'image_brightness_and_contrast'], core: ['inline_comment'] },
+};
+const dof = (keys) => ({ creative_features_spec: { ...OPT(keys), text_optimizations: { enroll_status: 'OPT_OUT' } } });
+
+async function createCreative({ name, message, headline, description, imageHash, videoId, thumbUrl, link, cards }) {
   const { act, page } = cfg();
   const cta = ctaFor(link);
   const spec = { page_id: page };
@@ -298,24 +331,38 @@ async function createCreative({ name, message, headline, imageHash, videoId, thu
     spec.link_data = {
       message,
       link: dest,
-      child_attachments: cards.slice(0, 10).map((c) => ({ link: dest, image_hash: c.imageHash, name: String(c.headline || headline || '').slice(0, 80), call_to_action: cta })),
+      child_attachments: cards.slice(0, 10).map((c) => ({ link: dest, image_hash: c.imageHash, name: String(c.headline || headline || '').slice(0, 80), ...(description ? { description } : {}), call_to_action: cta })),
       multi_share_optimized: true,
       multi_share_end_card: false,
       call_to_action: cta,
     };
   } else if (videoId) {
-    spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, call_to_action: cta };
+    spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, ...(description ? { link_description: description } : {}), call_to_action: cta };
   } else {
     spec.link_data = {
       image_hash: imageHash,
       message,
       name: headline,
+      ...(description ? { description } : {}),
       link: dest,
       call_to_action: cta,
     };
   }
-  const data = await graph('POST', `${act}/adcreatives`, { name, object_story_spec: spec });
-  return data.id;
+  const kind = cards && cards.length ? 'carousel' : videoId ? 'video' : 'image';
+  const tries = [dof(FEATURES[kind].full), dof(FEATURES[kind].core), null];
+  let lastErr;
+  for (const [i, d] of tries.entries()) {
+    try {
+      const data = await graph('POST', `${act}/adcreatives`, { name, object_story_spec: spec, ...(d ? { degrees_of_freedom_spec: d } : {}) });
+      if (i > 0) { try { require('../db').log('warn', `الكريتف «${name}»: ${d ? 'اتعمل بالتحسينات الأساسية بس' : 'اتعمل من غير تحسينات فيسبوك'} (${lastErr.message})`); } catch {} }
+      return data.id;
+    } catch (e) {
+      // نعيد من غير تحسينات بس لو الخطأ بسببها
+      if (!d || !/degrees_of_freedom|creative_features|enroll|feature|enhancement|invalid parameter|\(#100\)/i.test(e.message)) throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 async function createAd({ adsetId, creativeId, name }) {

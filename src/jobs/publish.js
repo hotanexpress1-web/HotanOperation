@@ -18,6 +18,32 @@ function adLink(product, c) {
   return u.toString();
 }
 
+// الوصف اللي تحت العنوان: من خانة «وصف الإعلان» في المنتج، ولو فاضية Claude بيكتبه مرة واحدة ويتحفظ
+// «-» في الخانة = من غير وصف
+async function adDescription(product) {
+  const cur = String(product.ad_description || '').trim();
+  if (cur) return cur === '-' ? '' : cur;
+  const { toNum } = require('./shopifyProduct');
+  const price = toNum(product.price), old = toNum(product.old_price);
+  const fallback = price ? `${price} جنيه${old > price ? ` بدل ${old}` : ''} | الدفع عند الاستلام` : 'الدفع عند الاستلام';
+  try {
+    const text = await require('../clients/claude').ask({
+      maxTokens: 200,
+      system: 'بتكتب وصف إعلان فيسبوك قصير بالعامية المصرية. سطر واحد بس، أقل من 60 حرف، من غير إيموجي ومن غير علامات تنصيص. ممنوع أي وعد مش مذكور في بيانات المنتج (سياسات فيسبوك). رد بالسطر بس.',
+      messages: [{ role: 'user', content: `المنتج: ${product.name}\nالسعر: ${product.price || ''}${product.old_price ? `\nالسعر قبل الخصم: ${product.old_price}` : ''}${product.offer ? `\nالعرض: ${product.offer}` : ''}${product.description ? `\nالوصف: ${product.description}` : ''}\nمثال للشكل: «إضاءة فضائية ساحرة | وفر 131 جنيه واطلبه الآن!»` }],
+    });
+    const line = String(text || '').split('\n').map((s) => s.trim().replace(/^[«"']+|[»"']+$/g, '')).find(Boolean) || '';
+    if (!line) return fallback;
+    const d = line.slice(0, 90);
+    db.prepare('UPDATE products SET ad_description=? WHERE id=?').run(d, product.id);
+    product.ad_description = d;
+    return d;
+  } catch (e) {
+    log('warn', `وصف إعلان «${product.name}»: ${e.message} — استخدمت السعر`);
+    return fallback;
+  }
+}
+
 async function publishCreative(creativeId) {
   const c = db.prepare('SELECT * FROM creatives WHERE id = ?').get(creativeId);
   const product = db.prepare('SELECT * FROM products WHERE id = ?').get(c.product_id);
@@ -88,7 +114,8 @@ async function publishOn(c, product) {
       require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`, { cat: 'targeting' }).catch(() => {});
       adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
     }
-    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link, cards });
+    const description = await adDescription(product);
+    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, description, imageHash, videoId, thumbUrl, link, cards });
     const adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
 
     let postId = null;
@@ -110,4 +137,4 @@ async function publishOn(c, product) {
   }
 }
 
-module.exports = { publishCreative, adLink };
+module.exports = { adDescription, publishCreative, adLink };

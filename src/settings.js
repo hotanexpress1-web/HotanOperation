@@ -15,7 +15,7 @@ const DEFAULTS = {
   destination: 'MESSENGER',   // MESSENGER | WHATSAPP
   whatsapp_number: '',
   publish_to_feed: '1',
-  advantage_audience: '0',    // 0 = استهداف دقيق زي ما إنت محدده، 1 = فيسبوك يوسّع (Advantage+)       // ينشر البوست على تايم لاين البيدج كمان
+  advantage_audience: '1',    // 0 = استهداف دقيق زي ما إنت محدده، 1 = فيسبوك يوسّع (Advantage+)       // ينشر البوست على تايم لاين البيدج كمان
   meta_pixel_id: '',          // اختياري: بيكسل فيسبوك على Shopify عشان إعلانات الموقع تتحسن على المشتريات
   shopify_store: '',          // xxxx.myshopify.com
   shopify_client_id: '',

@@ -155,7 +155,7 @@ app.get('/api/overview', wrap((req) => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'meta_acc', 'ad_description', 'media_source', 'image_ad_mode', 'video_mode'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -169,6 +169,7 @@ app.get('/api/products', wrap((req) => {
       branch: prodBranch(p),
       // الحساب الإعلاني الفعلي (بعد التلقائي) — بيظهر في الكارت لو فيه حسابين
       acc: meta.accounts().length > 1 ? meta.accOf(p) : null,
+      adv: meta.advantageOn(p),
       images: db.prepare('SELECT id, file, ad_used FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
       videos: db.prepare('SELECT id, file, ad_used FROM product_videos WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,

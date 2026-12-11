@@ -325,7 +325,7 @@ function renderProducts() {
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
       <div class="mode-hint">${mediaHint(p)}</div>
       <div class="mode-hint">📍 ${(() => { try { const a = JSON.parse(p.geo_regions || '[]'); return a.length ? a.length + ' محافظة' : 'مصر كلها'; } catch { return 'مصر كلها'; } })()}</div>
-      <div class="mode-hint">🎯 ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}${p.interest_keywords ? ' · ' + esc(p.interest_keywords) : ' · الاهتمامات: Claude هيختارها'}</div>
+      <div class="mode-hint">${p.adv ? `🎚 جمهور ذكي · من ${Math.min(Number(p.age_min) || 18, 25)} سنة وطالع (المقترح ${p.age_min}-${p.age_max})` : `🎯 سن مظبوط · ${p.age_min}-${p.age_max} · ${{ male: 'رجالة', female: 'ستات' }[p.genders] || 'الكل'}`}</div>
       <div class="p-stats">
         <div><b>${num(p.live)}</b><span>شغال</span></div>
         <div><b>${num(p.week_spend)}</b><span>صرف ٧ أيام</span></div>

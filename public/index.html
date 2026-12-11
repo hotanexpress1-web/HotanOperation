@@ -249,7 +249,7 @@
           </label>
           <label>رقم الواتساب (لو اخترت واتساب)<input name="whatsapp_number" placeholder="2010xxxxxxxx"></label>
           <label>نوع الاستهداف
-            <select name="advantage_audience"><option value="0">🎯 دقيق — السن والنوع والاهتمامات زي ما هي</option><option value="1">🎚 Advantage+ — فيسبوك يوسّع الجمهور</option></select>
+            <select name="advantage_audience"><option value="1">🎚 جمهور ذكي (Advantage+) — أقل سن بيتقفل عليه (لحد 25)، والباقي اقتراح</option><option value="0">🎯 سن مظبوط — السن والنوع بالظبط</option></select>
           </label>
           <label>نشر البوست على تايم لاين البيدج كمان
             <select name="publish_to_feed"><option value="1">أيوه</option><option value="0">لأ (إعلان بس)</option></select>
@@ -383,6 +383,7 @@
     <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
     <label>تعليمات للكريتف (للمنتج ده بس — Claude وGemini بيلتزموا بيها)<textarea name="creative_notes" rows="3" placeholder="مثلاً: دي دفاية بتتلبس تحت الهدوم، مش لبس خروج. متعملش موديل لابسها لوحدها في الشارع…"></textarea></label>
     <label>العرض الحالي<input name="offer" placeholder="الشحن مجاني لحد الخميس"></label>
+    <label>وصف الإعلان (السطر اللي تحت العنوان)<input name="ad_description" maxlength="90" placeholder="سيبه فاضي و Claude هيكتبه أول نشر — اكتب - علشان من غير وصف"></label>
     <label>عروض الكمية — سطر لكل عرض: عدد القطع = السعر الإجمالي (بتتعمل خصم أوتوماتيك في سلة Shopify)
       <textarea name="qty_offers" rows="3" placeholder="2 = 480&#10;4 = 800"></textarea>
     </label>
@@ -424,11 +425,8 @@
       <div id="geoList" class="geo-list hidden"></div>
       <div class="geo-actions hidden"><button type="button" class="btn small ghost" data-geo="all">تحديد الكل</button><button type="button" class="btn small ghost" data-geo="none">إلغاء الكل</button><span id="geoCount"></span></div>
     </div>
-    <label>نوع الاستهداف للمنتج ده
-      <select name="advantage_audience"><option value="">زي الإعدادات العامة</option><option value="0">🎯 دقيق</option><option value="1">🎚 Advantage+</option></select>
-    </label>
-    <label>اهتمامات الاستهداف (بالإنجليزي، مفصولة بفاصلة — سيبها فاضية و Claude هيختارها)
-      <textarea name="interest_keywords" rows="2" dir="ltr" placeholder="Streetwear, Hoodie, Fashion, Online shopping"></textarea>
+    <label>الجمهور للمنتج ده (من غير اهتمامات)
+      <select name="advantage_audience"><option value="">زي الإعدادات العامة</option><option value="1">🎚 جمهور ذكي — أقل سن بيتقفل عليه (لحد 25)، والباقي اقتراح</option><option value="0">🎯 سن مظبوط — السن والنوع بالظبط</option></select>
     </label>
     <label id="newImgsLbl">صور المنتج الأساسية (اختياري — بتترفع مع الحفظ، وتقدر تزوّد بعدين من الكارت)
       <input type="file" id="newImgs" accept="image/jpeg,image/png,image/webp" multiple>
