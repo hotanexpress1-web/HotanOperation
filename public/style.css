@@ -839,3 +839,17 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .la-row .q-strip { grid-column: 3 / -1; margin-top: 0; }
 @media (max-width: 960px) { .la-row .q-strip { grid-column: 1 / -1; } }
 @media (max-width: 380px) { .q-chip { padding: 4px 7px; gap: 4px; font-size: 11.5px; } .q-chip b { font-size: 13px; } .q-chips { gap: 4px; } }
+
+/* منتجات الموقع */
+.sp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sp-row { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 10px 12px; }
+.sp-row.off .sp-info, .sp-row.off img, .sp-row.off .sp-noimg { opacity: .7; }
+.sp-row.off img { filter: grayscale(.8); }
+.sp-row img, .sp-noimg { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; background: var(--panel2); display: grid; place-items: center; font-size: 22px; }
+.sp-info { flex: 1; min-width: 0; }
+.sp-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-title a { color: inherit; text-decoration: none; }
+.sp-title a:hover { text-decoration: underline; }
+.sp-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.sp-warn { color: var(--yellow); font-weight: 600; }
+.sp-row .btn { flex: none; }

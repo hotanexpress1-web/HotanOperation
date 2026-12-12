@@ -232,6 +232,42 @@ async function draftProduct(productId) {
   userErrors('productUpdate', u.productUpdate.userErrors);
 }
 
+// كل منتجات المتجر + ظاهرة في الموقع (Online Store) ولا لأ — لصفحة «منتجات الموقع»
+async function storeProducts() {
+  const pub = await onlineStorePublicationId();
+  const out = [];
+  let after = null;
+  for (let page = 0; page < 20; page++) {
+    const d = await gql(`query($after: String, $pub: ID!) { products(first: 100, after: $after, sortKey: UPDATED_AT, reverse: true) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id title handle status totalInventory onlineStoreUrl updatedAt publishedOnPublication(publicationId: $pub)
+        featuredMedia { preview { image { url(transform: { maxWidth: 160 }) } } }
+        priceRangeV2 { minVariantPrice { amount } } } } }`, { after, pub });
+    for (const n of d.products.nodes) out.push({
+      id: n.id, title: n.title, handle: n.handle, status: n.status, inventory: n.totalInventory, updated_at: n.updatedAt,
+      image: n.featuredMedia?.preview?.image?.url || null, price: Number(n.priceRangeV2?.minVariantPrice?.amount || 0),
+      visible: n.status === 'ACTIVE' && !!n.publishedOnPublication, url: n.onlineStoreUrl || null,
+    });
+    if (!d.products.pageInfo.hasNextPage) break;
+    after = d.products.pageInfo.endCursor;
+  }
+  return out;
+}
+
+// إظهار/إخفاء المنتج من الموقع: الإخفاء = يتشال من قناة Online Store بس (المنتج وبياناته وأوردراته زي ما هم)
+async function setVisible(productId, visible) {
+  const publicationId = await onlineStorePublicationId();
+  if (visible) {
+    const u = await gql(`mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { userErrors { field message } } }`, { product: { id: productId, status: 'ACTIVE' } });
+    userErrors('productUpdate', u.productUpdate.userErrors);
+    const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { field message } } }`, { id: productId, input: [{ publicationId }] });
+    userErrors('publish', r.publishablePublish.userErrors);
+  } else {
+    const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishableUnpublish(id: $id, input: $input) { userErrors { field message } } }`, { id: productId, input: [{ publicationId }] });
+    userErrors('unpublish', r.publishableUnpublish.userErrors);
+  }
+}
+
 // منتج موجود بالفعل في المتجر من اللينك بتاعه (…/products/<handle>)
 async function productByUrl(url) {
   const m = String(url || '').match(/\/products\/([^/?#]+)/);
@@ -391,4 +427,4 @@ async function rawOrder(name) {
   return d.orders.nodes[0] || null;
 }
 
-module.exports = { rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, draftProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };
+module.exports = { storeProducts, setVisible, rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, draftProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };

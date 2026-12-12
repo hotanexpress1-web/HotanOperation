@@ -279,6 +279,8 @@
     'ميعاد التقرير اليومي': 'Daily report time', 'ميعاد تقرير آخر اليوم': 'End-of-day report time',
     'القرار كل': 'Decision every', 'مراجعة الخسرانين كل': 'Review losers every', 'ملف الأوردرات على تليجرام كل': 'Orders file on Telegram every',
     'سقف إجمالي الميزانيات اليومية': 'Total daily budget cap', 'أقصى زيادة ميزانية في القرار': 'Max budget increase per decision',
+    'منتجات الموقع': 'Store products', 'الظاهرة': 'Visible', 'المخفية': 'Hidden', 'اخفي': 'Hide', 'اظهر': 'Show',
+    'دوّر باسم المنتج…': 'Search by product name…',
     'نبّهني لما رصيد الحساب الإعلاني يوصل لـ': 'Alert me when the ad account balance reaches',
     'فكّرني بالشحن لحد ما أشحن كل': 'Remind me to top up until I do, every',
     'نص ساعة (افتراضي)': '30 minutes (default)',

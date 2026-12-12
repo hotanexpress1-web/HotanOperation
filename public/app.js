@@ -209,12 +209,13 @@ const TABS = {
   hourly: { t: 'تقرير الساعة', load: () => loadHourly() },
   orders: { t: 'الطلبات', load: () => loadOrders() },
   tracking: { t: 'تتبع الأوردرات', load: () => loadTracking() },
+  store: { t: 'منتجات الموقع', load: () => loadStoreProducts() },
   creatives: { t: 'الكريتفات', load: () => loadCreatives() },
   reports: { t: 'التقارير', load: () => loadReports() },
   settings: { t: 'الإعدادات', load: () => loadSettings() },
   logs: { t: 'السجل', load: () => loadLogs() },
 };
-const SECONDARY = ['creatives', 'reports', 'settings', 'logs'];
+const SECONDARY = ['store', 'creatives', 'reports', 'settings', 'logs'];
 let curTab = null;
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#moreSheet').close(); openTab(b.dataset.tab); }));
 $('#moreBtn').addEventListener('click', () => $('#moreSheet').showModal());
@@ -1729,3 +1730,50 @@ async function boot() {
   } catch { showLogin(); }
 }
 boot();
+
+// ───── منتجات الموقع: إظهار/إخفاء من Shopify ─────
+let spData = [], spShow = '';
+async function loadStoreProducts(force) {
+  const box = $('#storeProducts');
+  if (!spData.length || force) box.innerHTML = '<div class="empty">⏳ بنجيب المنتجات من Shopify…</div>';
+  try { spData = (await api('/store-products')).products; }
+  catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; throw e; }
+  renderStoreProducts();
+}
+function renderStoreProducts() {
+  const q = $('#spSearch').value.trim().toLowerCase();
+  const vis = spData.filter((p) => p.visible).length;
+  $('#spSub').textContent = `${spData.length} منتج · ${vis} ظاهر · ${spData.length - vis} مخفي — المنتج المخفي مبيتمسحش وأوردراته زي ما هي`;
+  const list = spData.filter((p) => (spShow === '' || String(+p.visible) === spShow) && (!q || p.title.toLowerCase().includes(q)));
+  const box = $('#storeProducts');
+  if (!list.length) { box.innerHTML = '<div class="empty">مفيش منتجات هنا</div>'; return; }
+  box.innerHTML = list.map((p) => `<div class="sp-row${p.visible ? '' : ' off'}" data-id="${esc(p.id)}">
+    ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<div class="sp-noimg">📦</div>'}
+    <div class="sp-info">
+      <div class="sp-title">${p.url && p.visible ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</div>
+      <div class="sp-meta">
+        <span class="pill ${p.visible ? 'executed' : ''}">${p.visible ? '👁 ظاهر' : p.status === 'DRAFT' ? '📝 مسودة' : p.status === 'ARCHIVED' ? '🗄 متأرشف' : '🙈 مخفي'}</span>
+        ${p.price ? `<span>${Math.round(p.price).toLocaleString('en')} ج</span>` : ''}
+        ${p.inventory != null ? `<span>المخزون: ${p.inventory}</span>` : ''}
+        ${p.live_ads ? `<span class="sp-warn">📣 ${p.live_ads} إعلان شغال</span>` : ''}
+      </div>
+    </div>
+    <button class="btn small ${p.visible ? 'danger' : 'primary'} js-sp-toggle">${p.visible ? '🙈 اخفي' : '👁 اظهر'}</button>
+  </div>`).join('');
+}
+$('#spSearch').addEventListener('input', renderStoreProducts);
+$('#spShow').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  spShow = b.dataset.v;
+  $$('#spShow button').forEach((x) => x.classList.toggle('on', x === b));
+  renderStoreProducts();
+});
+$('#spReload').addEventListener('click', (e) => act(e.target, () => loadStoreProducts(true)));
+$('#storeProducts').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.js-sp-toggle'); if (!btn) return;
+  const p = spData.find((x) => x.id === btn.closest('.sp-row').dataset.id); if (!p) return;
+  const visible = !p.visible;
+  if (!visible && p.live_ads && !confirm(`«${p.title}» عليه ${p.live_ads} إعلان شغال — لو اخفيته الناس اللي هتدوس على الإعلان مش هتلاقي المنتج والفلوس هتتصرف على الفاضي.\n\nتخفيه برضه؟`)) return;
+  const r = await act(btn, () => api('/store-products/visibility', { body: { id: p.id, visible, title: p.title } }));
+  if (r) { p.visible = visible; if (visible) p.status = 'ACTIVE'; renderStoreProducts(); }
+});

@@ -616,6 +616,22 @@ app.post('/api/live-ads/sync', wrap(async () => {
   return { message: 'الأرقام اتحدّثت ✅' };
 }));
 
+// ───── منتجات الموقع (إظهار/إخفاء من Shopify) ─────
+app.get('/api/store-products', wrap(async () => {
+  const list = await require('./clients/shopify').storeProducts();
+  const mine = db.prepare(`SELECT p.shopify_product_id sid, p.name, (SELECT COUNT(*) FROM creatives c WHERE c.product_id=p.id AND c.status='live') live
+    FROM products p WHERE p.shopify_product_id IS NOT NULL`).all();
+  const by = new Map(mine.map((m) => [m.sid, m]));
+  return { products: list.map((x) => ({ ...x, live_ads: by.get(x.id)?.live || 0, in_system: by.has(x.id) })) };
+}));
+app.post('/api/store-products/visibility', wrap(async (req) => {
+  const { id, visible, title } = req.body || {};
+  if (!/^gid:\/\/shopify\/Product\/\d+$/.test(String(id || ''))) throw new Error('منتج مش معروف');
+  await require('./clients/shopify').setVisible(id, !!visible);
+  log('info', `${visible ? '👁 اتظهر' : '🙈 اتخفى'} من الموقع: ${String(title || id).slice(0, 120)}`);
+  return { message: visible ? 'المنتج بقى ظاهر في الموقع ✅' : 'المنتج اتخفى من الموقع ✅' };
+}));
+
 // ───── تقرير الساعة (السحب والربح) ─────
 const snapRow = (r) => r && { id: r.id, kind: r.kind, date: r.date, sent: !!r.sent, created_at: r.created_at, data: JSON.parse(r.data) };
 app.get('/api/hourly', wrap((req) => {
