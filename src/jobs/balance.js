@@ -79,7 +79,34 @@ function line(b) {
   return `💳 الرصيد المتبقي في الحساب الإعلاني: ${Math.round(b.remaining).toLocaleString('en')} ج${h != null ? ` (يكفي حوالي ${h < 48 ? Math.max(0, Math.round(h)) + ' ساعة' : Math.round(h / 24) + ' يوم'} بالميزانيات الحالية)` : ''}`;
 }
 
-// بيتنادى كل ربع ساعة لكل حساب متسجل: لو الرصيد ≤ الحد → تنبيه مرة واحدة، ويتصفّر لما تشحن
+// تذكير مختصر بيتكرر لحد ما تشحن — جملة مختلفة كل مرة
+const REMINDERS = [
+  '⏰ لسه مشحنتش{nm}! الرصيد {r} ج بس',
+  '🔔 فكّرتك أهو — الرصيد{nm} {r} ج، اشحن قبل الإعلانات ما تقف',
+  '😬 الرصيد{nm} لسه {r} ج… يلا اشحن',
+  '⚠️ متنساش الشحن{nm} — فاضل {r} ج',
+  '💸 الحساب{nm} بيفضى: {r} ج. دوسة واحدة وتشحن',
+  '🚨 الرصيد{nm} {r} ج — الإعلانات قربت تقف',
+  '👀 لسه مستني الشحن{nm} — المتبقي {r} ج',
+  '📣 يا ريس الرصيد{nm} {r} ج، اشحن دلوقتي',
+  '⛽ البنزين قرب يخلص{nm}! {r} ج بس فاضلين',
+  '🙏 اشحن بقى{nm} — الرصيد {r} ج',
+];
+const ZERO = [
+  '🛑 الرصيد{nm} خلص — الإعلانات واقفة دلوقتي! اشحن',
+  '⛔ الإعلانات{nm} وقفت عشان الرصيد صفر — يلا اشحن',
+  '🚫 مفيش رصيد{nm} خالص، كل دقيقة بتضيع أوردرات',
+  '🔴 الحساب{nm} فاضي — اشحن عشان الإعلانات ترجع',
+];
+function reminderText(remaining, nm) {
+  const zero = remaining < 1;
+  const list = zero ? ZERO : REMINDERS;
+  const i = (Number(getState('balance_remind_idx')) || 0) % list.length;
+  setState('balance_remind_idx', String(i + 1));
+  return list[i].replace('{nm}', nm).replace('{r}', Math.round(remaining).toLocaleString('en'));
+}
+
+// بيتنادى كل ربع ساعة لكل حساب متسجل: لو الرصيد ≤ الحد → تنبيه، وبعدين تذكير كل balance_remind_min دقيقة لحد ما تشحن
 // بيرجع رصيد الحساب الأول، والحساب التاني في b.others
 async function check() {
   const res = [];
@@ -101,8 +128,17 @@ async function checkOne(acc) {
   const alerted = getState('balance_alerted' + sfx) === '1';
   if (b.remaining <= limit && !alerted) {
     setState('balance_alerted' + sfx, '1');
+    setState('balance_alerted_at' + sfx, String(Date.now()));
     const h = hoursLeft(b.remaining);
     await telegram.send(`🚨 الرصيد قرب يخلص${nm} — اشحن دلوقتي\n\n💳 المتبقي: ${Math.round(b.remaining).toLocaleString('en')} ج (الحد اللي محدده: ${limit} ج)${h != null ? `\n⏳ يكفي حوالي ${Math.max(0, Math.round(h * 10) / 10)} ساعة بالميزانيات الحالية` : ''}\n\n👇 دوس الزرار ← Add funds ← المبلغ ← فوري\nلما الرصيد يخلص الإعلانات${multi ? ' اللي على الحساب ده' : ' كلها'} هتقف.`, { ...topupButton(acc), cat: 'balance' }).catch((e) => log('error', e.message));
+  } else if (b.remaining <= limit && alerted) {
+    const every = Number(settings.get('balance_remind_min')) || 0;
+    const last = Number(getState('balance_alerted_at' + sfx)) || 0;
+    // سماحية دقيقتين علشان الفحص كل ربع ساعة ميتأخرش دورة كاملة
+    if (every > 0 && Date.now() - last >= (every - 2) * 60000) {
+      setState('balance_alerted_at' + sfx, String(Date.now()));
+      await telegram.send(reminderText(b.remaining, nm), { ...topupButton(acc), cat: 'balance' }).catch((e) => log('error', e.message));
+    }
   } else if (b.remaining > limit && alerted) {
     setState('balance_alerted' + sfx, '0');
     await telegram.send(`✅ الرصيد اتشحن${nm} — المتبقي دلوقتي ${Math.round(b.remaining).toLocaleString('en')} ج`, { cat: 'balance' }).catch(() => {});
@@ -110,4 +146,4 @@ async function checkOne(acc) {
   return b;
 }
 
-module.exports = { getBalance, check, line, parseMoney, hoursLeft, topupUrl, topupButton, sendTopup };
+module.exports = { reminderText, REMINDERS, ZERO, getBalance, check, line, parseMoney, hoursLeft, topupUrl, topupButton, sendTopup };

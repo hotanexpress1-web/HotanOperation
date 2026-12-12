@@ -41,6 +41,7 @@ const DEFAULTS = {
   spend_every_hours: '1',     // تقرير السحب لحد دلوقتي كل كام ساعة (0 = مقفول)
   day_end_time: '23:55',      // ميعاد تقرير آخر اليوم
   balance_alert_egp: '100',   // تنبيه لما رصيد الحساب الإعلاني يوصل للمبلغ ده (جنيه)
+  balance_remind_min: '30',   // تذكير بالشحن كل كام دقيقة لحد ما الرصيد يتشحن (0 = مرة واحدة بس)
   automation_enabled: '1',    // مفتاح رئيسي لإيقاف كل الأتمتة
   // ───── نظام الأوبريشن (operation.) ─────
   bosta_api_key: '',          // من داشبورد بوسطة ← Settings ← API Integration
