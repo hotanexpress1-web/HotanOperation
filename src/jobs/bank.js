@@ -226,8 +226,7 @@ function list(q, staff) {
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
   const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
-  const cover = db.prepare("SELECT thumb, CASE WHEN kind='image' THEN file END file FROM bank_media WHERE bank_id=? AND gone=0 AND (thumb IS NOT NULL OR (kind='image' AND file IS NOT NULL)) ORDER BY kind='video', ord LIMIT 1");
-  const cnt = db.prepare("SELECT COALESCE(SUM(kind='image'),0) images, COALESCE(SUM(kind='video'),0) videos FROM bank_media WHERE bank_id=? AND gone=0");
+  const media = db.prepare('SELECT id, kind, file, thumb FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
   const tabs = { new: 0, yes: 0, later: 0, no: 0, moved: 0 };
@@ -237,8 +236,8 @@ function list(q, staff) {
     ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products').get(),
     cats: db.prepare("SELECT DISTINCT category c FROM bank_products WHERE category IS NOT NULL ORDER BY 1 LIMIT 300").all().map((x) => x.c),
     rows: rows.map(({ prices, pid, ...r }) => {
-      const c = cover.get(r.id);
-      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, cover: c?.thumb || c?.file || null, ...cnt.get(r.id), moved: !!pid, result: pid && !staff ? result(pid) : null };
+      const m = media.all(r.id), images = m.filter((x) => x.kind === 'image').length;
+      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null };
     }),
   };
 }

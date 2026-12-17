@@ -86,13 +86,36 @@
       ${row('الصرف', egp(r.spend))}${row('الأوردرات', num(r.orders))}${r.messages ? row('الرسايل', num(r.messages)) : ''}
       ${row('تكلفة الأوردر', r.cpo == null ? '—' : egp(r.cpo))}${row('مكسب القطعة', r.margin == null ? '—' : egp(r.margin))}${row('إعلانات شغالة', num(r.live))}</dl></div>`;
   }
+  // الترتيب في كل حتة: صورة الغلاف ← الفيديوهات ← باقي الصور (علشان الفيديو ميستخباش ورا «+»)
+  function sorted(media) {
+    const cover = media.find((m) => m.kind === 'image' && (m.thumb || m.file)), rest = media.filter((m) => m !== cover);
+    return [...(cover ? [cover] : []), ...rest.filter((m) => m.kind === 'video'), ...rest.filter((m) => m.kind !== 'video')];
+  }
+  const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
+  const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
+  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
+  const SLOTS = 10;
+  function strip(media) {
+    if (media.length < 2) return '';
+    const n = media.length > SLOTS ? SLOTS - 1 : media.length;
+    return `<div class="bk-strip">${media.slice(0, n).map((m, i) => `<button type="button" data-i="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>`).join('')}${n < media.length ? `<button type="button" data-i="${n}" data-more class="bk-more" aria-label="كل الصور والفيديوهات">+${num(media.length - n)}</button>` : ''}</div>`;
+  }
+  // الصورة أو الفيديو بحجم الكارت. play = فيديو شغال من غير صوت (الماوس عليه)
+  function stage(m, play) {
+    if (!m) return '<span class="bk-pic">من غير صورة</span>';
+    if (m.kind === 'video' && m.file && play) return `<video class="bk-pic" src="${src(m.file)}"${m.thumb ? ` poster="${src(m.thumb)}"` : ''} muted autoplay loop playsinline></video>`;
+    const f = play && m.kind === 'image' && m.file ? m.file : small(m);
+    return (f ? `<img class="bk-pic" src="${src(f)}" alt="" loading="lazy">` : '<span class="bk-pic">الصورة لسه مترفعتش</span>') + (m.kind === 'video' ? '<i class="bk-play big" aria-hidden="true"></i>' : '');
+  }
   function card(p) {
+    p.media = sorted(p.media);
     const cost = p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
     return `<article class="bk-card" data-id="${p.id}">
+      <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
+      ${strip(p.media)}
       <button type="button" class="bk-open">
-        ${p.cover ? `<img class="bk-pic" src="${src(p.cover)}" alt="" loading="lazy">` : `<span class="bk-pic">${p.images || p.videos ? 'الصورة لسه مترفعتش' : 'من غير صورة'}</span>`}
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
           <span class="bk-cost">${cost}</span>${p.sell_price ? `<span class="bk-cost">البيع <b>${egp(p.sell_price)}</b></span>` : ''}
@@ -153,22 +176,96 @@
     const m = e.target.closest('[data-mark]');
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
+    else {
+      const t = e.target.closest('[data-i]'), p = BK.rows.find((r) => r.id === Number(c.dataset.id));
+      if (t && p) { const i = Number(t.dataset.i); rest(c); openBox(p.media, i, p.no_name ? '' : p.name); }
+    }
   });
+  // الماوس على صورة صغيرة ← تظهر في الكارت، وعلى فيديو ← يشتغل من غير صوت. لما الماوس يخرج من الكارت يرجع الغلاف
+  let hov = null, hovT;
+  function rest(c) {
+    clearTimeout(hovT);
+    const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), st = $('.bk-stage', c);
+    if (p && st && (st.dataset.i !== '0' || $('video', st))) { st.innerHTML = stage(p.media[0]); st.dataset.i = 0; }
+    $$('.bk-strip .on', c).forEach((x) => x.classList.remove('on'));
+    if (hov?.c === c) hov = null;
+  }
+  $('#bkList').addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const c = e.target.closest('.bk-card');
+    if (hov && hov.c !== c) rest(hov.c);
+    const t = c && e.target.closest('[data-i]:not([data-more])');
+    if (!t) return;
+    const i = Number(t.dataset.i);
+    if (hov && hov.c === c && hov.i === i) return;
+    clearTimeout(hovT);
+    hovT = setTimeout(() => {
+      const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), st = $('.bk-stage', c);
+      if (!p?.media[i]) return;
+      hov = { c, i };
+      st.innerHTML = stage(p.media[i], true); st.dataset.i = i;
+      $$('.bk-strip button', c).forEach((x) => x.classList.toggle('on', x.dataset.i === String(i)));
+    }, 90);
+  });
+  $('#bkList').addEventListener('pointerleave', () => { clearTimeout(hovT); if (hov) rest(hov.c); });
+
+  // ═════ العرض الكبير: الفيديو بيشتغل على طول بالصوت، والتنقل بالأسهم ═════
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="bkBox" class="bk-box"><div class="bk-box-top"><b id="bkBoxT" translate="no"></b><span id="bkBoxN"></span><button type="button" class="icon-btn" id="bkBoxX" aria-label="قفل">✕</button></div>
+    <div class="bk-box-main"><button type="button" class="bk-arrow" id="bkBoxP" aria-label="السابق">›</button><div id="bkBoxM"></div><button type="button" class="bk-arrow" id="bkBoxF" aria-label="التالي">‹</button></div>
+    <div class="bk-box-strip" id="bkBoxS"></div></dialog>`);
+  const box = $('#bkBox'), BX = { media: [], i: 0 };
+  function showBox(i) {
+    const n = BX.media.length, m = BX.media[BX.i = (i + n) % n], out = $('#bkBoxM');
+    $('#bkBoxN').textContent = `${num(BX.i + 1)} من ${num(n)}`;
+    for (const b of [$('#bkBoxP'), $('#bkBoxF')]) b.classList.toggle('hidden', n < 2);
+    $$('button', $('#bkBoxS')).forEach((b, k) => { b.classList.toggle('on', k === BX.i); if (k === BX.i) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    if (m.kind === 'video' && m.file) {
+      out.innerHTML = `<video src="${src(m.file)}"${m.thumb ? ` poster="${src(m.thumb)}"` : ''} controls autoplay playsinline></video>`;
+      const v = $('video', out);
+      v.addEventListener('error', () => { if (v.isConnected) out.innerHTML = `<p>المتصفح مش قادر يشغّل الفيديو ده — <a href="${src(m.file)}" download>نزّله</a></p>`; });
+      v.play().catch((e) => { if (e.name === 'NotAllowedError') { v.muted = true; v.play().catch(() => {}); } }); // المتصفح منع الصوت
+    } else {
+      const f = m.kind === 'image' && m.file ? m.file : m.thumb;
+      out.innerHTML = (f ? `<img src="${src(f)}" alt="">` : '') + (m.file ? '' : `<p>${m.kind === 'video' ? 'الفيديو لسه مترفعش' : 'الصورة لسه مترفعتش'}</p>`);
+    }
+  }
+  function openBox(media, i, title) {
+    if (!media.length) return;
+    BX.media = media;
+    $('#bkBoxT').textContent = title || '';
+    $('#bkBoxS').innerHTML = media.length > 1 ? media.map((m, k) => `<button type="button" data-i="${k}" aria-label="${label(m, k)}">${thumb(m, k)}</button>`).join('') : '';
+    if (!box.open) box.showModal();
+    showBox(i);
+  }
+  box.addEventListener('close', () => { $('#bkBoxM').innerHTML = ''; $('#bkBoxS').innerHTML = ''; });
+  box.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-i]');
+    if (t) showBox(Number(t.dataset.i));
+    else if (e.target.closest('#bkBoxP')) showBox(BX.i - 1);
+    else if (e.target.closest('#bkBoxF')) showBox(BX.i + 1);
+    else if (!e.target.closest('video, img, p')) box.close();
+  });
+  box.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault(); e.stopPropagation();
+    showBox(BX.i + (document.documentElement.dir === 'ltr' ? -step : step));
+  }, true);
 
   // ═════ تفاصيل المنتج: الصور والبيانات والنقل ═════
   const dlg = $('#bankDialog'), form = $('#bankForm'), el = form.elements;
   const DATA = ['name', 'category', 'sell_price', 'sizes', 'colors', 'description', 'creative_notes', 'note'];
   let dirty = false;
-  const big = (m) => (m.file ? (m.kind === 'video' ? `<video class="bk-big" src="${src(m.file)}" controls playsinline></video>` : `<img class="bk-big" src="${src(m.file)}" alt="">`)
-    : m.thumb ? `<img class="bk-big" src="${src(m.thumb)}" alt="">` : '<div class="bk-big">الملف لسه مترفعش</div>');
+  const big = (m, play) => `<button type="button" class="bk-stage" aria-label="كبّر">${stage(m, play || m.kind === 'image')}</button>`;
   async function openItem(id) {
     const p = await api('/bank/' + id);
-    BK.cur = p; dirty = false;
+    p.media = sorted(p.media);
+    BK.cur = p; BK.big = 0; dirty = false;
     $('#bkTitle').textContent = p.name; $('#bkErr').textContent = '';
     $('#bkInfo').innerHTML = `<div id="bkBig">${p.media.length ? big(p.media[0]) : ''}</div>
       ${p.media.length ? `<div class="bk-thumbs">${p.media.map((m, i) => `<div class="bk-th">
-        <button type="button" data-big="${i}" aria-label="${m.kind === 'video' ? 'فيديو' : 'صورة'} ${i + 1}">${m.thumb || (m.kind === 'image' && m.file) ? `<img src="${src(m.thumb || m.file)}" alt="" loading="lazy">` : m.kind === 'video' ? 'فيديو' : 'صورة'}</button>
-        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.kind === 'video' ? `<span class="vb">🎬${m.file ? '' : ' لسه'}</span>` : ''}</div>`).join('')}</div>` : ''}
+        <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
+        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}</div>`).join('')}</div>` : ''}
       <div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
@@ -223,7 +320,19 @@
   });
   // اتقفلت النافذة وفيه كلام متحفظش ← يتحفظ لوحده
   dlg.addEventListener('close', () => { $('#bkBig').innerHTML = ''; if (dirty && BK.cur && !BK.cur.moved) save().then(() => { toast('اتحفظ ✅'); return load(); }).catch(fail); });
-  $('#bkInfo').addEventListener('click', (e) => { const b = e.target.closest('[data-big]'); if (b) $('#bkBig').innerHTML = big(BK.cur.media[Number(b.dataset.big)]); });
+  $('#bkInfo').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-big]'), i = b ? Number(b.dataset.big) : e.target.closest('#bkBig') ? BK.big : -1;
+    if (i < 0 || !BK.cur.media[i]) return;
+    $('#bkBig video')?.pause();
+    openBox(BK.cur.media, i, BK.cur.no_name ? '' : BK.cur.name);
+  });
+  $('#bkInfo').addEventListener('pointerover', (e) => {
+    const b = e.pointerType === 'mouse' && e.target.closest('[data-big], #bkBig');
+    if (!b) return;
+    const i = 'big' in b.dataset ? Number(b.dataset.big) : BK.big, m = BK.cur.media[i];
+    if (!m || (i === BK.big && (m.kind === 'image' || $('#bkBig video')))) return;
+    BK.big = i; $('#bkBig').innerHTML = big(m, true);
+  });
   $('#bkActs').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (b) act(b, async () => { await mark([BK.cur.id], b.dataset.mark); dlg.close(); }); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!BK.cur.moved) $('#bkSave').click(); }); // Enter = حفظ
   $('#bkGo')?.addEventListener('click', async (e) => {
