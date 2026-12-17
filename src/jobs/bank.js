@@ -46,13 +46,18 @@ CREATE TABLE IF NOT EXISTS bank_media (
 );
 CREATE INDEX IF NOT EXISTS idx_bank_status ON bank_products (status, last_seen);
 CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
+{ // بيانات بيكمّلها الموظف (من الأوبريشن) أو الأدمن — بتتنقل مع المنتج
+  const have = new Set(db.prepare('PRAGMA table_info(bank_products)').all().map((c) => c.name));
+  for (const [c, t] of Object.entries({ sell_price: 'REAL', category: 'TEXT', sizes: 'TEXT', colors: 'TEXT', description: 'TEXT', creative_notes: 'TEXT', edited_by: 'TEXT', edited_at: 'TEXT', done_by: 'TEXT', done_at: 'TEXT' }))
+    if (!have.has(c)) db.exec(`ALTER TABLE bank_products ADD COLUMN ${c} ${t}`);
+}
 
 const json = (s, d = []) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const str = (s, n) => String(s ?? '').slice(0, n);
 const latin = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const toNum = (s) => { const t = latin(s).replace(/٫/g, '.').replace(/[^\d.]/g, ''); return t && Number.isFinite(Number(t)) ? Number(t) : null; };
 const normal = (s) => latin(s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064b-\u065f\u0640]/g, '');
-const searchOf = (r) => normal([r.ref, r.name, r.variant, r.code, ...json(r.posts).map((p) => p.text)].join(' ')).slice(0, 4000);
+const searchOf = (r) => normal([r.ref, r.name, r.variant, r.code, r.category, ...json(r.posts).map((p) => p.text)].join(' ')).slice(0, 4000);
 const freeBytes = () => { try { const s = fs.statfsSync(DATA_DIR); return s.bavail * s.bsize; } catch { return Infinity; } };
 const get = (id) => { const r = db.prepare('SELECT * FROM bank_products WHERE id=?').get(Number(id)); if (!r) throw new Error('المنتج مش موجود في البنك'); return r; };
 
@@ -96,7 +101,7 @@ const importRows = db.transaction((source, rows) => {
       posts: JSON.stringify((r.posts || []).slice(0, 6).map((p) => ({ id: Number(p.id), date: str(p.date, 19), text: str(p.text, 2500) }))),
     };
     const noName = cur?.name_edited ? 0 : +/^منتج من البوست/.test(v.name);
-    const tail = [v.ref, v.name, noName, v.variant, v.code, v.cost, v.cost_min, v.prices, v.posts, Number(r.posts_n) || 1, str(r.date, 19), str(r.price_date, 19) || null, searchOf(v)];
+    const tail = [v.ref, v.name, noName, v.variant, v.code, v.cost, v.cost_min, v.prices, v.posts, Number(r.posts_n) || 1, str(r.date, 19), str(r.price_date, 19) || null, searchOf({ ...v, category: cur?.category })];
     let id;
     if (cur) {
       for (const o of old.slice(1)) if (!o.product_id) { // سجلين اتدمجوا في الكتالوج الجديد
@@ -115,18 +120,16 @@ const importRows = db.transaction((source, rows) => {
 
 // ───── رفع الملفات: اسم الخانة f<رقم> (الملف الأصلي) أو t<رقم> (المعاينة الصغيرة) ─────
 const FIELD = /^([ft])(\d+)$/;
+// النوع من الامتداد: المتصفح أحيانًا مبيبعتش نوع ملفات MOV
+const EXT = { '.jpg': 'image', '.jpeg': 'image', '.png': 'image', '.webp': 'image', '.mp4': 'video', '.mov': 'video', '.m4v': 'video', '.webm': 'video' };
+const extOf = (f) => path.extname(f.originalname || '').toLowerCase();
 const upload = multer({
   storage: multer.diskStorage({
     destination: DIR,
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname || '').toLowerCase();
-      const ok = file.mimetype.startsWith('video/') ? (['.mp4', '.mov', '.m4v', '.webm'].includes(ext) ? ext : '.mp4')
-        : file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-      cb(null, `${file.fieldname}_${crypto.randomBytes(5).toString('hex')}${ok}`);
-    },
+    filename: (req, file, cb) => cb(null, `${file.fieldname}_${crypto.randomBytes(5).toString('hex')}${extOf(file)}`),
   }),
   limits: { fileSize: 95 * 1024 * 1024, files: 20 },
-  fileFilter: (req, file, cb) => cb(null, FIELD.test(file.fieldname) && /^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm|x-m4v))$/.test(file.mimetype)),
+  fileFilter: (req, file, cb) => cb(null, FIELD.test(file.fieldname) && !!EXT[extOf(file)]),
 });
 const unlink = (f) => { if (f) fs.rmSync(path.join(DIR, path.basename(f)), { force: true }); };
 function saveFiles(files) {
@@ -134,7 +137,7 @@ function saveFiles(files) {
   for (const f of files) {
     const [, t, id] = f.fieldname.match(FIELD);
     const m = db.prepare('SELECT * FROM bank_media WHERE id=?').get(Number(id));
-    const isVid = f.mimetype.startsWith('video/');
+    const isVid = EXT[extOf(f)] === 'video';
     if (!m || (t === 't' ? isVid : isVid !== (m.kind === 'video'))) { unlink(f.filename); continue; }
     const col = t === 'f' ? 'file' : 'thumb';
     db.prepare(`UPDATE bank_media SET ${col}=? WHERE id=?`).run(f.filename, m.id);
@@ -161,7 +164,8 @@ function where(q, withTab = true) {
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.since || '')) { w.push('b.last_seen>=?'); a.push(q.since); }
-  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}` }[q.gap];
+  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL' }[q.gap];
+  if (q.cat) { w.push('b.category=?'); a.push(str(q.cat, 60)); }
   if (gap) w.push(gap);
   return { sql: w.length ? ' WHERE ' + w.join(' AND ') : '', a };
 }
@@ -182,12 +186,13 @@ function result(pid) {
 }
 
 const PAGE = 48;
-function list(q) {
+// staff = الموظف من الأوبريشن: من غير أرقام الإعلانات والمكسب
+function list(q, staff) {
   const tab = [...STATUSES, 'moved', 'all'].includes(q.tab) ? q.tab : 'new';
   const f = where({ ...q, tab });
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
-  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
+  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
   const cover = db.prepare("SELECT thumb, CASE WHEN kind='image' THEN file END file FROM bank_media WHERE bank_id=? AND (thumb IS NOT NULL OR (kind='image' AND file IS NOT NULL)) ORDER BY kind='video', ord LIMIT 1");
   const cnt = db.prepare("SELECT COALESCE(SUM(kind='image'),0) images, COALESCE(SUM(kind='video'),0) videos FROM bank_media WHERE bank_id=?");
   // أعداد التابات بنفس الفلاتر
@@ -196,22 +201,24 @@ function list(q) {
   for (const r of db.prepare(`SELECT CASE WHEN p.id IS NOT NULL THEN 'moved' ELSE b.status END t, COUNT(*) n ${FROM}${g.sql} GROUP BY 1`).all(...g.a)) tabs[r.t] = r.n;
   return {
     offset, page: PAGE, tabs, total: tab === 'all' ? Object.values(tabs).reduce((x, y) => x + y, 0) : tabs[tab],
-    bank: db.prepare('SELECT COUNT(*) n FROM bank_products').get().n,
+    ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products').get(),
+    cats: db.prepare("SELECT DISTINCT category c FROM bank_products WHERE category IS NOT NULL ORDER BY 1 LIMIT 300").all().map((x) => x.c),
     rows: rows.map(({ prices, pid, ...r }) => {
       const c = cover.get(r.id);
-      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, cover: c?.thumb || c?.file || null, ...cnt.get(r.id), result: pid ? result(pid) : null };
+      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, cover: c?.thumb || c?.file || null, ...cnt.get(r.id), moved: !!pid, result: pid && !staff ? result(pid) : null };
     }),
   };
 }
 
-function detail(id) {
+function detail(id, staff) {
   const r = get(id);
   const posts = json(r.posts);
   const { search, ...rest } = r;
+  const moved = !!(r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id));
   return {
-    ...rest, prices: json(r.prices), posts, description: posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || '', // أوفى بوست
+    ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
     media: db.prepare('SELECT id, key, kind, file, thumb FROM bank_media WHERE bank_id=? ORDER BY ord').all(r.id),
-    result: r.product_id ? result(r.product_id) : null,
+    moved, result: moved && !staff ? result(r.product_id) : null,
   };
 }
 
@@ -224,15 +231,26 @@ const setStatus = db.transaction((ids, status) => {
   return { changed: n };
 });
 
-function edit(id, b) {
-  const r = get(id);
+const composed = (r) => [r.name, r.name_edited ? '' : r.variant].filter(Boolean).join(' — ');
+function edit(id, b, who) {
+  const r = get(id), f = {};
+  if (r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id)) throw new Error('المنتج ده اتنقل خلاص — بيتعدل من كارت المنتج في الرئيسية');
   if ('name' in b) {
     const name = str(b.name, 200).trim();
     if (!name) throw new Error('اكتب اسم المنتج');
-    if (name !== r.name) db.prepare('UPDATE bank_products SET name=?, name_edited=1, no_name=0, search=? WHERE id=?').run(name, searchOf({ ...r, name }), r.id);
+    if (name !== composed(r)) Object.assign(f, { name, name_edited: 1, no_name: 0 });
   }
-  if ('note' in b) db.prepare('UPDATE bank_products SET note=? WHERE id=?').run(str(b.note, 500).trim() || null, r.id);
-  return { ok: true, message: 'اتحفظ ✅' };
+  if ('sell_price' in b) {
+    f.sell_price = b.sell_price === '' || b.sell_price == null ? null : toNum(b.sell_price);
+    if (b.sell_price && !f.sell_price) throw new Error('سعر البيع: رقم');
+  }
+  for (const [k, n] of Object.entries({ category: 60, sizes: 300, colors: 300, description: 4000, creative_notes: 2000, note: 500 })) if (k in b) f[k] = str(b[k], n).trim() || (k === 'description' ? '' : null);
+  if (b.done && (f.no_name ?? r.no_name)) throw new Error('اكتب اسم المنتج الأول');
+  if ('done' in b) Object.assign(f, b.done ? { done_by: who, done_at: new Date().toISOString() } : { done_by: null, done_at: null });
+  Object.assign(f, { edited_by: who, edited_at: new Date().toISOString(), search: searchOf({ ...r, ...f }) });
+  const keys = Object.keys(f);
+  db.prepare(`UPDATE bank_products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => f[k]), r.id);
+  return { ok: true, message: b.done ? '✔️ اتحفظ وخلصت بياناته' : 'اتحفظ ✅' };
 }
 
 // ───── النقل لمنتجات الإعلانات (مقفول دايمًا — مفيش إعلان بيشتغل لوحده) ─────
@@ -252,6 +270,9 @@ function move(id, b, createProduct) {
       const p = createProduct({
         name: String(b.name).trim(), price: String(price), old_price: toNum(b.old_price) ? String(toNum(b.old_price)) : '', unit_cost: cost,
         description: str(b.description, 4000).trim(), se_branch: String(b.se_branch), ad_goal: b.ad_goal,
+        sizes: str(b.sizes, 300).trim(), colors: str(b.colors, 300).trim(), creative_notes: str(b.creative_notes, 2000).trim(),
+        // مقاسات الأدوات مش مقاسات هدوم: من غير كده السيستم هيعتبره ملابس (حساب الملابس + سؤال الوزن)
+        ...(str(b.sizes, 300).trim() ? { meta_acc: '2', ask_weight: '0' } : {}),
         // فيديوهات المورد اتنقلت ← المنتج يستخدمها بدل الـ slideshow
         ...(media.some((m) => m.kind === 'video') ? { video_mode: 'own' } : {}),
       });
@@ -272,11 +293,12 @@ function move(id, b, createProduct) {
   }
 }
 
+const body = (req) => req.body || {};
 function mount(app, { wrap, createProduct }) {
   app.get('/api/bank', wrap((req) => list(req.query)));
   app.get('/api/bank/space', wrap(() => ({ free: Math.max(0, freeBytes() - RESERVE) })));
   app.post('/api/bank/import', wrap((req) => {
-    const source = str(req.body.source, 80).trim();
+    const source = str(body(req).source, 80).trim();
     if (!source || !Array.isArray(req.body.rows)) throw new Error('بيانات الكتالوج ناقصة');
     return importRows(source, req.body.rows.slice(0, 200));
   }));
@@ -284,12 +306,18 @@ function mount(app, { wrap, createProduct }) {
     if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص — الرفع وقف' });
     upload.any()(req, res, (e) => (e ? res.status(400).json({ error: 'الملف مترفعش: ' + e.message }) : next()));
   }, wrap((req) => saveFiles(req.files || [])));
-  app.post('/api/bank/status', wrap((req) => setStatus(req.body.ids, req.body.status)));
-  // فيديوهات اللي عليهم «هنجربه» ولسه مترفعتش
-  app.get('/api/bank/videos', wrap(() => db.prepare(`SELECT m.id, m.key ${FROM} JOIN bank_media m ON m.bank_id=b.id WHERE b.status='yes' AND p.id IS NULL AND m.kind='video' AND m.file IS NULL`).all()));
+  app.post('/api/bank/status', wrap((req) => setStatus(body(req).ids, body(req).status)));
   app.get('/api/bank/:id', wrap((req) => detail(req.params.id)));
-  app.put('/api/bank/:id', wrap((req) => edit(req.params.id, req.body || {})));
-  app.post('/api/bank/:id/move', wrap((req) => move(req.params.id, req.body || {}, createProduct)));
+  app.put('/api/bank/:id', wrap((req) => edit(req.params.id, body(req), 'الأدمن')));
+  app.post('/api/bank/:id/move', wrap((req) => move(req.params.id, body(req), createProduct)));
+}
+// للموظف (الأوبريشن): يشوف ويكمّل البيانات ويفرز بس — من غير رفع ولا نقل ولا أرقام إعلانات
+function mountStaff(router, { wrap, need }) {
+  const staff = (fn) => wrap((req) => { need(req, 'bank'); return fn(req); });
+  router.get('/api/bank', staff((req) => list(req.query, true)));
+  router.post('/api/bank/status', staff((req) => setStatus(body(req).ids, body(req).status)));
+  router.get('/api/bank/:id', staff((req) => detail(req.params.id, true)));
+  router.put('/api/bank/:id', staff((req) => edit(req.params.id, body(req), req.user.name)));
 }
 
-module.exports = { mount, cleanText };
+module.exports = { mount, mountStaff, DIR };

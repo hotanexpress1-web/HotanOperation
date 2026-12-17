@@ -175,6 +175,12 @@ router.get('/api/stock-excel', wrap((req, res) => {
   sendXlsx(res, `المخزون ${cairoDay()}.xlsx`, [{ name: 'المخزون', columns: [{ header: 'المنتج', width: 26 }, { header: 'اللون' }, { header: 'المقاس' }, { header: 'الكمية' }, { header: 'قيمة الشراء', money: true }, { header: 'الباتشات (الباقي × السعر)', width: 40 }, { header: 'سعر البيع', money: true }], rows }]);
 }));
 
+// ───── بنك المنتجات (كتالوج المورد: الموظف يشوف الصور والفيديوهات ويكمّل البيانات) ─────
+const bank = require('../jobs/bank');
+bank.mountStaff(router, { wrap, need });
+// على operation.<الدومين> مفيش /media بتاع اللوحة
+router.use('/media/bank', express.static(bank.DIR, { maxAge: '7d', index: false }), (req, res) => res.status(404).end());
+
 // ───── الإعدادات (الأدمن) ─────
 const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock'];
 router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k)])); }));
@@ -192,6 +198,7 @@ const noCache = { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.
 // أيقونة التاب (favicon) — نفس أيقونة المنصة من public/
 for (const f of ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png']) router.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'public, max-age=604800'); res.sendFile(path.join(PUB, f)); });
 router.get('/style.css', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'style.css')); });
+router.get('/bank.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'bank.js')); });
 router.get('/i18n.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'i18n.js')); });
 router.use(express.static(path.join(PUB, 'ops'), { index: 'index.html', ...noCache }));
 router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));

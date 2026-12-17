@@ -145,6 +145,7 @@ const SECTIONS = [
   { key: 'dashboard', t: 'الداشبورد', icon: '📊' },
   { key: 'users', t: 'المستخدمين', icon: '👥' },
   { key: 'stock', t: 'المخزون', icon: '📦' },
+  { key: 'bank', t: 'بنك المنتجات', icon: '🗂' },
   { key: 'invoices', t: 'تسجيل الأوردر', icon: '🧾' },
   { key: 'confirm', t: 'تأكيد الأوردرات', icon: '📞' },
   { key: 'print', t: 'طباعة الأوردرات', icon: '🖨' },
@@ -155,7 +156,7 @@ const SECTIONS = [
   { key: 'accounts', t: 'الحسابات', icon: '💰' },
 ];
 // الأقسام اللي اتبنت لحد دلوقتي (الباقي بيظهر «قريبًا»)
-const BUILT = ['users', 'stock'];
+const BUILT = ['users', 'stock', 'bank'];
 
 // ───── الوقت ─────
 const nowUtc = () => new Date().toISOString().slice(0, 19).replace('T', ' ');

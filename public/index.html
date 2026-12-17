@@ -154,40 +154,7 @@
     </section>
 
     <!-- بنك المنتجات: كتالوج المورد للفرز -->
-    <section data-page="bank" class="hidden">
-      <div class="row-head">
-        <div>
-          <h2>بنك المنتجات</h2>
-          <div class="muted" id="bkSub">كتالوج المورد للفرز — مفيش حاجة هنا بتتنشر غير لما تنقلها بنفسك</div>
-        </div>
-        <div class="actions">
-          <button class="btn hidden" id="bkVids">🎬 ارفع فيديوهات اللي هنجربهم</button>
-          <button class="btn primary" id="bkPick">📁 ارفع فولدر الكتالوج</button>
-          <input type="file" id="bkFolder" class="hidden" webkitdirectory multiple>
-        </div>
-      </div>
-      <div id="bkUp" class="bk-up hidden" role="status"><div class="bk-up-row"><b id="bkUpT"></b><button class="btn small ghost" id="bkStop">وقّف</button></div><div class="bk-track"><i id="bkBar"></i></div><small class="muted" id="bkUpS"></small></div>
-      <div class="seg bk-tabs" id="bkTabs">
-        <button data-v="new" class="on">لسه <small></small></button>
-        <button data-v="yes">✅ هنجربه <small></small></button>
-        <button data-v="later">⏳ بعدين <small></small></button>
-        <button data-v="no">❌ لأ <small></small></button>
-        <button data-v="moved">🚀 اتنقل <small></small></button>
-      </div>
-      <form id="bkFilters" class="bk-filters">
-        <input name="q" type="search" placeholder="دوّر بالاسم أو الكود أو رقم السجل…" aria-label="بحث">
-        <input name="min" type="number" min="0" inputmode="numeric" placeholder="التكلفة من" aria-label="التكلفة من">
-        <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
-        <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
-        <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="ready">الكامل (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option></select>
-        <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
-      </form>
-      <div id="bkList" class="bk-grid"></div>
-      <div class="bk-foot hidden" id="bkFoot">
-        <button class="btn" id="bkPrev">السابق</button><span class="muted" id="bkPos"></span><button class="btn" id="bkNext">التالي</button>
-        <button class="btn danger" id="bkRest"></button>
-      </div>
-    </section>
+    <section data-page="bank" class="hidden"></section>
 
     <!-- منتجات الموقع (إظهار/إخفاء) -->
     <section data-page="store" class="hidden">
@@ -536,42 +503,6 @@
       <div class="actions">
         <button class="btn primary" value="ok" id="askOk">تمام</button>
         <button class="btn ghost" value="cancel" id="askCancel" formnovalidate>إلغاء</button>
-      </div>
-    </div>
-  </form>
-</dialog>
-
-<!-- بنك المنتجات: تفاصيل المنتج + نقله لمنتجات الإعلانات -->
-<dialog id="bankDialog" class="dlg bk-dlg">
-  <form method="dialog" class="dlg-form" id="bankForm">
-    <div class="dlg-head">
-      <h3 id="bkTitle" translate="no"></h3>
-      <button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="dlg-body">
-      <div id="bkInfo"></div>
-      <div id="bkMove">
-        <label>اسم المنتج<input name="name" required></label>
-        <div class="three">
-          <label>سعر البيع<input name="price" type="number" min="1" step="0.01" inputmode="decimal"></label>
-          <label>السعر قبل الخصم<input name="old_price" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>تكلفة القطعة<input name="unit_cost" type="number" min="0" step="0.01" inputmode="decimal"></label>
-        </div>
-        <p class="bk-profit" id="bkProfit"></p>
-        <div class="two">
-          <label>🧾 فرع Stores Empire<select name="se_branch"><option value="" selected disabled hidden>— اختار الفرع —</option><option value="0">الفرع الافتراضي (من الإعدادات)</option></select></label>
-          <label>الإعلان يودّي على<select name="ad_goal"><option value="website">🛒 موقع Shopify</option><option value="messages">💬 رسايل (ماسنجر/واتساب)</option></select></label>
-        </div>
-        <label>الوصف — أسعار المورد متشالة منه، راجعه قبل النقل<textarea name="description" rows="4"></textarea></label>
-      </div>
-    </div>
-    <div class="dlg-foot">
-      <p id="bkErr" class="form-err"></p>
-      <div class="actions" id="bkActs">
-        <button type="button" class="btn primary" id="bkGo">🚀 انقله للمنتجات</button>
-        <button type="button" class="btn" data-mark="yes">✅ هنجربه</button>
-        <button type="button" class="btn" data-mark="later">⏳ بعدين</button>
-        <button type="button" class="btn" data-mark="no">❌ لأ</button>
       </div>
     </div>
   </form>

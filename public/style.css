@@ -858,7 +858,7 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-tabs { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .bk-tabs button { white-space: nowrap; }
 .bk-tabs small { color: var(--faint); font-weight: var(--fw-medium); }
-.bk-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(90px, .8fr)) repeat(3, minmax(140px, 1.2fr)); gap: 8px; margin: 10px 0 14px; }
+.bk-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(90px, .8fr)) repeat(4, minmax(120px, 1.1fr)); gap: 8px; margin: 10px 0 14px; }
 .bk-filters > * { margin: 0; min-width: 0; font-size: var(--fs-sm); }
 .bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .bk-grid .empty { grid-column: 1 / -1; }
@@ -891,6 +891,8 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-up-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .bk-track { height: 6px; border-radius: var(--radius-pill); background: var(--panel3); overflow: hidden; margin: 8px 0 6px; }
 .bk-track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.bk-move { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 0; }
+.bk-move legend { padding: 0 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 dialog.bk-dlg { width: min(760px, 100%); }
 .bk-big { width: 100%; height: min(32vh, 280px); object-fit: contain; background: var(--panel2); border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--faint); }
 .bk-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin: 10px 0; }
@@ -915,5 +917,6 @@ dialog.bk-dlg { width: min(760px, 100%); }
   .bk-foot .danger { margin-inline-start: 0; width: 100%; }
   .bk-dlg .dlg-foot .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .bk-dlg .dlg-foot .actions .btn { min-width: 0; padding-inline: 4px; }
-  .bk-dlg #bkGo { grid-column: 1 / -1; }
+  .bk-dlg #bkDone { grid-column: 1 / 3; }
+  .bk-dlg #bkGo { width: 100%; }
 }
