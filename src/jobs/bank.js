@@ -50,6 +50,8 @@ CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
   const have = new Set(db.prepare('PRAGMA table_info(bank_products)').all().map((c) => c.name));
   for (const [c, t] of Object.entries({ sell_price: 'REAL', category: 'TEXT', sizes: 'TEXT', colors: 'TEXT', description: 'TEXT', creative_notes: 'TEXT', edited_by: 'TEXT', edited_at: 'TEXT', done_by: 'TEXT', done_at: 'TEXT' }))
     if (!have.has(c)) db.exec(`ALTER TABLE bank_products ADD COLUMN ${c} ${t}`);
+  // gone: ملف مكرر اتشال من الكتالوج الجديد — بيختفي من غير ما يتمسح
+  if (!db.prepare('PRAGMA table_info(bank_media)').all().some((c) => c.name === 'gone')) db.exec('ALTER TABLE bank_media ADD COLUMN gone INTEGER NOT NULL DEFAULT 0');
 }
 
 const json = (s, d = []) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -75,6 +77,40 @@ function cleanText(text, source) {
   }).join('\n').slice(0, 2000);
 }
 
+// دمج سجل في سجل: العلامة الأقوى بتفضل، والخانات الفاضية بتتملى من التاني، والملاحظات المختلفة بتتحفظ الاتنين
+const rank = (r) => (r.product_id ? 4 : 0) + (r.status !== 'new' ? 2 : 0) + (r.edited_at ? 1 : 0);
+function mergeInto(cur, o) {
+  if (o.name_edited && !cur.name_edited) Object.assign(cur, { name: o.name, name_edited: 1 });
+  for (const k of ['sell_price', 'category', 'sizes', 'colors', 'description', 'edited_by', 'edited_at', 'done_by', 'done_at']) cur[k] ??= o[k];
+  for (const k of ['note', 'creative_notes']) if (o[k] && !String(cur[k] || '').includes(o[k])) cur[k] = [cur[k], o[k]].filter(Boolean).join('\n');
+  db.prepare('UPDATE bank_products SET name_edited=?, sell_price=?, category=?, sizes=?, colors=?, description=?, edited_by=?, edited_at=?, done_by=?, done_at=?, note=?, creative_notes=? WHERE id=?')
+    .run(cur.name_edited, cur.sell_price, cur.category, cur.sizes, cur.colors, cur.description, cur.edited_by, cur.edited_at, cur.done_by, cur.done_at, cur.note, cur.creative_notes, cur.id);
+  db.prepare('UPDATE bank_media SET bank_id=? WHERE bank_id=?').run(cur.id, o.id);
+  db.prepare('DELETE FROM bank_products WHERE id=?').run(o.id);
+}
+
+// بعد آخر دفعة: اللي اتشال من الكتالوج (في نفس مدى رسايله) — الملفات المكررة تختفي، والسجل اللي محدش لمسه يتشال
+const finish = db.transaction((source, refs, keys) => {
+  const R = new Set(refs.map(Number)), K = new Set(keys.map(String));
+  if (!R.size || !K.size) throw new Error('بيانات الكتالوج ناقصة');
+  const mids = [...K].map((k) => parseInt(k, 10)), from = mids.reduce((a, b) => Math.min(a, b)), to = mids.reduce((a, b) => Math.max(a, b));
+  const hide = db.prepare('UPDATE bank_media SET gone=1 WHERE id=?');
+  let hidden = 0, removed = 0;
+  for (const m of db.prepare('SELECT id, key FROM bank_media WHERE source=? AND gone=0').all(source)) {
+    const mid = parseInt(m.key, 10);
+    if (mid >= from && mid <= to && !K.has(m.key)) { hide.run(m.id); hidden++; }
+  }
+  for (const r of db.prepare("SELECT id, ref FROM bank_products WHERE source=? AND ref BETWEEN ? AND ? AND status='new' AND product_id IS NULL AND edited_at IS NULL").all(source, from, to)) {
+    if (R.has(r.ref)) continue;
+    const files = db.prepare('SELECT file, thumb FROM bank_media WHERE bank_id=?').all(r.id);
+    db.prepare('DELETE FROM bank_media WHERE bank_id=?').run(r.id);
+    db.prepare('DELETE FROM bank_products WHERE id=?').run(r.id);
+    for (const f of files) { unlink(f.file); unlink(f.thumb); }
+    removed++;
+  }
+  return { hidden, removed };
+});
+
 // دفعة من الكتالوج (اللوحة بتبعتها على دفعات). بترجّع الملفات اللي لسه ناقصة علشان تترفع
 const importRows = db.transaction((source, rows) => {
   const out = { added: 0, updated: 0, media: [] };
@@ -83,14 +119,15 @@ const importRows = db.transaction((source, rows) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const upd = db.prepare(`UPDATE bank_products SET ref=?, name=?, no_name=?, variant=?, code=?, cost=?, cost_min=?, prices=?, posts=?, posts_n=?, last_seen=?, price_date=?, search=? WHERE id=?`);
   const med = db.prepare(`INSERT INTO bank_media (bank_id, source, key, kind, ord) VALUES (?,?,?,?,?)
-    ON CONFLICT(source, key) DO UPDATE SET bank_id=excluded.bank_id, kind=excluded.kind, ord=excluded.ord RETURNING id, file, thumb`);
+    ON CONFLICT(source, key) DO UPDATE SET bank_id=excluded.bank_id, kind=excluded.kind, ord=excluded.ord, gone=0 RETURNING id, file, thumb`);
   for (const r of rows) {
     const ref = Number(r.ref);
     if (!Number.isSafeInteger(ref) || !r.name) continue;
     // نفس المنتج من رفع قديم: رقم سجله القديم بيبقى واحد من بوستات السجل الجديد
     const old = [...new Set([ref, ...(r.ids || []).map(Number)])].map((i) => byRef.get(source, i)).filter(Boolean)
-      .sort((a, b) => (b.product_id ? 2 : b.status !== 'new' ? 1 : 0) - (a.product_id ? 2 : a.status !== 'new' ? 1 : 0));
+      .sort((a, b) => rank(b) - rank(a) || (b.ref === ref) - (a.ref === ref));
     const cur = old[0];
+    if (cur) for (const o of old.slice(1)) if (!o.product_id) mergeInto(cur, o); // سجلات اتدمجت في الكتالوج الجديد
     const main = (r.prices || []).filter((p) => p.main && Number(p.price) > 0);
     // «سعر الدستة» = سعر الـ 12 قطعة مع بعض
     const unit = main.map((p) => +(p.basis === 'سعر الدستة' ? p.price / 12 : p.price).toFixed(2));
@@ -104,10 +141,6 @@ const importRows = db.transaction((source, rows) => {
     const tail = [v.ref, v.name, noName, v.variant, v.code, v.cost, v.cost_min, v.prices, v.posts, Number(r.posts_n) || 1, str(r.date, 19), str(r.price_date, 19) || null, searchOf({ ...v, category: cur?.category })];
     let id;
     if (cur) {
-      for (const o of old.slice(1)) if (!o.product_id) { // سجلين اتدمجوا في الكتالوج الجديد
-        db.prepare('UPDATE bank_media SET bank_id=? WHERE bank_id=?').run(cur.id, o.id);
-        db.prepare('DELETE FROM bank_products WHERE id=?').run(o.id);
-      }
       upd.run(...tail, cur.id); id = cur.id; out.updated++;
     } else { id = Number(ins.run(source, ...tail).lastInsertRowid); out.added++; }
     (r.media || []).slice(0, 100).forEach((m, i) => {
@@ -150,7 +183,7 @@ function saveFiles(files) {
 // ───── القايمة والفلاتر ─────
 // in_bank: لسه في البنك (متنقلش، أو المنتج اللي اتنقل ليه اتمسح نهائي)
 const FROM = 'FROM bank_products b LEFT JOIN products p ON p.id=b.product_id';
-const IMG = "EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.kind='image')";
+const IMG = "EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='image')";
 const SORTS = { recent: 'b.last_seen DESC, b.id DESC', cheap: 'b.cost IS NULL, b.cost, b.id', dear: 'b.cost IS NULL, b.cost DESC, b.id', repeat: 'b.posts_n DESC, b.last_seen DESC, b.id' };
 
 function where(q, withTab = true) {
@@ -193,8 +226,8 @@ function list(q, staff) {
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
   const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
-  const cover = db.prepare("SELECT thumb, CASE WHEN kind='image' THEN file END file FROM bank_media WHERE bank_id=? AND (thumb IS NOT NULL OR (kind='image' AND file IS NOT NULL)) ORDER BY kind='video', ord LIMIT 1");
-  const cnt = db.prepare("SELECT COALESCE(SUM(kind='image'),0) images, COALESCE(SUM(kind='video'),0) videos FROM bank_media WHERE bank_id=?");
+  const cover = db.prepare("SELECT thumb, CASE WHEN kind='image' THEN file END file FROM bank_media WHERE bank_id=? AND gone=0 AND (thumb IS NOT NULL OR (kind='image' AND file IS NOT NULL)) ORDER BY kind='video', ord LIMIT 1");
+  const cnt = db.prepare("SELECT COALESCE(SUM(kind='image'),0) images, COALESCE(SUM(kind='video'),0) videos FROM bank_media WHERE bank_id=? AND gone=0");
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
   const tabs = { new: 0, yes: 0, later: 0, no: 0, moved: 0 };
@@ -217,7 +250,7 @@ function detail(id, staff) {
   const moved = !!(r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id));
   return {
     ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
-    media: db.prepare('SELECT id, key, kind, file, thumb FROM bank_media WHERE bank_id=? ORDER BY ord').all(r.id),
+    media: db.prepare('SELECT id, key, kind, file, thumb FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id),
     moved, result: moved && !staff ? result(r.product_id) : null,
   };
 }
@@ -263,7 +296,7 @@ function move(id, b, createProduct) {
   if (!price) throw new Error('اكتب سعر البيع');
   if (b.se_branch === undefined || b.se_branch === null || b.se_branch === '') throw new Error('اختار فرع Stores Empire');
   const want = new Set((b.media || []).map(Number));
-  const media = db.prepare('SELECT * FROM bank_media WHERE bank_id=? AND file IS NOT NULL ORDER BY ord').all(r.id).filter((m) => want.has(m.id));
+  const media = db.prepare('SELECT * FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL ORDER BY ord').all(r.id).filter((m) => want.has(m.id));
   const made = [];
   try {
     return db.transaction(() => {
@@ -301,6 +334,11 @@ function mount(app, { wrap, createProduct }) {
     const source = str(body(req).source, 80).trim();
     if (!source || !Array.isArray(req.body.rows)) throw new Error('بيانات الكتالوج ناقصة');
     return importRows(source, req.body.rows.slice(0, 200));
+  }));
+  app.post('/api/bank/finish', wrap((req) => {
+    const { source, refs, keys } = body(req);
+    if (!source || !Array.isArray(refs) || !Array.isArray(keys)) throw new Error('بيانات الكتالوج ناقصة');
+    return finish(str(source, 80).trim(), refs, keys);
   }));
   app.post('/api/bank/files', (req, res, next) => {
     if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص — الرفع وقف' });

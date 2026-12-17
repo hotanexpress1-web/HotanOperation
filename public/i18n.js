@@ -280,6 +280,7 @@
     'القرار كل': 'Decision every', 'مراجعة الخسرانين كل': 'Review losers every', 'ملف الأوردرات على تليجرام كل': 'Orders file on Telegram every',
     'سقف إجمالي الميزانيات اليومية': 'Total daily budget cap', 'أقصى زيادة ميزانية في القرار': 'Max budget increase per decision',
     // ── بنك المنتجات ──
+    '{n} ملف مكرر اتشال': '{n} duplicate files removed',
     'مفيش تكلفة من المورد علشان المكسب يتحسب': 'No supplier cost to calculate profit',
     '{n} بياناته كملت': '{n} completed',
     'كل التصنيفات': 'All categories',

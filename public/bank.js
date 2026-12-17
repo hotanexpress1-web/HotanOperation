@@ -262,8 +262,12 @@
     const at = (u) => { try { return u ? map.get(nfc(decodeURIComponent(u))) : undefined; } catch { return undefined; } };
     const KIND = { 'صورة': 'image', 'فيديو': 'video', 'وسائط متحركة': 'video' };
     const byKey = new Map();
+    // aliases: رقم السجل القديم ← السجل اللي اتدمج فيه. رقم ليه سجل لوحده أو اتدمج في سجل تاني مينفعش السجل ده ياخده
+    const refs = new Set(cat.rows.map((r) => r.id)), alias = new Map(Object.entries(cat.aliases || {}).map(([k, v]) => [Number(k), Number(v)])), into = new Map();
+    for (const [k, v] of alias) into.set(v, [...(into.get(v) || []), k]);
+    const mine = (r) => [...new Set([r.id, ...(r.ids || []), ...(r.post_ids || []), ...(r.anchors || []), ...(into.get(r.id) || [])])].filter((i) => (refs.has(i) ? i : alias.get(i) ?? r.id) === r.id);
     const rows = cat.rows.map((r) => ({
-      ref: r.id, ids: [...new Set([...(r.ids || []), ...(r.post_ids || []), ...(r.anchors || [])])], name: r.name, variant: r.variant, code: r.code,
+      ref: r.id, ids: mine(r), name: r.name, variant: r.variant, code: r.code,
       date: r.date, price_date: r.price_date, posts_n: (r.posts || []).length,
       prices: (r.price?.all || []).map((p) => ({ price: p.price, qty: p.qty, basis: p.basis, line: p.line, main: (r.price.main || []).some((m) => m.price === p.price && m.basis === p.basis && m.line === p.line) })),
       posts: (r.posts || []).slice(0, 6).map((p) => ({ id: p.id, date: p.date, text: p.text })),
@@ -334,6 +338,7 @@
       added += r.added; updated += r.updated; media.push(...r.media.map((m) => ({ ...m, ...byKey.get(m.key), hasFile: m.file, hasThumb: m.thumb })));
       progress('بيرفع البيانات', i + 50, rows.length, `${num(Math.min(i + 50, rows.length))} من ${num(rows.length)} منتج`);
     }
+    const cut = await retry(() => api('/bank/finish', { body: { source, refs: rows.map((r) => r.ref), keys: rows.flatMap((r) => r.media.map((m) => m.key)) } }));
     await load();
     const isImg = new Set(rows.flatMap((r) => r.media.filter((m) => m.kind === 'image').map((m) => m.key)));
     const thumbs = media.filter((m) => m.thumb && !m.hasThumb).map((m) => ({ field: 't' + m.id, file: m.thumb }));
@@ -347,7 +352,7 @@
     await load();
     if (!BK.up.stop) await send('2 من 3 — بيرفع الصور. الفرز شغال عادي، بس متقفلش الصفحة', imgs);
     if (!BK.up.stop && room) await send('3 من 3 — بيرفع الفيديوهات. الفرز شغال عادي، بس متقفلش الصفحة', vids);
-    return `${num(added)} منتج جديد · ${num(updated)} اتحدّث · ${num(thumbs.length + imgs.length + (room ? vids.length : 0))} ملف${lost ? ` · ${num(lost)} ملف مش موجود في الفولدر` : ''}${room ? '' : ` · ⚠️ الفيديوهات مترفعتش: محتاجة ${gb(size(vids))} والمتاح ${gb(Math.max(0, free - base))}`}`;
+    return `${num(added)} منتج جديد · ${num(updated)} اتحدّث${cut.hidden ? ` · ${num(cut.hidden)} ملف مكرر اتشال` : ''} · ${num(thumbs.length + imgs.length + (room ? vids.length : 0))} ملف${lost ? ` · ${num(lost)} ملف مش موجود في الفولدر` : ''}${room ? '' : ` · ⚠️ الفيديوهات مترفعتش: محتاجة ${gb(size(vids))} والمتاح ${gb(Math.max(0, free - base))}`}`;
   });
   $('#bkPick').addEventListener('click', () => { if (BK.up) return toast('فيه رفع شغال دلوقتي — استنى لما يخلص', true); $('#bkFolder').click(); });
   $('#bkStop').addEventListener('click', () => { if (BK.up) { BK.up.stop = true; $('#bkUpT').textContent = 'بيوقف…'; } });
