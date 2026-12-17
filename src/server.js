@@ -222,15 +222,18 @@ function checkGoal(o) {
   if (o.ad_goal === 'website' && !o.shop_url && !settings.get('shopify_client_id')) throw new Error('حط لينك المنتج على Shopify، أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده');
 }
 
-app.post('/api/products', wrap((req) => {
-  const o = pick(req.body);
+function createProduct(body) {
+  const o = pick(body);
   if (!o.name) throw new Error('اكتب اسم المنتج');
   checkGoal(o);
   const warn = o._warn || []; delete o._warn;
   const keys = Object.keys(o);
   const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
   return { id: r.lastInsertRowid, ...(warn.length ? { message: 'اتحفظ ✅ — تنبيه: ' + warn.join(' · ') } : {}) };
-}));
+}
+app.post('/api/products', wrap((req) => createProduct(req.body)));
+// بنك المنتجات: كتالوج المورد للفرز قبل ما يبقى منتج
+require('./jobs/bank').mount(app, { wrap, createProduct });
 
 app.put('/api/products/:id', wrap(async (req) => {
   const o = pick(req.body);

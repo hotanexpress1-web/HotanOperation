@@ -209,13 +209,14 @@ const TABS = {
   hourly: { t: 'تقرير الساعة', load: () => loadHourly() },
   orders: { t: 'الطلبات', load: () => loadOrders() },
   tracking: { t: 'تتبع الأوردرات', load: () => loadTracking() },
+  bank: { t: 'بنك المنتجات', load: () => loadBank() },
   store: { t: 'منتجات الموقع', load: () => loadStoreProducts() },
   creatives: { t: 'الكريتفات', load: () => loadCreatives() },
   reports: { t: 'التقارير', load: () => loadReports() },
   settings: { t: 'الإعدادات', load: () => loadSettings() },
   logs: { t: 'السجل', load: () => loadLogs() },
 };
-const SECONDARY = ['store', 'creatives', 'reports', 'settings', 'logs'];
+const SECONDARY = ['bank', 'store', 'creatives', 'reports', 'settings', 'logs'];
 let curTab = null;
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#moreSheet').close(); openTab(b.dataset.tab); }));
 $('#moreBtn').addEventListener('click', () => $('#moreSheet').showModal());
