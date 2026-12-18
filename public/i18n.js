@@ -280,6 +280,9 @@
     'القرار كل': 'Decision every', 'مراجعة الخسرانين كل': 'Review losers every', 'ملف الأوردرات على تليجرام كل': 'Orders file on Telegram every',
     'سقف إجمالي الميزانيات اليومية': 'Total daily budget cap', 'أقصى زيادة ميزانية في القرار': 'Max budget increase per decision',
     // ── بنك المنتجات ──
+    'تراجع': 'Undo',
+    'رجع زي ما كان': 'Restored',
+    'اتنقل لـ «{n}»': 'Moved to «{n}»',
     'ضيف صور أو فيديوهات': 'Add photos or videos',
     'السعر النهائي': 'Final price',
     'بيظهر للموظف، وبيتنقل بيه المنتج': 'shown to the employee, used when moving',

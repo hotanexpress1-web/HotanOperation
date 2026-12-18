@@ -151,8 +151,37 @@
     $('#bkRest').textContent = `❌ الباقي في الصفحة لأ (${num(n)})`;
   }
   // اللي اتفرز بيخرج من الصفحة من غير إعادة تحميل (علشان الكروت متتنططش)
+  // ═════ تراجع: بعد أي فرز بيظهر شريط «↩️ تراجع» كام ثانية يرجّع العلامة اللي كانت ═════
+  const NAMES = { new: 'لسه', yes: '✅ هنجربه', later: '⏳ بعدين', no: '❌ لأ' };
+  document.body.insertAdjacentHTML('beforeend', '<div id="bkUndo" class="bk-undo" role="status" hidden><span id="bkUndoT"></span><button type="button" class="btn small" id="bkUndoB">↩️ تراجع</button><button type="button" class="icon-btn" id="bkUndoX" aria-label="قفل">✕</button></div>');
+  let undo = null, undoT;
+  const hideUndo = () => { clearTimeout(undoT); $('#bkUndo').hidden = true; undo = null; };
+  function offerUndo(before, status) {
+    const ids = Object.keys(before);
+    if (!ids.length) return;
+    undo = before;
+    $('#bkUndoT').textContent = ids.length === 1 ? `اتنقل لـ «${NAMES[status]}»` : `${num(ids.length)} منتج اتنقلوا لـ «${NAMES[status]}»`;
+    $('#bkUndo').hidden = false;
+    clearTimeout(undoT); undoT = setTimeout(hideUndo, 10000);
+  }
+  $('#bkUndoX').addEventListener('click', hideUndo);
+  $('#bkUndoB').addEventListener('click', (e) => act(e.currentTarget, async () => {
+    const before = undo; if (!before) return;
+    const by = {};
+    for (const [id, st] of Object.entries(before)) (by[st] ||= []).push(Number(id));
+    for (const [st, ids] of Object.entries(by)) await api('/bank/status', { body: { ids, status: st } });
+    hideUndo(); await load(); toast('↩️ رجع زي ما كان');
+  }));
+
   async function mark(ids, status) {
+    const before = {};
+    for (const id of ids.map(Number)) {
+      const r = BK.rows.find((x) => x.id === id) || (BK.cur?.id === id ? BK.cur : null);
+      if (r && r.status !== status) before[id] = r.status;
+    }
     await api('/bank/status', { body: { ids, status } });
+    offerUndo(before, status);
+    if (BK.cur && before[BK.cur.id]) BK.cur.status = status;
     const set = new Set(ids.map(Number));
     const gone = BK.rows.filter((r) => set.has(r.id) && r.status !== status);
     BK.rows = BK.rows.filter((r) => !gone.includes(r));
