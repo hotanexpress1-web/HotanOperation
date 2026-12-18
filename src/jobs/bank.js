@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const { db, log, DATA_DIR } = require('../db');
+const bankCats = require('./bankCats');
 
 const DIR = path.join(DATA_DIR, 'media', 'bank');
 fs.mkdirSync(DIR, { recursive: true });
@@ -55,6 +56,8 @@ CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
   if (!mc.includes('gone')) db.exec('ALTER TABLE bank_media ADD COLUMN gone INTEGER NOT NULL DEFAULT 0');
   // added_by: صورة/فيديو اتضاف من اللوحة (مش من كتالوج المورد) — اسم اللي ضافه
   if (!mc.includes('added_by')) db.exec('ALTER TABLE bank_media ADD COLUMN added_by TEXT');
+  // cat_auto: اتعمله تصنيف أوتوماتيك قبل كده (مبيتعملش تاني حتى لو التصنيف اتمسح)
+  if (!have.has('cat_auto')) db.exec('ALTER TABLE bank_products ADD COLUMN cat_auto INTEGER');
 }
 
 const json = (s, d = []) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -81,6 +84,19 @@ function cleanText(text, source) {
 }
 
 // دمج سجل في سجل: العلامة الأقوى بتفضل، والخانات الفاضية بتتملى من التاني، والملاحظات المختلفة بتتحفظ الاتنين
+// تصنيف أوتوماتيك للمنتجات اللي لسه متصنفتش — مبيلمسش تصنيف حد كتبه
+function autoCats() {
+  const rows = db.prepare('SELECT * FROM bank_products WHERE cat_auto IS NULL').all();
+  if (!rows.length) return 0;
+  const set = db.prepare('UPDATE bank_products SET category=?, search=?, cat_auto=1 WHERE id=?'), mark = db.prepare('UPDATE bank_products SET cat_auto=1 WHERE id=?');
+  let n = 0;
+  db.transaction(() => { for (const r of rows) {
+    const c = r.category ? null : bankCats.pick(r);
+    if (c) { set.run(c, searchOf({ ...r, category: c }), r.id); n++; } else mark.run(r.id);
+  } })();
+  if (n) log('info', `بنك المنتجات: تصنيف أوتوماتيك لـ ${n} منتج`);
+  return n;
+}
 const rank = (r) => (r.product_id ? 4 : 0) + (r.status !== 'new' ? 2 : 0) + (r.edited_at ? 1 : 0);
 function mergeInto(cur, o) {
   if (o.name_edited && !cur.name_edited) Object.assign(cur, { name: o.name, name_edited: 1 });
@@ -222,6 +238,8 @@ function result(pid) {
 }
 
 const PAGE = 48;
+// الأقسام الثابتة الأول، وبعدها أي قسم حد كتبه بإيده
+const catList = () => [...new Set([...bankCats.LIST, ...db.prepare('SELECT DISTINCT category c FROM bank_products WHERE category IS NOT NULL ORDER BY 1 LIMIT 300').all().map((x) => x.c)])];
 // staff = الموظف من الأوبريشن: من غير أرقام الإعلانات والمكسب
 // nocost: موظف مش مسموحله يشوف أسعار المورد والتكلفة — بتتشال من الرد نفسه (مش من الشاشة بس)
 function hideCost(q) { const { min, max, ...rest } = q; return { ...rest, sort: ['cheap', 'dear'].includes(q.sort) ? 'recent' : q.sort }; }
@@ -240,7 +258,8 @@ function list(q, staff, nocost) {
   return {
     offset, page: PAGE, tabs, total: tab === 'all' ? Object.values(tabs).reduce((x, y) => x + y, 0) : tabs[tab],
     ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products').get(),
-    cats: db.prepare("SELECT DISTINCT category c FROM bank_products WHERE category IS NOT NULL ORDER BY 1 LIMIT 300").all().map((x) => x.c),
+    cats: catList(),
+    catN: (() => { const h = where({ ...q, tab, cat: '' }); return Object.fromEntries(db.prepare(`SELECT b.category c, COUNT(*) n ${FROM}${h.sql}${h.sql ? ' AND' : ' WHERE'} b.category IS NOT NULL GROUP BY 1`).all(...h.a).map((x) => [x.c, x.n])); })(),
     nocost: !!nocost,
     rows: rows.map(({ prices, pid, ...r }) => {
       const m = media.all(r.id), images = m.filter((x) => x.kind === 'image').length;
@@ -374,7 +393,9 @@ function mount(app, { wrap, createProduct }) {
   app.post('/api/bank/import', wrap((req) => {
     const source = str(body(req).source, 80).trim();
     if (!source || !Array.isArray(req.body.rows)) throw new Error('بيانات الكتالوج ناقصة');
-    return importRows(source, req.body.rows.slice(0, 200));
+    const out = importRows(source, req.body.rows.slice(0, 200));
+    autoCats();
+    return out;
   }));
   app.post('/api/bank/finish', wrap((req) => {
     const { source, refs, keys } = body(req);
@@ -409,4 +430,5 @@ function mountStaff(router, { wrap, need }) {
   router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid)));
 }
 
+try { autoCats(); } catch (e) { log('error', 'بنك المنتجات — تصنيف أوتوماتيك: ' + e.message); }
 module.exports = { mount, mountStaff, DIR };

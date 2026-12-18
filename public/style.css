@@ -858,7 +858,14 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-tabs { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .bk-tabs button { white-space: nowrap; }
 .bk-tabs small { color: var(--faint); font-weight: var(--fw-medium); }
-.bk-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(90px, .8fr)) repeat(4, minmax(120px, 1.1fr)); gap: 8px; margin: 10px 0 14px; }
+.bk-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(90px, .8fr)) repeat(3, minmax(120px, 1.1fr)); gap: 8px; margin: 10px 0 14px; }
+.bk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.bk-chips:empty { display: none; }
+@media (max-width: 700px) { .bk-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } }
+.bk-chips button { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: var(--radius-pill); padding: 5px 12px; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; white-space: nowrap; }
+.bk-chips button:hover { color: var(--text); }
+.bk-chips button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.bk-chips small { color: var(--faint); font-weight: var(--fw-medium); }
 .bk-filters > * { margin: 0; min-width: 0; font-size: var(--fs-sm); }
 .bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .bk-grid .empty { grid-column: 1 / -1; }

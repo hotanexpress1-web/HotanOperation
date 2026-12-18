@@ -17,10 +17,11 @@
       <input name="min" type="number" min="0" inputmode="numeric" placeholder="التكلفة من" aria-label="التكلفة من">
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
-      <select name="cat" aria-label="التصنيف"><option value="">كل التصنيفات</option></select>
+      <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
       <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option></select>
       <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
+    <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
     <div id="bkList" class="bk-grid"></div>
     <div class="bk-foot hidden" id="bkFoot"><button class="btn" id="bkPrev">السابق</button><span class="muted" id="bkPos"></span><button class="btn" id="bkNext">التالي</button><button class="btn danger" id="bkRest"></button></div>`;
   document.body.insertAdjacentHTML('beforeend', `<dialog id="bankDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="bankForm">
@@ -76,7 +77,7 @@
     const r = await api('/bank?' + query());
     if (n !== BK.seq) return; // فلتر أحدث سبق الرد ده
     if (!r.rows.length && r.offset && r.total) { BK.offset = Math.max(0, r.offset - r.page); return load(); }
-    Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, nocost: r.nocost });
+    Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, catN: r.catN || {}, nocost: r.nocost });
     const f = $('#bkFilters');
     for (const x of [f.min, f.max, f.sort.querySelector('[value=cheap]'), f.sort.querySelector('[value=dear]')]) x.hidden = r.nocost;
     render();
@@ -137,6 +138,8 @@
     cat.innerHTML = '<option value="">كل التصنيفات</option>' + BK.cats.map((c) => `<option value="${esc(c)}" translate="no">${esc(c)}</option>`).join('');
     cat.value = BK.cats.includes(was) ? was : '';
     $('#bkCats').innerHTML = BK.cats.map((c) => `<option value="${esc(c)}"></option>`).join('');
+    const shown = BK.cats.filter((c) => BK.catN[c] || c === cat.value), all = Object.values(BK.catN).reduce((x, y) => x + y, 0);
+    $('#bkChips').innerHTML = shown.length ? `<button type="button" data-cat="" class="${cat.value ? '' : 'on'}">الكل <small>${num(all)}</small></button>` + shown.map((c) => `<button type="button" data-cat="${esc(c)}" class="${c === cat.value ? 'on' : ''}"><span translate="no">${esc(c)}</span> <small>${num(BK.catN[c] || 0)}</small></button>`).join('') : '';
     const filtered = [...query().keys()].some((k) => !['tab', 'offset', 'sort'].includes(k));
     $('#bkList').innerHTML = BK.rows.map(card).join('') || `<div class="empty">${!BK.bank ? (STAFF ? 'البنك فاضي' : 'البنك فاضي — دوس «ارفع فولدر الكتالوج» واختار الفولدر من جهازك') : filtered ? 'مفيش منتجات بالفلتر ده' : 'مفيش منتجات هنا'}</div>`;
     foot();
@@ -193,6 +196,7 @@
   }
   const go = (o) => { BK.offset = Math.max(0, o); load().then(() => window.scrollTo({ top: 0 })).catch(fail); };
   const reset = () => { BK.offset = 0; load().catch(fail); };
+  $('#bkChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#bkFilters').cat.value = b.dataset.cat; reset(); });
   $('#bkTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { BK.tab = b.dataset.v; reset(); } });
   let typing;
   $('#bkFilters').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reset, 300); });
