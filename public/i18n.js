@@ -280,6 +280,7 @@
     'القرار كل': 'Decision every', 'مراجعة الخسرانين كل': 'Review losers every', 'ملف الأوردرات على تليجرام كل': 'Orders file on Telegram every',
     'سقف إجمالي الميزانيات اليومية': 'Total daily budget cap', 'أقصى زيادة ميزانية في القرار': 'Max budget increase per decision',
     // ── بنك المنتجات ──
+    'يشوف أسعار المورد والتكلفة': 'can see supplier prices and cost',
     'بنك المنتجات: يشوف أسعار المورد والتكلفة': 'Product bank: can see supplier prices and cost',
     'كبّر': 'Enlarge', 'كل الصور والفيديوهات': 'All photos and videos', 'صورة {n}': 'Image {n}', 'فيديو {n}': 'Video {n}', 'الفيديو لسه مترفعش': 'Video not uploaded yet', 'المتصفح مش قادر يشغّل الفيديو ده': "The browser can't play this video", 'نزّله': 'download it',
     '{n} ملف مكرر اتشال': '{n} duplicate files removed',
