@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS idx_bank_status ON bank_products (status, last_seen);
 CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
 { // بيانات بيكمّلها الموظف (من الأوبريشن) أو الأدمن — بتتنقل مع المنتج
   const have = new Set(db.prepare('PRAGMA table_info(bank_products)').all().map((c) => c.name));
-  for (const [c, t] of Object.entries({ sell_price: 'REAL', final_price: 'REAL', category: 'TEXT', sizes: 'TEXT', colors: 'TEXT', description: 'TEXT', creative_notes: 'TEXT', edited_by: 'TEXT', edited_at: 'TEXT', done_by: 'TEXT', done_at: 'TEXT' }))
+  for (const [c, t] of Object.entries({ sell_price: 'REAL', final_price: 'REAL', category: 'TEXT', sizes: 'TEXT', colors: 'TEXT', description: 'TEXT', creative_notes: 'TEXT', wrong: 'TEXT', wrong_by: 'TEXT', wrong_at: 'TEXT', edited_by: 'TEXT', edited_at: 'TEXT', done_by: 'TEXT', done_at: 'TEXT' }))
     if (!have.has(c)) db.exec(`ALTER TABLE bank_products ADD COLUMN ${c} ${t}`);
   // gone: ملف مكرر اتشال من الكتالوج الجديد — بيختفي من غير ما يتمسح
   const mc = db.prepare('PRAGMA table_info(bank_media)').all().map((c) => c.name);
@@ -216,7 +216,7 @@ function where(q, withTab = true) {
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.since || '')) { w.push('b.last_seen>=?'); a.push(q.since); }
-  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL' }[q.gap];
+  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', wrong: 'b.wrong_at IS NOT NULL' }[q.gap];
   if (q.cat) { w.push('b.category=?'); a.push(str(q.cat, 60)); }
   if (gap) w.push(gap);
   return { sql: w.length ? ' WHERE ' + w.join(' AND ') : '', a };
@@ -249,7 +249,7 @@ function list(q, staff, nocost) {
   const f = where({ ...q, tab });
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
-  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
+  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, b.wrong, b.wrong_by, b.wrong_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
   const media = db.prepare('SELECT id, kind, file, thumb, added_by FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
@@ -292,6 +292,13 @@ const setStatus = db.transaction((ids, status) => {
 
 const composed = (r) => [r.name, r.name_edited ? '' : r.variant].filter(Boolean).join(' — ');
 // admin: السعر النهائي بيحطه الأدمن بس، والموظف بيشوفه
+// «متسجل غلط»: علامة على المنتج (اسم/سعر/صور مش بتوعه…) مع السبب — أي حد يحطها أو يشيلها
+function setWrong(id, b, who) {
+  const r = get(id), on = !!b.on;
+  const reason = on ? str(b.reason, 300).trim() : null;
+  db.prepare('UPDATE bank_products SET wrong=?, wrong_by=?, wrong_at=? WHERE id=?').run(reason, on ? who : null, on ? new Date().toISOString() : null, r.id);
+  return { ok: true, message: on ? '⚠️ اتعلّم إنه متسجل غلط' : 'اتشالت علامة الغلط' };
+}
 function edit(id, b, who, admin) {
   const r = get(id), f = {};
   if (r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id)) throw new Error('المنتج ده اتنقل خلاص — بيتعدل من كارت المنتج في الرئيسية');
@@ -409,6 +416,7 @@ function mount(app, { wrap, createProduct }) {
   app.post('/api/bank/status', wrap((req) => setStatus(body(req).ids, body(req).status)));
   app.get('/api/bank/:id', wrap((req) => detail(req.params.id)));
   app.put('/api/bank/:id', wrap((req) => edit(req.params.id, body(req), 'الأدمن', true)));
+  app.post('/api/bank/:id/wrong', wrap((req) => setWrong(req.params.id, body(req), 'الأدمن')));
   app.post('/api/bank/:id/media', receive, wrap((req) => addMedia(req.params.id, req.files || [], 'الأدمن')));
   app.delete('/api/bank/media/:mid', wrap((req) => delMedia(req.params.mid)));
   app.post('/api/bank/:id/move', wrap((req) => move(req.params.id, body(req), createProduct)));
@@ -425,6 +433,7 @@ function mountStaff(router, { wrap, need }) {
   router.post('/api/bank/status', staff((req) => setStatus(body(req).ids, body(req).status)));
   router.get('/api/bank/:id', staff((req) => detail(req.params.id, true, nocost(req))));
   router.put('/api/bank/:id', staff((req) => edit(req.params.id, body(req), req.user.name, !!req.user.is_admin)));
+  router.post('/api/bank/:id/wrong', staff((req) => setWrong(req.params.id, body(req), req.user.name)));
   router.post('/api/bank/:id/media', (req, res, next) => { try { need(req, 'bank'); } catch (e) { return res.status(403).json({ error: e.message }); } receive(req, res, next); },
     staff((req) => addMedia(req.params.id, req.files || [], req.user.name)));
   router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid)));

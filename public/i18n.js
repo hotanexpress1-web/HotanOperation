@@ -285,6 +285,7 @@
     'اتنقل لـ «{n}»': 'Moved to «{n}»',
     'ضيف صور أو فيديوهات': 'Add photos or videos',
     'إضافاتنا': 'Our uploads', 'ضيف صور / فيديو': 'Add photo / video', 'صور المورد': 'Supplier media',
+    'غلط': 'Wrong', 'متسجل غلط': 'Listed wrong', 'شيل علامة الغلط': 'Remove wrong flag', 'المنتج متسجل غلط': 'Product listed wrong', 'اتعلّم إنه متسجل غلط': 'Flagged as wrong', 'اتشالت علامة الغلط': 'Wrong flag removed',
     'السعر النهائي': 'Final price',
     'بيظهر للموظف، وبيتنقل بيه المنتج': 'shown to the employee, used when moving',
     'السعر النهائي: لسه متحددش': 'Final price: not set yet',
