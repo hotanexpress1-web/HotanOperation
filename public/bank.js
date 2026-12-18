@@ -23,6 +23,7 @@
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
     <div id="bkList" class="bk-grid"></div>
+    <input type="file" id="bkCardF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4">
     <div class="bk-foot hidden" id="bkFoot"><button class="btn" id="bkPrev">السابق</button><span class="muted" id="bkPos"></span><button class="btn" id="bkNext">التالي</button><button class="btn danger" id="bkRest"></button></div>`;
   document.body.insertAdjacentHTML('beforeend', `<dialog id="bankDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="bankForm">
     <div class="dlg-head"><h3 id="bkTitle" translate="no"></h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -95,14 +96,21 @@
     const cover = media.find((m) => m.kind === 'image' && (m.thumb || m.file)), rest = media.filter((m) => m !== cover);
     return [...(cover ? [cover] : []), ...rest.filter((m) => m.kind === 'video'), ...rest.filter((m) => m.kind !== 'video')];
   }
+  // صور المورد الأول وبعدها اللي اتضاف من اللوحة (مفصولين)
+  const split = (media) => { const sup = sorted(media.filter((m) => !m.added_by)), mine = media.filter((m) => m.added_by); return { sup, mine, all: [...sup, ...mine] }; };
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
   const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<video src="${src(m.file)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
   const SLOTS = 10;
-  function strip(media) {
-    if (media.length < 2) return '';
+  function strip(media, off = 0, min = 2) {
+    if (media.length < min) return '';
     const n = media.length > SLOTS ? SLOTS - 1 : media.length;
-    return `<div class="bk-strip">${media.slice(0, n).map((m, i) => `<button type="button" data-i="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>`).join('')}${n < media.length ? `<button type="button" data-i="${n}" data-more class="bk-more" aria-label="كل الصور والفيديوهات">+${num(media.length - n)}</button>` : ''}</div>`;
+    return `<div class="bk-strip">${media.slice(0, n).map((m, i) => `<button type="button" data-i="${i + off}" aria-label="${label(m, i)}">${thumb(m, i)}</button>`).join('')}${n < media.length ? `<button type="button" data-i="${n + off}" data-more class="bk-more" aria-label="كل الصور والفيديوهات">+${num(media.length - n)}</button>` : ''}</div>`;
+  }
+  // قسم الصور والفيديوهات اللي الفريق ضافها — في الكارت نفسه
+  function mineBox(p, mine, off) {
+    if (p.moved && !mine.length) return '';
+    return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved ? '' : '<button type="button" class="btn small" data-add>＋ ضيف صور / فيديو</button>'}</div>${strip(mine, off, 1)}</div>`;
   }
   // الصورة أو الفيديو بحجم الكارت. play = فيديو شغال من غير صوت (الماوس عليه)
   function stage(m, play) {
@@ -112,13 +120,14 @@
     return (f ? `<img class="bk-pic" src="${src(f)}" alt="" loading="lazy">` : '<span class="bk-pic">الصورة لسه مترفعتش</span>') + (m.kind === 'video' ? '<i class="bk-play big" aria-hidden="true"></i>' : '');
   }
   function card(p) {
-    p.media = sorted(p.media);
+    const { sup, mine, all } = split(p.media); p.media = all;
     const cost = BK.nocost ? '' : p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
     return `<article class="bk-card" data-id="${p.id}">
       <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
-      ${strip(p.media)}
+      ${strip(sup)}
+      ${mineBox(p, mine, sup.length)}
       <button type="button" class="bk-open">
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
@@ -210,6 +219,7 @@
   $('#bkList').addEventListener('click', (e) => {
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
+    if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
@@ -295,11 +305,11 @@
   const big = (m, play) => `<button type="button" class="bk-stage" aria-label="كبّر">${stage(m, play || m.kind === 'image')}</button>`;
   async function openItem(id) {
     const p = await api('/bank/' + id);
-    p.media = sorted(p.media);
+    const { sup, mine, all } = split(p.media); p.media = all;
     BK.cur = p; BK.big = 0; dirty = false;
     $('#bkTitle').textContent = p.name; $('#bkErr').textContent = '';
     $('#bkInfo').innerHTML = `<div id="bkBig">${p.media.length ? big(p.media[0]) : ''}</div>
-      ${p.media.length ? `<div class="bk-thumbs">${p.media.map((m, i) => `<div class="bk-th">
+      ${p.media.length ? `${mine.length ? '<b class="bk-sec">صور المورد</b>' : ''}<div class="bk-thumbs">${p.media.map((m, i) => `${i === sup.length && mine.length ? `</div><b class="bk-sec">📸 إضافاتنا (${num(mine.length)})</b><div class="bk-thumbs">` : ''}<div class="bk-th">
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
         ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.added_by && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
@@ -366,6 +376,19 @@
     $$('[data-media]', dlg).forEach((x) => { if (off.has(x.dataset.media)) x.checked = false; });
     dirty = was; profit(); load().catch(() => {});
   }
+  // رفع من الكارت نفسه
+  $('#bkCardF').addEventListener('change', async (e) => {
+    const files = [...e.target.files], id = BK.addFor; e.target.value = '';
+    if (!files.length || !id) return;
+    const big200 = files.find((f) => f.size > 200 * 1048576);
+    if (big200) return fail(new Error(`«${big200.name}» أكبر من 200 ميجا`));
+    const b = $(`.bk-card[data-id="${id}"] [data-add]`);
+    if (b) { b.disabled = true; b.textContent = `بيرفع ${num(files.length)}…`; }
+    const fd = new FormData(); files.forEach((f) => fd.append('file', f));
+    try { const r = await api(`/bank/${id}/media`, { body: fd }); toast(r.message); }
+    catch (x) { fail(x); }
+    finally { load().catch(() => {}); }
+  });
   $('#bkInfo').addEventListener('change', async (e) => {
     if (e.target.id !== 'bkAddF') return;
     const files = [...e.target.files]; e.target.value = '';

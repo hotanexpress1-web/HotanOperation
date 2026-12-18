@@ -250,7 +250,7 @@ function list(q, staff, nocost) {
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
   const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
-  const media = db.prepare('SELECT id, kind, file, thumb FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
+  const media = db.prepare('SELECT id, kind, file, thumb, added_by FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
   const tabs = { new: 0, yes: 0, later: 0, no: 0, moved: 0 };

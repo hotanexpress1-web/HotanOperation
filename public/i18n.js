@@ -284,6 +284,7 @@
     'رجع زي ما كان': 'Restored',
     'اتنقل لـ «{n}»': 'Moved to «{n}»',
     'ضيف صور أو فيديوهات': 'Add photos or videos',
+    'إضافاتنا': 'Our uploads', 'ضيف صور / فيديو': 'Add photo / video', 'صور المورد': 'Supplier media',
     'السعر النهائي': 'Final price',
     'بيظهر للموظف، وبيتنقل بيه المنتج': 'shown to the employee, used when moving',
     'السعر النهائي: لسه متحددش': 'Final price: not set yet',
