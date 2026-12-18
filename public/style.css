@@ -912,16 +912,7 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-cost { display: block; margin-top: 4px; font-size: var(--fs-sm); }
 .bk-cost b { font-size: var(--fs-base); }
 .bk-meta { display: block; margin-top: 3px; color: var(--muted); font-size: var(--fs-xs); }
-.bk-card.wrong { border-color: var(--red-line); }
-.bk-flag { position: absolute; z-index: 2; top: 8px; inset-inline-end: 8px; display: inline-flex; align-items: center; gap: 2px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: rgba(0, 0, 0, .55); color: #fff; font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; opacity: .75; }
-.bk-flag span { display: none; }
-.bk-card:hover .bk-flag, .bk-flag:focus-visible { opacity: 1; }
-.bk-card:hover .bk-flag span, .bk-flag.on span { display: inline; }
-.bk-flag.on { background: var(--red); border-color: var(--red); opacity: 1; }
-.bk-wrong { display: block; margin: 4px 0; padding: 4px 8px; border-radius: var(--radius-xs); background: var(--red-soft); color: var(--red); font-size: var(--fs-xs); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bk-wrong small { font-weight: normal; opacity: .8; }
-p.bk-wrong { white-space: normal; font-size: var(--fs-sm); }
-.bk-acts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line-soft); }
+.bk-acts { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line-soft); }
 .bk-acts button { background: none; border: 0; padding: 10px 4px; min-height: 42px; cursor: pointer; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); white-space: nowrap; }
 .bk-acts button + button { border-inline-start: 1px solid var(--line-soft); }
 .bk-acts button:hover { background: var(--panel2); color: var(--text); }
@@ -972,7 +963,10 @@ dialog.bk-dlg { width: min(760px, 100%); }
   .bk-mine-h { font-size: var(--fs-xs); white-space: nowrap; }
   .bk-mine-h .btn { padding: 2px 10px; font-size: var(--fs-sm); }
   .bk-arrow { width: 34px; }
-  .bk-acts button { font-size: var(--fs-2xs); padding: 10px 2px; }
+  .bk-acts { grid-template-columns: 1fr 1fr; }
+  .bk-acts button { font-size: var(--fs-2xs); padding: 8px 2px; min-height: 36px; }
+  .bk-acts button:nth-child(odd) { border-inline-start: 0; }
+  .bk-acts button:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
   .bk-foot .danger { margin-inline-start: 0; width: 100%; }
   .bk-dlg .dlg-foot .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .bk-dlg .dlg-foot .actions .btn { min-width: 0; padding-inline: 4px; }

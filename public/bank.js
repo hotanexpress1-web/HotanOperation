@@ -10,7 +10,7 @@
     </div>
     <div id="bkUp" class="bk-up hidden" role="status"><div class="bk-up-row"><b id="bkUpT"></b><button class="btn small ghost" id="bkStop">وقّف</button></div><div class="bk-track"><i id="bkBar"></i></div><small class="muted" id="bkUpS"></small></div>
     <div class="seg bk-tabs" id="bkTabs">
-      <button data-v="new" class="on">لسه <small></small></button><button data-v="yes">✅ هنجربه <small></small></button><button data-v="later">⏳ بعدين <small></small></button><button data-v="no">❌ لأ <small></small></button><button data-v="moved">🚀 اتنقل <small></small></button>
+      <button data-v="new" class="on">لسه <small></small></button><button data-v="yes">✅ هنجربه <small></small></button><button data-v="later">⏳ بعدين <small></small></button><button data-v="no">❌ لأ <small></small></button><button data-v="wrong">⚠️ غلط <small></small></button><button data-v="moved">🚀 اتنقل <small></small></button>
     </div>
     <form id="bkFilters" class="bk-filters">
       <input name="q" type="search" placeholder="دوّر بالاسم أو الكود أو رقم السجل…" aria-label="بحث">
@@ -18,7 +18,7 @@
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
       <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
-      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="wrong">⚠️ متسجل غلط</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option></select>
+      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option></select>
       <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
@@ -53,8 +53,7 @@
     <div class="dlg-foot"><p id="bkErr" class="form-err"></p><div class="actions" id="bkActs">
       <button type="button" class="btn primary" id="bkDone">✔️ خلصت — اللي بعده</button>
       <button type="button" class="btn" id="bkSave">💾 حفظ</button>
-      <button type="button" class="btn" id="bkWrong">⚠️ متسجل غلط</button>
-      <button type="button" class="btn" data-mark="yes">✅ هنجربه</button><button type="button" class="btn" data-mark="later">⏳ بعدين</button><button type="button" class="btn" data-mark="no">❌ لأ</button>
+      <button type="button" class="btn" data-mark="yes">✅ هنجربه</button><button type="button" class="btn" data-mark="later">⏳ بعدين</button><button type="button" class="btn" data-mark="no">❌ لأ</button><button type="button" class="btn" data-mark="wrong">⚠️ غلط</button>
     </div></div>
   </form></dialog>`);
 
@@ -128,22 +127,20 @@
     const cost = BK.nocost ? '' : p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
-    return `<article class="bk-card${p.wrong_at ? ' wrong' : ''}" data-id="${p.id}">
-      ${p.moved ? '' : `<button type="button" class="bk-flag${p.wrong_at ? ' on' : ''}" data-wrong aria-pressed="${!!p.wrong_at}" title="${p.wrong_at ? 'شيل علامة الغلط' : 'المنتج متسجل غلط'}">⚠️<span> غلط</span></button>`}
+    return `<article class="bk-card" data-id="${p.id}">
       <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
       ${strip(sup)}
       ${mineBox(p, mine, sup.length)}
       <button type="button" class="bk-open">
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
-          ${p.wrong_at ? `<span class="bk-wrong">⚠️ متسجل غلط${p.wrong ? `: <span translate="no">${esc(p.wrong)}</span>` : ''} <small>— <span translate="no">${esc(p.wrong_by)}</span></small></span>` : ''}
           <span class="bk-cost">${cost}</span>${p.final_price ? `<span class="bk-cost">💵 السعر <b>${egp(p.final_price)}</b></span>` : ''}${p.sell_price ? `<span class="bk-cost muted">المقترح ${egp(p.sell_price)}</span>` : ''}
           ${p.done_at ? `<span class="bk-meta pos">✔️ <span translate="no">${esc(p.done_by)}</span>${p.category ? ` · <span translate="no">${esc(p.category)}</span>` : ''}</span>` : ''}
           <span class="bk-meta">${p.carton ? `الكرتونة ${num(p.carton)} · ` : ''}${num(p.images)} صورة${p.videos ? ` · ${num(p.videos)} فيديو` : ''}</span>
           <span class="bk-meta">${esc((p.last_seen || '').slice(0, 10))} · رقم ${p.ref}${p.posts_n > 1 ? ` · اتكرر ${num(p.posts_n)} مرات` : ''}</span>
         </span>
       </button>
-      ${p.result ? resultHtml(p.result) : p.moved ? '<div class="bk-res">🚀 اتنقل لمنتجات الإعلانات</div>' : `<div class="bk-acts">${mark('yes', '✅ هنجربه')}${mark('later', '⏳ بعدين')}${mark('no', '❌ لأ')}</div>`}
+      ${p.result ? resultHtml(p.result) : p.moved ? '<div class="bk-res">🚀 اتنقل لمنتجات الإعلانات</div>' : `<div class="bk-acts">${mark('yes', '✅ هنجربه')}${mark('later', '⏳ بعدين')}${mark('no', '❌ لأ')}${mark('wrong', '⚠️ غلط')}</div>`}
     </article>`;
   }
   function render() {
@@ -170,7 +167,7 @@
   }
   // اللي اتفرز بيخرج من الصفحة من غير إعادة تحميل (علشان الكروت متتنططش)
   // ═════ تراجع: بعد أي فرز بيظهر شريط «↩️ تراجع» كام ثانية يرجّع العلامة اللي كانت ═════
-  const NAMES = { new: 'لسه', yes: '✅ هنجربه', later: '⏳ بعدين', no: '❌ لأ' };
+  const NAMES = { new: 'لسه', yes: '✅ هنجربه', later: '⏳ بعدين', no: '❌ لأ', wrong: '⚠️ غلط' };
   document.body.insertAdjacentHTML('beforeend', '<div id="bkUndo" class="bk-undo" role="status" hidden><span id="bkUndoT"></span><button type="button" class="btn small" id="bkUndoB">↩️ تراجع</button><button type="button" class="icon-btn" id="bkUndoX" aria-label="قفل">✕</button></div>');
   let undo = null, undoT;
   const hideUndo = () => { clearTimeout(undoT); $('#bkUndo').hidden = true; undo = null; };
@@ -191,18 +188,6 @@
     hideUndo(); await load(); toast('↩️ رجع زي ما كان');
   }));
 
-  // ⚠️ متسجل غلط — بيسأل عن السبب (اختياري)
-  async function toggleWrong(p) {
-    let body = { on: false };
-    if (!p.wrong_at) {
-      const reason = prompt('إيه الغلط في المنتج ده؟ (اختياري — مثلًا: الصور مش بتاعته، السعر غلط)', '');
-      if (reason === null) return;
-      body = { on: true, reason };
-    }
-    const r = await api(`/bank/${p.id}/wrong`, { body });
-    toast(r.message);
-    if (BK.cur?.id === p.id && dlg.open) await refresh(); else await load();
-  }
   async function mark(ids, status) {
     const before = {};
     for (const id of ids.map(Number)) {
@@ -238,8 +223,6 @@
   $('#bkList').addEventListener('click', (e) => {
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
-    const wb = e.target.closest('[data-wrong]');
-    if (wb) { const p = BK.rows.find((r) => r.id === Number(c.dataset.id)); if (p) act(wb, () => toggleWrong(p)); return; }
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
@@ -336,14 +319,12 @@
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
       ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
-      ${p.wrong_at ? `<p class="bk-wrong">⚠️ متسجل غلط${p.wrong ? `: <span translate="no">${esc(p.wrong)}</span>` : ''} — <span translate="no">${esc(p.wrong_by)}</span></p>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
       ${p.result ? resultHtml(p.result) : p.moved ? '<p class="muted">🚀 اتنقل لمنتجات الإعلانات</p>' : ''}`;
     form.reset();
     for (const k of DATA) el[k].value = p[k] ?? '';
     el.name.value = p.no_name ? '' : [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     for (const s of ['#bkData', '#bkMove', '#bkActs']) $(s)?.classList.toggle('hidden', p.moved);
-    wrongBtn();
     if (!STAFF) el.unit_cost.value = p.cost ?? '';
     else $('#bkFinal').innerHTML = p.final_price ? `💵 السعر النهائي: <b>${egp(p.final_price)}</b>` : '💵 السعر النهائي: لسه متحددش';
     profit();
@@ -376,8 +357,6 @@
     dirty = false;
     try { return await api('/bank/' + BK.cur.id, { method: 'PUT', body }); } catch (e) { dirty = true; throw e; }
   }
-  function wrongBtn() { const b = $('#bkWrong'), on = !!BK.cur?.wrong_at; b.textContent = on ? '✔️ شيل علامة الغلط' : '⚠️ متسجل غلط'; b.classList.toggle('danger', !on); }
-  $('#bkWrong').addEventListener('click', (e) => act(e.currentTarget, () => toggleWrong(BK.cur)));
   $('#bkSave').addEventListener('click', (e) => act(e.currentTarget, async () => { const r = await save(); await load(); return r; }));
   $('#bkDone').addEventListener('click', async (e) => {
     const b = e.currentTarget;
