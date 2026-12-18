@@ -31,8 +31,9 @@
         <label>اسم المنتج<input name="name"></label>
         <div class="two">
           <label>التصنيف<input name="category" list="bkCats" placeholder="مثلًا: مطبخ، أطفال، إضاءة"><datalist id="bkCats"></datalist></label>
-          <label>سعر البيع${STAFF ? ' المقترح' : ''}<input name="sell_price" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>سعر البيع المقترح<input name="sell_price" type="number" min="0" step="0.01" inputmode="decimal"></label>
         </div>
+        ${STAFF ? '<p class="bk-final" id="bkFinal"></p>' : '<label>💵 السعر النهائي — بيظهر للموظف، وبيتنقل بيه المنتج<input name="final_price" type="number" min="0" step="0.01" inputmode="decimal"></label>'}
         <p class="bk-profit" id="bkProfit"></p>
         <div class="two"><label>المقاسات<input name="sizes" placeholder="14 سم - 16 سم - 18 سم"></label><label>الألوان<input name="colors" placeholder="أسود - رمادي - بيج"></label></div>
         <label>الوصف — الخامة والمميزات<textarea name="description" rows="4"></textarea></label>
@@ -95,7 +96,7 @@
   }
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
-  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
+  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<video src="${src(m.file)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
   const SLOTS = 10;
   function strip(media) {
     if (media.length < 2) return '';
@@ -120,7 +121,7 @@
       <button type="button" class="bk-open">
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
-          <span class="bk-cost">${cost}</span>${p.sell_price ? `<span class="bk-cost">البيع <b>${egp(p.sell_price)}</b></span>` : ''}
+          <span class="bk-cost">${cost}</span>${p.final_price ? `<span class="bk-cost">💵 السعر <b>${egp(p.final_price)}</b></span>` : ''}${p.sell_price ? `<span class="bk-cost muted">المقترح ${egp(p.sell_price)}</span>` : ''}
           ${p.done_at ? `<span class="bk-meta pos">✔️ <span translate="no">${esc(p.done_by)}</span>${p.category ? ` · <span translate="no">${esc(p.category)}</span>` : ''}</span>` : ''}
           <span class="bk-meta">${p.carton ? `الكرتونة ${num(p.carton)} · ` : ''}${num(p.images)} صورة${p.videos ? ` · ${num(p.videos)} فيديو` : ''}</span>
           <span class="bk-meta">${esc((p.last_seen || '').slice(0, 10))} · رقم ${p.ref}${p.posts_n > 1 ? ` · اتكرر ${num(p.posts_n)} مرات` : ''}</span>
@@ -256,7 +257,7 @@
 
   // ═════ تفاصيل المنتج: الصور والبيانات والنقل ═════
   const dlg = $('#bankDialog'), form = $('#bankForm'), el = form.elements;
-  const DATA = ['name', 'category', 'sell_price', 'sizes', 'colors', 'description', 'creative_notes', 'note'];
+  const DATA = ['name', 'category', 'sell_price', ...(STAFF ? [] : ['final_price']), 'sizes', 'colors', 'description', 'creative_notes', 'note'];
   let dirty = false;
   const big = (m, play) => `<button type="button" class="bk-stage" aria-label="كبّر">${stage(m, play || m.kind === 'image')}</button>`;
   async function openItem(id) {
@@ -267,7 +268,8 @@
     $('#bkInfo').innerHTML = `<div id="bkBig">${p.media.length ? big(p.media[0]) : ''}</div>
       ${p.media.length ? `<div class="bk-thumbs">${p.media.map((m, i) => `<div class="bk-th">
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
-        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}</div>`).join('')}</div>` : ''}
+        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.added_by && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
+      ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
       ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
@@ -277,6 +279,7 @@
     el.name.value = p.no_name ? '' : [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     for (const s of ['#bkData', '#bkMove', '#bkActs']) $(s)?.classList.toggle('hidden', p.moved);
     if (!STAFF) el.unit_cost.value = p.cost ?? '';
+    else $('#bkFinal').innerHTML = p.final_price ? `💵 السعر النهائي: <b>${egp(p.final_price)}</b>` : '💵 السعر النهائي: لسه متحددش';
     profit();
     if (!dlg.open) dlg.showModal();
     $('.dlg-body', dlg).scrollTop = 0;
@@ -289,7 +292,7 @@
     if (last.branch && !el.se_branch.value) el.se_branch.value = last.branch;
   }
   function profit() {
-    const s = Number(el.sell_price.value), raw = STAFF ? BK.cur?.cost : el.unit_cost.value, c = raw === '' || raw == null ? null : Number(raw);
+    const s = Number(el.final_price?.value || BK.cur?.final_price || el.sell_price.value), raw = STAFF ? BK.cur?.cost : el.unit_cost.value, c = raw === '' || raw == null ? null : Number(raw);
     const out = $('#bkProfit'); out.className = 'bk-profit'; out.hidden = !!BK.cur?.nocost;
     if (!s || c == null) { out.textContent = s ? 'مفيش تكلفة من المورد علشان المكسب يتحسب' : 'اكتب سعر البيع علشان تشوف مكسب القطعة'; return; }
     out.textContent = `مكسب القطعة ${egp(+(s - c).toFixed(2))} — قبل الإعلان والشحن والمرتجع`;
@@ -299,7 +302,7 @@
   form.addEventListener('input', (e) => {
     $('#bkErr').textContent = '';
     if (DATA.includes(e.target.name)) dirty = true;
-    if (['sell_price', 'unit_cost'].includes(e.target.name)) profit();
+    if (['sell_price', 'final_price', 'unit_cost'].includes(e.target.name)) profit();
   });
   async function save(extra = {}) {
     const body = { ...Object.fromEntries(DATA.map((k) => [k, el[k].value])), ...extra };
@@ -322,7 +325,34 @@
   });
   // اتقفلت النافذة وفيه كلام متحفظش ← يتحفظ لوحده
   dlg.addEventListener('close', () => { $('#bkBig').innerHTML = ''; if (dirty && BK.cur && !BK.cur.moved) save().then(() => { toast('اتحفظ ✅'); return load(); }).catch(fail); });
-  $('#bkInfo').addEventListener('click', (e) => {
+  // صور وفيديوهات زيادة (من النت مثلًا)
+  async function refresh() { // نحدّث الصور بس — اللي اتكتب في الخانات يفضل زي ما هو
+    const keep = Object.fromEntries(new FormData(form)), was = dirty, off = new Set($$('[data-media]:not(:checked)', dlg).map((x) => x.dataset.media));
+    await openItem(BK.cur.id);
+    for (const [k, v] of Object.entries(keep)) if (form.elements[k] && !(form.elements[k] instanceof RadioNodeList)) form.elements[k].value = v;
+    $$('[data-media]', dlg).forEach((x) => { if (off.has(x.dataset.media)) x.checked = false; });
+    dirty = was; profit(); load().catch(() => {});
+  }
+  $('#bkInfo').addEventListener('change', async (e) => {
+    if (e.target.id !== 'bkAddF') return;
+    const files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
+    const big200 = files.find((f) => f.size > 200 * 1048576);
+    if (big200) return err(`«${big200.name}» أكبر من 200 ميجا`);
+    const fd = new FormData(); files.forEach((f) => fd.append('file', f));
+    const b = $('#bkAddM'); b.disabled = true; $('#bkAddS').textContent = `بيرفع ${num(files.length)}…`;
+    try { const r = await api(`/bank/${BK.cur.id}/media`, { body: fd }); toast(r.message); await refresh(); }
+    catch (x) { err(x.message); $('#bkAddS').textContent = ''; b.disabled = false; }
+  });
+  $('#bkInfo').addEventListener('click', async (e) => {
+    if (e.target.closest('#bkAddM')) { $('#bkAddF').click(); return; }
+    const d = e.target.closest('[data-del]');
+    if (d) {
+      const sure = typeof uiConfirm === 'function' ? uiConfirm('الصورة أو الفيديو ده هيتمسح من المنتج.', { title: 'تمسحه؟', ok: 'امسح' }) : confirm('الصورة أو الفيديو ده هيتمسح من المنتج. تمسحه؟');
+      if (!await sure) return;
+      try { await api('/bank/media/' + d.dataset.del, { method: 'DELETE' }); toast('اتمسح'); await refresh(); } catch (x) { err(x.message); }
+      return;
+    }
     const b = e.target.closest('[data-big]'), i = b ? Number(b.dataset.big) : e.target.closest('#bkBig') ? BK.big : -1;
     if (i < 0 || !BK.cur.media[i]) return;
     $('#bkBig video')?.pause();
@@ -339,10 +369,10 @@
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!BK.cur.moved) $('#bkSave').click(); }); // Enter = حفظ
   $('#bkGo')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget, body = Object.fromEntries(new FormData(form));
-    body.price = body.sell_price;
+    body.price = body.final_price || body.sell_price;
     body.media = $$('[data-media]:checked', dlg).map((x) => Number(x.dataset.media));
     if (!body.name.trim()) return err('اكتب اسم المنتج', el.name);
-    if (!(Number(body.price) > 0)) return err('اكتب سعر البيع', el.sell_price);
+    if (!(Number(body.price) > 0)) return err('اكتب السعر النهائي', el.final_price);
     if (!body.se_branch) return err('اختار فرع Stores Empire', el.se_branch);
     if (body.unit_cost !== '' && Number(body.price) <= Number(body.unit_cost) && !await uiConfirm('سعر البيع مش أعلى من التكلفة — كل قطعة هتتباع بخسارة.', { title: 'تنقله برضه؟', ok: 'أيوه، انقله' })) return;
     btn.disabled = true;

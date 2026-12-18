@@ -33,7 +33,8 @@ function toast(msg, bad = false) {
 }
 async function api(path, opts = {}) {
   const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {} };
-  if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['content-type'] = 'application/json'; }
+  if (opts.body instanceof FormData) init.body = opts.body;
+  else if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['content-type'] = 'application/json'; }
   const res = await fetch('api' + path, init);
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/login') { showLogin(); throw new Error('سجّل دخول'); }
