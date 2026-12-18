@@ -964,7 +964,7 @@ dialog.bk-dlg { width: min(760px, 100%); }
 #bkAddM { margin: 0 0 10px; }
 #bkAddS { margin-inline-start: 8px; font-size: var(--fs-sm); }
 .bk-final { margin: -4px 0 12px; padding: 8px 12px; background: var(--green-soft); border-radius: var(--radius-sm); }
-.bk-undo { position: fixed; z-index: 60; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); max-width: calc(100vw - 24px); }
+.bk-undo { position: fixed; z-index: 60; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); max-width: calc(100vw - 24px); }
 .bk-undo[hidden] { display: none; }
 .bk-undo span { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 640px) { .bk-undo { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) { .bk-undo { top: calc(12px + env(safe-area-inset-top)); } }
