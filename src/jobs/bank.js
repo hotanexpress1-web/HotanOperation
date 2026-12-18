@@ -220,7 +220,10 @@ function result(pid) {
 
 const PAGE = 48;
 // staff = الموظف من الأوبريشن: من غير أرقام الإعلانات والمكسب
-function list(q, staff) {
+// nocost: موظف مش مسموحله يشوف أسعار المورد والتكلفة — بتتشال من الرد نفسه (مش من الشاشة بس)
+function hideCost(q) { const { min, max, ...rest } = q; return { ...rest, sort: ['cheap', 'dear'].includes(q.sort) ? 'recent' : q.sort }; }
+function list(q, staff, nocost) {
+  if (nocost) q = hideCost(q);
   const tab = [...STATUSES, 'moved', 'all'].includes(q.tab) ? q.tab : 'new';
   const f = where({ ...q, tab });
   const order = SORTS[q.sort] || SORTS.recent;
@@ -235,14 +238,15 @@ function list(q, staff) {
     offset, page: PAGE, tabs, total: tab === 'all' ? Object.values(tabs).reduce((x, y) => x + y, 0) : tabs[tab],
     ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products').get(),
     cats: db.prepare("SELECT DISTINCT category c FROM bank_products WHERE category IS NOT NULL ORDER BY 1 LIMIT 300").all().map((x) => x.c),
+    nocost: !!nocost,
     rows: rows.map(({ prices, pid, ...r }) => {
       const m = media.all(r.id), images = m.filter((x) => x.kind === 'image').length;
-      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null };
+      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null, ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
     }),
   };
 }
 
-function detail(id, staff) {
+function detail(id, staff, nocost) {
   const r = get(id);
   const posts = json(r.posts);
   const { search, ...rest } = r;
@@ -251,6 +255,7 @@ function detail(id, staff) {
     ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
     media: db.prepare('SELECT id, key, kind, file, thumb FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id),
     moved, result: moved && !staff ? result(r.product_id) : null,
+    ...(nocost ? { nocost: true, cost: null, cost_min: null, prices: [], posts: posts.map((p) => ({ ...p, text: cleanText(p.text, r.source) })) } : {}),
   };
 }
 
@@ -350,10 +355,15 @@ function mount(app, { wrap, createProduct }) {
 }
 // للموظف (الأوبريشن): يشوف ويكمّل البيانات ويفرز بس — من غير رفع ولا نقل ولا أرقام إعلانات
 function mountStaff(router, { wrap, need }) {
+  { // صلاحية «يشوف أسعار المورد والتكلفة» لكل موظف
+    const cols = db.prepare('PRAGMA table_info(op_users)').all();
+    if (cols.length && !cols.some((c) => c.name === 'bank_cost')) db.exec('ALTER TABLE op_users ADD COLUMN bank_cost INTEGER NOT NULL DEFAULT 0');
+  }
   const staff = (fn) => wrap((req) => { need(req, 'bank'); return fn(req); });
-  router.get('/api/bank', staff((req) => list(req.query, true)));
+  const nocost = (req) => !(req.user.is_admin || req.user.bank_cost);
+  router.get('/api/bank', staff((req) => list(req.query, true, nocost(req))));
   router.post('/api/bank/status', staff((req) => setStatus(body(req).ids, body(req).status)));
-  router.get('/api/bank/:id', staff((req) => detail(req.params.id, true)));
+  router.get('/api/bank/:id', staff((req) => detail(req.params.id, true, nocost(req))));
   router.put('/api/bank/:id', staff((req) => edit(req.params.id, body(req), req.user.name)));
 }
 

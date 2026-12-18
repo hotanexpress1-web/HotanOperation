@@ -51,6 +51,7 @@ function cleanUser(body, isNew) {
   if ('salary' in body) { const s = Number(body.salary); if (!(s >= 0)) throw new Error('المرتب: رقم'); out.salary = s; }
   if ('day_off' in body) { const d = Number(body.day_off); if (![-1, 0, 1, 2, 3, 4, 5, 6].includes(d)) throw new Error('يوم الإجازة غلط'); out.day_off = d; }
   if ('start_date' in body) { const d = String(body.start_date || '').trim(); if (d && !/^\d{4}-\d\d-\d\d$/.test(d)) throw new Error('تاريخ البداية غلط'); out.start_date = d || null; }
+  if ('bank_cost' in body) out.bank_cost = body.bank_cost ? 1 : 0;
   if ('active' in body) out.active = body.active ? 1 : 0;
   if (isNew || body.password) {
     const pw = String(body.password || '');

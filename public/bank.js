@@ -75,7 +75,9 @@
     const r = await api('/bank?' + query());
     if (n !== BK.seq) return; // فلتر أحدث سبق الرد ده
     if (!r.rows.length && r.offset && r.total) { BK.offset = Math.max(0, r.offset - r.page); return load(); }
-    Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats });
+    Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, nocost: r.nocost });
+    const f = $('#bkFilters');
+    for (const x of [f.min, f.max, f.sort.querySelector('[value=cheap]'), f.sort.querySelector('[value=dear]')]) x.hidden = r.nocost;
     render();
   }
   window.loadBank = load;
@@ -109,7 +111,7 @@
   }
   function card(p) {
     p.media = sorted(p.media);
-    const cost = p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
+    const cost = BK.nocost ? '' : p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
     return `<article class="bk-card" data-id="${p.id}">
@@ -266,7 +268,7 @@
       ${p.media.length ? `<div class="bk-thumbs">${p.media.map((m, i) => `<div class="bk-th">
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
         ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}</div>`).join('')}</div>` : ''}
-      <div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>
+      ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
       ${p.result ? resultHtml(p.result) : p.moved ? '<p class="muted">🚀 اتنقل لمنتجات الإعلانات</p>' : ''}`;
@@ -288,7 +290,7 @@
   }
   function profit() {
     const s = Number(el.sell_price.value), raw = STAFF ? BK.cur?.cost : el.unit_cost.value, c = raw === '' || raw == null ? null : Number(raw);
-    const out = $('#bkProfit'); out.className = 'bk-profit';
+    const out = $('#bkProfit'); out.className = 'bk-profit'; out.hidden = !!BK.cur?.nocost;
     if (!s || c == null) { out.textContent = s ? 'مفيش تكلفة من المورد علشان المكسب يتحسب' : 'اكتب سعر البيع علشان تشوف مكسب القطعة'; return; }
     out.textContent = `مكسب القطعة ${egp(+(s - c).toFixed(2))} — قبل الإعلان والشحن والمرتجع`;
     out.classList.add(s > c ? 'pos' : 'neg');

@@ -246,7 +246,8 @@ function userForm(u) {
       <fieldset class="perm"><legend>الصلاحيات</legend>
         <label class="chk"><input type="checkbox" name="is_admin" ${u?.is_admin ? 'checked' : ''}> 👑 أدمن (كل الأقسام + تعديل الموظفين)</label>
         <label class="chk"><input type="checkbox" name="is_accountant" ${u?.is_accountant ? 'checked' : ''}> 🧮 محاسب (السلف والحوافز وصرف المرتبات وتعديل الحضور)</label>
-        <div class="muted small-note">الأقسام اللي يشوفها:</div><div class="sec-checks">${sec}</div></fieldset>
+        <div class="muted small-note">الأقسام اللي يشوفها:</div><div class="sec-checks">${sec}</div>
+        <label class="chk"><input type="checkbox" name="bank_cost" ${u?.bank_cost ? 'checked' : ''}> 💰 بنك المنتجات: يشوف أسعار المورد والتكلفة</label></fieldset>
       ${u ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> اليوزر شغال (لو شلتها مش هيقدر يدخل)</label>` : ''}`,
     onOpen: (f) => { f.day_off.value = String(u?.day_off ?? 5); },
   }, (v) => {
