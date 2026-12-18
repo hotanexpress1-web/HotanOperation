@@ -101,16 +101,19 @@
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
   const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<video src="${src(m.file)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
-  const SLOTS = 10;
-  function strip(media, off = 0, min = 2) {
-    if (media.length < min) return '';
-    const n = media.length > SLOTS ? SLOTS - 1 : media.length;
-    return `<div class="bk-strip">${media.slice(0, n).map((m, i) => `<button type="button" data-i="${i + off}" aria-label="${label(m, i)}">${thumb(m, i)}</button>`).join('')}${n < media.length ? `<button type="button" data-i="${n + off}" data-more class="bk-more" aria-label="كل الصور والفيديوهات">+${num(media.length - n)}</button>` : ''}</div>`;
+  // صف واحد بعدد ثابت في الكارت (عشان كل الكروت نفس الحجم) — الباقي ورا «+»
+  const NARROW = matchMedia('(max-width: 640px)');
+  const slots = () => (NARROW.matches ? 4 : 5);
+  function strip(media, off = 0) {
+    const S = slots(), n = media.length > S ? S - 1 : media.length;
+    const cells = media.slice(0, n).map((m, i) => `<button type="button" data-i="${i + off}" aria-label="${label(m, i)}">${thumb(m, i)}</button>`);
+    if (n < media.length) cells.push(`<button type="button" data-i="${n + off}" data-more class="bk-more" aria-label="كل الصور والفيديوهات">+${num(media.length - n)}</button>`);
+    while (cells.length < S) cells.push('<span class="bk-slot" aria-hidden="true"></span>');
+    return `<div class="bk-strip">${cells.join('')}</div>`;
   }
   // قسم الصور والفيديوهات اللي الفريق ضافها — في الكارت نفسه
   function mineBox(p, mine, off) {
-    if (p.moved && !mine.length) return '';
-    return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved ? '' : '<button type="button" class="btn small" data-add>＋ ضيف صور / فيديو</button>'}</div>${strip(mine, off, 1)}</div>`;
+    return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved ? '' : '<button type="button" class="btn small" data-add aria-label="ضيف صور / فيديو">＋<span class="bk-add-t"> ضيف صور / فيديو</span></button>'}</div>${strip(mine, off)}</div>`;
   }
   // الصورة أو الفيديو بحجم الكارت. play = فيديو شغال من غير صوت (الماوس عليه)
   function stage(m, play) {
@@ -206,6 +209,7 @@
   const go = (o) => { BK.offset = Math.max(0, o); load().then(() => window.scrollTo({ top: 0 })).catch(fail); };
   const reset = () => { BK.offset = 0; load().catch(fail); };
   $('#bkChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#bkFilters').cat.value = b.dataset.cat; reset(); });
+  NARROW.addEventListener('change', () => { if (BK.rows) render(); });
   $('#bkTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { BK.tab = b.dataset.v; reset(); } });
   let typing;
   $('#bkFilters').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reset, 300); });
