@@ -46,7 +46,17 @@ CREATE TABLE IF NOT EXISTS bank_media (
   UNIQUE (source, key)
 );
 CREATE INDEX IF NOT EXISTS idx_bank_status ON bank_products (status, last_seen);
-CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
+CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);
+-- كومنتات على المنتج (مثلًا: ناقص تفاصيل). المفتوح بيعلّم الكارت لحد ما حد يحله
+CREATE TABLE IF NOT EXISTS bank_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bank_id INTEGER NOT NULL REFERENCES bank_products(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  by_name TEXT, by_uid INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  resolved_by TEXT, resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bank_cmt ON bank_comments (bank_id, resolved_at);`);
 { // بيانات بيكمّلها الموظف (من الأوبريشن) أو الأدمن — بتتنقل مع المنتج
   const have = new Set(db.prepare('PRAGMA table_info(bank_products)').all().map((c) => c.name));
   for (const [c, t] of Object.entries({ sell_price: 'REAL', final_price: 'REAL', category: 'TEXT', sizes: 'TEXT', colors: 'TEXT', description: 'TEXT', creative_notes: 'TEXT', edited_by: 'TEXT', edited_at: 'TEXT', done_by: 'TEXT', done_at: 'TEXT' }))
@@ -210,7 +220,10 @@ function saveFiles(files) {
 // in_bank: لسه في البنك (متنقلش، أو المنتج اللي اتنقل ليه اتمسح نهائي)
 const FROM = 'FROM bank_products b LEFT JOIN products p ON p.id=b.product_id';
 const IMG = "EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='image')";
-const SORTS = { recent: 'b.last_seen DESC, b.id DESC', cheap: 'b.cost IS NULL, b.cost, b.id', dear: 'b.cost IS NULL, b.cost DESC, b.id', repeat: 'b.posts_n DESC, b.last_seen DESC, b.id' };
+// vids: اللي الفريق رفعله فيديوهات الأول (آخر فيديو اترفع فوق)
+const VID = "(SELECT MAX(m.id) FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='video' AND m.added_by IS NOT NULL)";
+const OPEN = 'EXISTS (SELECT 1 FROM bank_comments c WHERE c.bank_id=b.id AND c.resolved_at IS NULL)';
+const SORTS = { vids: `${VID} IS NULL, ${VID} DESC, b.last_seen DESC, b.id DESC`, cmt: `NOT ${OPEN}, b.last_seen DESC, b.id DESC`, recent: 'b.last_seen DESC, b.id DESC', cheap: 'b.cost IS NULL, b.cost, b.id', dear: 'b.cost IS NULL, b.cost DESC, b.id', repeat: 'b.posts_n DESC, b.last_seen DESC, b.id' };
 
 function where(q, withTab = true) {
   const w = [], a = [];
@@ -223,7 +236,7 @@ function where(q, withTab = true) {
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.since || '')) { w.push('b.last_seen>=?'); a.push(q.since); }
-  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL' }[q.gap];
+  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', cmt: OPEN, vids: `${VID} IS NOT NULL` }[q.gap];
   if (q.cat) { w.push('b.category=?'); a.push(str(q.cat, 60)); }
   if (gap) w.push(gap);
   return { sql: w.length ? ' WHERE ' + w.join(' AND ') : '', a };
@@ -258,6 +271,7 @@ function list(q, staff, nocost, me) {
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
   const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
   const media = db.prepare('SELECT id, kind, file, thumb, added_by, added_uid FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
+  const cmts = db.prepare('SELECT id, text, by_name, created_at FROM bank_comments WHERE bank_id=? AND resolved_at IS NULL ORDER BY id DESC');
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
   const tabs = { new: 0, yes: 0, later: 0, no: 0, wrong: 0, moved: 0 };
@@ -270,7 +284,7 @@ function list(q, staff, nocost, me) {
     nocost: !!nocost,
     rows: rows.map(({ prices, pid, ...r }) => {
       const m = withOwn(media.all(r.id), me), images = m.filter((x) => x.kind === 'image').length;
-      return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null, ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
+      return { ...r, comments: cmts.all(r.id), carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null, ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
     }),
   };
 }
@@ -282,6 +296,7 @@ function detail(id, staff, nocost, me) {
   const moved = !!(r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id));
   return {
     ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
+    comments: db.prepare('SELECT * FROM bank_comments WHERE bank_id=? ORDER BY resolved_at IS NULL DESC, id DESC LIMIT 50').all(r.id),
     media: withOwn(db.prepare('SELECT id, key, kind, file, thumb, added_by, added_uid FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id), me),
     moved, result: moved && !staff ? result(r.product_id) : null,
     ...(nocost ? { nocost: true, cost: null, cost_min: null, prices: [], posts: posts.map((p) => ({ ...p, text: cleanText(p.text, r.source) })) } : {}),
@@ -395,7 +410,23 @@ function delMedia(mid, me) {
   unlink(m.file); unlink(m.thumb);
   return { ok: true, message: 'اتمسح' };
 }
+// ───── الكومنتات: أي حد بيكتب، وأي حد (الأدمن أو موظف تاني أو نفس الموظف) بيحل ─────
+function addComment(id, text, who, uid = null) {
+  const r = get(id), t = str(text, 1000).trim();
+  if (!t) throw new Error('اكتب الكومنت');
+  db.prepare('INSERT INTO bank_comments (bank_id, text, by_name, by_uid) VALUES (?,?,?,?)').run(r.id, t, who, uid);
+  return { ok: true, message: '💬 الكومنت اتضاف' };
+}
+function resolveComment(cid, who) {
+  const c = db.prepare('SELECT * FROM bank_comments WHERE id=?').get(Number(cid));
+  if (!c) throw new Error('الكومنت مش موجود');
+  if (c.resolved_at) return { ok: true, message: 'الكومنت ده اتحل قبل كده' };
+  db.prepare('UPDATE bank_comments SET resolved_by=?, resolved_at=? WHERE id=?').run(who, new Date().toISOString(), c.id);
+  return { ok: true, message: '✅ الكومنت اتحل' };
+}
 function mount(app, { wrap, createProduct }) {
+  app.post('/api/bank/:id/comments', wrap((req) => addComment(req.params.id, body(req).text, 'الأدمن')));
+  app.post('/api/bank/comments/:cid/resolve', wrap((req) => resolveComment(req.params.cid, 'الأدمن')));
   app.get('/api/bank', wrap((req) => list(req.query)));
   app.get('/api/bank/space', wrap(() => ({ free: Math.max(0, freeBytes() - RESERVE) })));
   app.post('/api/bank/import', wrap((req) => {
@@ -437,6 +468,8 @@ function mountStaff(router, { wrap, need }) {
   router.post('/api/bank/:id/media', (req, res, next) => { try { need(req, 'bank'); } catch (e) { return res.status(403).json({ error: e.message }); } receive(req, res, next); },
     staff((req) => addMedia(req.params.id, req.files || [], req.user.name, req.user.is_admin ? null : req.user.id)));
   router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid, me(req))));
+  router.post('/api/bank/:id/comments', staff((req) => addComment(req.params.id, body(req).text, req.user.name, req.user.is_admin ? null : req.user.id)));
+  router.post('/api/bank/comments/:cid/resolve', staff((req) => resolveComment(req.params.cid, req.user.name)));
 }
 
 try { autoCats(); } catch (e) { log('error', 'بنك المنتجات — تصنيف أوتوماتيك: ' + e.message); }

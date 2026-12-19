@@ -18,8 +18,8 @@
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
       <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
-      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option></select>
-      <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
+      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option></select>
+      <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="vids">🎬 اللي اترفعلهم فيديوهات الأول</option><option value="cmt">💬 اللي عليهم كومنت الأول</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
     <div id="bkList" class="bk-grid"></div>
@@ -127,7 +127,10 @@
     const cost = BK.nocost ? '' : p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
-    return `<article class="bk-card" data-id="${p.id}">
+    const cm = p.comments || [];
+    const flag = cm.length ? `<button type="button" class="bk-flag-b" data-cmt title="${esc(cm.map((c) => `${c.by_name || ''}: ${c.text}`).join('\n'))}">💬 ${cm.length > 1 ? `<b>${num(cm.length)}</b> ` : ''}<span translate="no">${esc(cm[0].text)}</span></button>`
+      : '<button type="button" class="bk-cmt-add" data-cmt aria-label="ضيف كومنت" title="ضيف كومنت">💬</button>';
+    return `<article class="bk-card${cm.length ? ' bk-flag' : ''}" data-id="${p.id}">${flag}
       <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
       ${strip(sup)}
       ${mineBox(p, mine, sup.length)}
@@ -225,6 +228,7 @@
     const m = e.target.closest('[data-mark]');
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
+    else if (e.target.closest('[data-cmt]')) openItem(Number(c.dataset.id), true).catch(fail);
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
       const t = e.target.closest('[data-i]'), p = BK.rows.find((r) => r.id === Number(c.dataset.id));
@@ -326,7 +330,17 @@
   const DATA = ['name', 'category', 'sell_price', ...(STAFF ? [] : ['final_price']), 'sizes', 'colors', 'description', 'creative_notes', 'note'];
   let dirty = false;
   const big = (m, play) => `<button type="button" class="bk-stage" aria-label="كبّر">${stage(m, play || m.kind === 'image')}</button>`;
-  async function openItem(id) {
+  // الكومنتات: المفتوح فوق بزرار «✅ اتحل»، والمحلول مطوي تحت
+  const when = (t) => (t ? new Date(t.includes('T') ? t : t.replace(' ', 'T') + 'Z').toLocaleString(HX_LOCALE, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+  function cmtsHtml(list) {
+    const open = list.filter((c) => !c.resolved_at), done = list.filter((c) => c.resolved_at);
+    const one = (c) => `<li class="${c.resolved_at ? 'done' : ''}"><p translate="no">${esc(c.text)}</p><small class="muted"><span translate="no">${esc(c.by_name || '')}</span> · ${when(c.created_at)}${c.resolved_at ? ` · ✅ حلّه <span translate="no">${esc(c.resolved_by || '')}</span>` : ''}</small>${c.resolved_at ? '' : `<button type="button" class="btn small" data-resolve="${c.id}">✅ اتحل</button>`}</li>`;
+    return `<div class="bk-cmts${open.length ? ' on' : ''}" id="bkCmts"><b class="bk-sec">💬 الكومنتات${open.length ? ` <small>${num(open.length)} مفتوح</small>` : ''}</b>
+      ${open.length ? `<ul>${open.map(one).join('')}</ul>` : ''}
+      <div class="bk-cmt-new"><textarea id="bkCmtT" rows="2" placeholder="مثلًا: ناقص تفاصيل عن الخامة والمقاسات"></textarea><button type="button" class="btn small" id="bkCmtGo">💬 ضيف كومنت</button></div>
+      ${done.length ? `<details><summary class="muted">اتحل (${num(done.length)})</summary><ul>${done.map(one).join('')}</ul></details>` : ''}</div>`;
+  }
+  async function openItem(id, toCmt) {
     const p = await api('/bank/' + id);
     const { sup, mine, all } = split(p.media); p.media = all;
     BK.cur = p; BK.big = 0; dirty = false;
@@ -336,6 +350,7 @@
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
         ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.own && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
+      ${cmtsHtml(p.comments || [])}
       ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
@@ -349,6 +364,7 @@
     profit();
     if (!dlg.open) dlg.showModal();
     $('.dlg-body', dlg).scrollTop = 0;
+    if (toCmt) { $('#bkCmts').scrollIntoView({ block: 'center' }); $('#bkCmtT').focus({ preventScroll: true }); }
     if (STAFF) return;
     // آخر فرع وهدف اخترتهم بيتفتكروا
     let last = {}; try { last = JSON.parse(localStorage.getItem('bank_last') || '{}'); } catch {}
@@ -394,7 +410,9 @@
   // صور وفيديوهات زيادة (من النت مثلًا)
   async function refresh() { // نحدّث الصور بس — اللي اتكتب في الخانات يفضل زي ما هو
     const keep = Object.fromEntries(new FormData(form)), was = dirty, off = new Set($$('[data-media]:not(:checked)', dlg).map((x) => x.dataset.media));
+    const top = $('.dlg-body', dlg).scrollTop;
     await openItem(BK.cur.id);
+    $('.dlg-body', dlg).scrollTop = top;
     for (const [k, v] of Object.entries(keep)) if (form.elements[k] && !(form.elements[k] instanceof RadioNodeList)) form.elements[k].value = v;
     $$('[data-media]', dlg).forEach((x) => { if (off.has(x.dataset.media)) x.checked = false; });
     dirty = was; profit(); load().catch(() => {});
@@ -425,6 +443,14 @@
   });
   $('#bkInfo').addEventListener('click', async (e) => {
     if (e.target.closest('#bkAddM')) { $('#bkAddF').click(); return; }
+    if (e.target.closest('#bkCmtGo')) {
+      const t = $('#bkCmtT').value.trim();
+      if (!t) { $('#bkCmtT').focus(); return; }
+      await act(e.target.closest('button'), async () => { const r = await api(`/bank/${BK.cur.id}/comments`, { body: { text: t } }); await refresh(); return r; });
+      return;
+    }
+    const rs = e.target.closest('[data-resolve]');
+    if (rs) { await act(rs, async () => { const r = await api(`/bank/comments/${rs.dataset.resolve}/resolve`, { body: {} }); await refresh(); return r; }); return; }
     const d = e.target.closest('[data-del]');
     if (d) { try { await delMine(d.dataset.del); } catch (x) { err(x.message); } return; }
     const b = e.target.closest('[data-big]'), i = b ? Number(b.dataset.big) : e.target.closest('#bkBig') ? BK.big : -1;

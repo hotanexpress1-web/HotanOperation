@@ -982,3 +982,23 @@ dialog.bk-dlg { width: min(760px, 100%); }
 .bk-undo[hidden] { display: none; }
 .bk-undo span { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) { .bk-undo { top: calc(12px + env(safe-area-inset-top)); } }
+
+/* بنك المنتجات: الكومنتات — الكارت اللي عليه كومنت مفتوح بيتعلّم برتقالي لحد ما يتحل */
+.bk-card.bk-flag { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange-line); }
+.bk-flag-b { position: absolute; top: 0; inset-inline: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border: 0; background: var(--orange); color: #1a0f05; font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-align: start; cursor: pointer; }
+.bk-flag-b span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-flag-b b { background: rgba(0, 0, 0, .2); border-radius: 999px; padding: 0 7px; }
+.bk-cmt-add { position: absolute; top: 6px; inset-inline-start: 6px; z-index: 2; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; cursor: pointer; opacity: .75; }
+.bk-cmt-add:hover, .bk-cmt-add:focus-visible { opacity: 1; background: var(--orange); }
+.bk-cmts { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 12px; }
+.bk-cmts.on { border-color: var(--orange-line); background: var(--orange-soft); }
+.bk-cmts .bk-sec small { color: var(--orange); }
+.bk-cmts ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.bk-cmts li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 8px 10px; background: var(--panel); border-radius: 10px; }
+.bk-cmts li p { margin: 0; white-space: pre-wrap; }
+.bk-cmts li small { grid-column: 1; }
+.bk-cmts li .btn { grid-row: 1 / span 2; grid-column: 2; }
+.bk-cmts li.done { opacity: .65; }
+.bk-cmt-new { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.bk-cmt-new textarea { flex: 1; min-width: 0; }
+.bk-cmts details { margin-top: 8px; }

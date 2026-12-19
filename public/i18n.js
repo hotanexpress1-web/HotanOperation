@@ -60,7 +60,7 @@
     'اختياري': 'optional', 'افتراضي': 'default', 'تلقائي': 'Automatic', 'مثال': 'Example',
     'مثلاً': 'e.g.', 'مثلًا': 'e.g.', 'مثلاً {n}': 'e.g. {n}', 'مثلًا B-{n}': 'e.g. B-{n}',
     'حصل خطأ': 'Something went wrong', 'حصلت مشكلة': 'There was a problem', 'مش موجود': 'Not found',
-    '🗑 امسح': '🗑 Delete', 'اتمسح 🗑': 'Deleted 🗑',
+    '🗑 امسح': '🗑 Delete', '💬 ضيف كومنت': '💬 Add comment', 'ضيف كومنت': 'Add comment', '💬 الكومنتات': '💬 Comments', '✅ اتحل': '✅ Resolved', '💬 الكومنت اتضاف': '💬 Comment added', '✅ الكومنت اتحل': '✅ Comment resolved', 'اكتب الكومنت': 'Write the comment', '💬 عليه كومنت مفتوح': '💬 Has an open comment', '🎬 اترفعله فيديوهات': '🎬 Has uploaded videos', '🎬 اللي اترفعلهم فيديوهات الأول': '🎬 Uploaded videos first', '💬 اللي عليهم كومنت الأول': '💬 Commented first', 'اتمسح 🗑': 'Deleted 🗑',
     'اتحفظ': 'Saved', 'اتمسح': 'Deleted', 'اتضاف': 'Added', 'اتسجل': 'Recorded', 'اترفع': 'Uploaded',
     'اتشالت': 'Removed', 'اتملى': 'Filled', 'اتوقف': 'Paused', 'اشتغل': 'Started', 'اتأكد': 'Confirmed',
     'اتحسمت': 'Decided', 'اترفضت': 'Rejected', 'اتصرف': 'Paid', 'الإعدادات اتحفظت': 'Settings saved',
