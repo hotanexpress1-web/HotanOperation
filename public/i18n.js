@@ -60,6 +60,7 @@
     'اختياري': 'optional', 'افتراضي': 'default', 'تلقائي': 'Automatic', 'مثال': 'Example',
     'مثلاً': 'e.g.', 'مثلًا': 'e.g.', 'مثلاً {n}': 'e.g. {n}', 'مثلًا B-{n}': 'e.g. B-{n}',
     'حصل خطأ': 'Something went wrong', 'حصلت مشكلة': 'There was a problem', 'مش موجود': 'Not found',
+    '🗑 امسح': '🗑 Delete', 'اتمسح 🗑': 'Deleted 🗑',
     'اتحفظ': 'Saved', 'اتمسح': 'Deleted', 'اتضاف': 'Added', 'اتسجل': 'Recorded', 'اترفع': 'Uploaded',
     'اتشالت': 'Removed', 'اتملى': 'Filled', 'اتوقف': 'Paused', 'اشتغل': 'Started', 'اتأكد': 'Confirmed',
     'اتحسمت': 'Decided', 'اترفضت': 'Rejected', 'اتصرف': 'Paid', 'الإعدادات اتحفظت': 'Settings saved',

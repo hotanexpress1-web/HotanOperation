@@ -228,7 +228,7 @@
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
       const t = e.target.closest('[data-i]'), p = BK.rows.find((r) => r.id === Number(c.dataset.id));
-      if (t && p) { const i = Number(t.dataset.i); rest(c); openBox(p.media, i, p.no_name ? '' : p.name); }
+      if (t && p) { const i = Number(t.dataset.i); rest(c); openBox(p.media, i, p.no_name ? '' : p.name, p.moved); }
     }
   });
   // الماوس على صورة صغيرة ← تظهر في الكارت، وعلى فيديو ← يشتغل من غير صوت. لما الماوس يخرج من الكارت يرجع الغلاف
@@ -260,13 +260,14 @@
   $('#bkList').addEventListener('pointerleave', () => { clearTimeout(hovT); if (hov) rest(hov.c); });
 
   // ═════ العرض الكبير: الفيديو بيشتغل على طول بالصوت، والتنقل بالأسهم ═════
-  document.body.insertAdjacentHTML('beforeend', `<dialog id="bkBox" class="bk-box"><div class="bk-box-top"><b id="bkBoxT" translate="no"></b><span id="bkBoxN"></span><button type="button" class="icon-btn" id="bkBoxX" aria-label="قفل">✕</button></div>
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="bkBox" class="bk-box"><div class="bk-box-top"><b id="bkBoxT" translate="no"></b><span id="bkBoxN"></span><button type="button" class="btn small danger" id="bkBoxD" hidden>🗑 امسح</button><button type="button" class="icon-btn" id="bkBoxX" aria-label="قفل">✕</button></div>
     <div class="bk-box-main"><button type="button" class="bk-arrow" id="bkBoxP" aria-label="السابق">›</button><div id="bkBoxM"></div><button type="button" class="bk-arrow" id="bkBoxF" aria-label="التالي">‹</button></div>
     <div class="bk-box-strip" id="bkBoxS"></div></dialog>`);
   const box = $('#bkBox'), BX = { media: [], i: 0 };
   function showBox(i) {
     const n = BX.media.length, m = BX.media[BX.i = (i + n) % n], out = $('#bkBoxM');
     $('#bkBoxN').textContent = `${num(BX.i + 1)} من ${num(n)}`;
+    $('#bkBoxD').hidden = !(m.own && !BX.moved); // الموظف بيمسح اللي هو ضافه بس
     for (const b of [$('#bkBoxP'), $('#bkBoxF')]) b.classList.toggle('hidden', n < 2);
     $$('button', $('#bkBoxS')).forEach((b, k) => { b.classList.toggle('on', k === BX.i); if (k === BX.i) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
     if (m.kind === 'video' && m.file) {
@@ -279,16 +280,34 @@
       out.innerHTML = (f ? `<img src="${src(f)}" alt="">` : '') + (m.file ? '' : `<p>${m.kind === 'video' ? 'الفيديو لسه مترفعش' : 'الصورة لسه مترفعتش'}</p>`);
     }
   }
-  function openBox(media, i, title) {
+  function openBox(media, i, title, moved) {
     if (!media.length) return;
-    BX.media = media;
+    BX.media = media; BX.moved = !!moved; BX.title = title;
     $('#bkBoxT').textContent = title || '';
     $('#bkBoxS').innerHTML = media.length > 1 ? media.map((m, k) => `<button type="button" data-i="${k}" aria-label="${label(m, k)}">${thumb(m, k)}</button>`).join('') : '';
     if (!box.open) box.showModal();
     showBox(i);
   }
   box.addEventListener('close', () => { $('#bkBoxM').innerHTML = ''; $('#bkBoxS').innerHTML = ''; });
+  // مسح صورة/فيديو من العرض الكبير (من الكارت أو من التفاصيل)
+  async function delMine(id) {
+    const sure = typeof uiConfirm === 'function' ? uiConfirm('الصورة أو الفيديو ده هيتمسح من المنتج.', { title: 'تمسحه؟', ok: 'امسح' }) : confirm('الصورة أو الفيديو ده هيتمسح من المنتج. تمسحه؟');
+    if (!await sure) return false;
+    await api('/bank/media/' + id, { method: 'DELETE' });
+    toast('اتمسح 🗑');
+    load().catch(() => {});
+    if (dlg.open && BK.cur) await refresh();
+    return true;
+  }
+  $('#bkBoxD').addEventListener('click', (e) => act(e.currentTarget, async () => {
+    const m = BX.media[BX.i];
+    if (!m || !await delMine(m.id)) return;
+    const rest = BX.media.filter((x) => x.id !== m.id);
+    if (!rest.length) return box.close();
+    openBox(rest, Math.min(BX.i, rest.length - 1), BX.title, BX.moved);
+  }));
   box.addEventListener('click', (e) => {
+    if (e.target.closest('#bkBoxD')) return;
     const t = e.target.closest('[data-i]');
     if (t) showBox(Number(t.dataset.i));
     else if (e.target.closest('#bkBoxP')) showBox(BX.i - 1);
@@ -315,7 +334,7 @@
     $('#bkInfo').innerHTML = `<div id="bkBig">${p.media.length ? big(p.media[0]) : ''}</div>
       ${p.media.length ? `${mine.length ? '<b class="bk-sec">صور المورد</b>' : ''}<div class="bk-thumbs">${p.media.map((m, i) => `${i === sup.length && mine.length ? `</div><b class="bk-sec">📸 إضافاتنا (${num(mine.length)})</b><div class="bk-thumbs">` : ''}<div class="bk-th">
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
-        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.added_by && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
+        ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.own && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
       ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
@@ -407,16 +426,11 @@
   $('#bkInfo').addEventListener('click', async (e) => {
     if (e.target.closest('#bkAddM')) { $('#bkAddF').click(); return; }
     const d = e.target.closest('[data-del]');
-    if (d) {
-      const sure = typeof uiConfirm === 'function' ? uiConfirm('الصورة أو الفيديو ده هيتمسح من المنتج.', { title: 'تمسحه؟', ok: 'امسح' }) : confirm('الصورة أو الفيديو ده هيتمسح من المنتج. تمسحه؟');
-      if (!await sure) return;
-      try { await api('/bank/media/' + d.dataset.del, { method: 'DELETE' }); toast('اتمسح'); await refresh(); } catch (x) { err(x.message); }
-      return;
-    }
+    if (d) { try { await delMine(d.dataset.del); } catch (x) { err(x.message); } return; }
     const b = e.target.closest('[data-big]'), i = b ? Number(b.dataset.big) : e.target.closest('#bkBig') ? BK.big : -1;
     if (i < 0 || !BK.cur.media[i]) return;
     $('#bkBig video')?.pause();
-    openBox(BK.cur.media, i, BK.cur.no_name ? '' : BK.cur.name);
+    openBox(BK.cur.media, i, BK.cur.no_name ? '' : BK.cur.name, BK.cur.moved);
   });
   $('#bkInfo').addEventListener('pointerover', (e) => {
     const b = e.pointerType === 'mouse' && e.target.closest('[data-big], #bkBig');

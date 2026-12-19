@@ -56,6 +56,8 @@ CREATE INDEX IF NOT EXISTS idx_bank_media ON bank_media (bank_id, ord);`);
   if (!mc.includes('gone')) db.exec('ALTER TABLE bank_media ADD COLUMN gone INTEGER NOT NULL DEFAULT 0');
   // added_by: صورة/فيديو اتضاف من اللوحة (مش من كتالوج المورد) — اسم اللي ضافه
   if (!mc.includes('added_by')) db.exec('ALTER TABLE bank_media ADD COLUMN added_by TEXT');
+  // added_uid: رقم يوزر الموظف اللي ضافه (فاضي = الأدمن) — علشان الموظف يمسح اللي ضافه هو بس
+  if (!mc.includes('added_uid')) db.exec('ALTER TABLE bank_media ADD COLUMN added_uid INTEGER');
   // cat_auto: اتعمله تصنيف أوتوماتيك قبل كده (مبيتعملش تاني حتى لو التصنيف اتمسح)
   // العلامة القديمة «متسجل غلط» بقت تاب لوحدها
   if (have.has('wrong_at')) db.exec("UPDATE bank_products SET status='wrong', wrong_at=NULL WHERE wrong_at IS NOT NULL");
@@ -69,6 +71,9 @@ const toNum = (s) => { const t = latin(s).replace(/٫/g, '.').replace(/[^\d.]/g,
 const normal = (s) => latin(s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064b-\u065f\u0640]/g, '');
 const searchOf = (r) => normal([r.ref, r.name, r.variant, r.code, r.category, ...json(r.posts).map((p) => p.text)].join(' ')).slice(0, 4000);
 const freeBytes = () => { try { const s = fs.statfsSync(DATA_DIR); return s.bavail * s.bsize; } catch { return Infinity; } };
+// me: مين اللي فاتح — { admin } أو { uid, name }. الأدمن يمسح أي إضافة، والموظف اللي ضافه هو بس
+const mayDel = (m, me) => !!m.added_by && (!me || me.admin || (m.added_uid != null ? m.added_uid === me.uid : m.added_by === me.name));
+const withOwn = (rows, me) => rows.map(({ added_uid, ...m }) => ({ ...m, own: mayDel({ ...m, added_uid }, me) }));
 const get = (id) => { const r = db.prepare('SELECT * FROM bank_products WHERE id=?').get(Number(id)); if (!r) throw new Error('المنتج مش موجود في البنك'); return r; };
 
 // وصف المنتج من بوست المورد — من غير سطور الأسعار والكراتين والأرقام واللينكات والأكواد واسم المورد (العميل ميشوفش سعر الجملة)
@@ -245,14 +250,14 @@ const catList = () => [...new Set([...bankCats.LIST, ...db.prepare('SELECT DISTI
 // staff = الموظف من الأوبريشن: من غير أرقام الإعلانات والمكسب
 // nocost: موظف مش مسموحله يشوف أسعار المورد والتكلفة — بتتشال من الرد نفسه (مش من الشاشة بس)
 function hideCost(q) { const { min, max, ...rest } = q; return { ...rest, sort: ['cheap', 'dear'].includes(q.sort) ? 'recent' : q.sort }; }
-function list(q, staff, nocost) {
+function list(q, staff, nocost, me) {
   if (nocost) q = hideCost(q);
   const tab = [...STATUSES, 'moved', 'all'].includes(q.tab) ? q.tab : 'new';
   const f = where({ ...q, tab });
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
   const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
-  const media = db.prepare('SELECT id, kind, file, thumb, added_by FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
+  const media = db.prepare('SELECT id, kind, file, thumb, added_by, added_uid FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
   // أعداد التابات بنفس الفلاتر
   const g = where(q, false);
   const tabs = { new: 0, yes: 0, later: 0, no: 0, wrong: 0, moved: 0 };
@@ -264,20 +269,20 @@ function list(q, staff, nocost) {
     catN: (() => { const h = where({ ...q, tab, cat: '' }); return Object.fromEntries(db.prepare(`SELECT b.category c, COUNT(*) n ${FROM}${h.sql}${h.sql ? ' AND' : ' WHERE'} b.category IS NOT NULL GROUP BY 1`).all(...h.a).map((x) => [x.c, x.n])); })(),
     nocost: !!nocost,
     rows: rows.map(({ prices, pid, ...r }) => {
-      const m = media.all(r.id), images = m.filter((x) => x.kind === 'image').length;
+      const m = withOwn(media.all(r.id), me), images = m.filter((x) => x.kind === 'image').length;
       return { ...r, carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null, ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
     }),
   };
 }
 
-function detail(id, staff, nocost) {
+function detail(id, staff, nocost, me) {
   const r = get(id);
   const posts = json(r.posts);
   const { search, ...rest } = r;
   const moved = !!(r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id));
   return {
     ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
-    media: db.prepare('SELECT id, key, kind, file, thumb, added_by FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id),
+    media: withOwn(db.prepare('SELECT id, key, kind, file, thumb, added_by, added_uid FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id), me),
     moved, result: moved && !staff ? result(r.product_id) : null,
     ...(nocost ? { nocost: true, cost: null, cost_min: null, prices: [], posts: posts.map((p) => ({ ...p, text: cleanText(p.text, r.source) })) } : {}),
   };
@@ -371,19 +376,20 @@ function receive(req, res, next) {
   if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص' });
   extra.array('file', 20)(req, res, (e) => (e ? res.status(400).json({ error: e.code === 'LIMIT_FILE_SIZE' ? 'الملف أكبر من 200 ميجا' : 'الملف مترفعش: ' + e.message }) : next()));
 }
-function addMedia(id, files, who) {
+function addMedia(id, files, who, uid = null) {
   const r = get(id);
   try { notMoved(r); } catch (e) { for (const f of files) unlink(f.filename); throw e; }
   if (!files.length) throw new Error('اختار صور أو فيديوهات (jpg, png, webp, mp4, mov)');
   let ord = db.prepare('SELECT COALESCE(MAX(ord), 0) n FROM bank_media WHERE bank_id=?').get(r.id).n;
-  const ins = db.prepare('INSERT INTO bank_media (bank_id, source, key, kind, ord, file, added_by) VALUES (?,?,?,?,?,?,?)');
-  for (const f of files) ins.run(r.id, r.source, 'u:' + f.filename, EXT[extOf(f)], ++ord, f.filename, who);
+  const ins = db.prepare('INSERT INTO bank_media (bank_id, source, key, kind, ord, file, added_by, added_uid) VALUES (?,?,?,?,?,?,?,?)');
+  for (const f of files) ins.run(r.id, r.source, 'u:' + f.filename, EXT[extOf(f)], ++ord, f.filename, who, uid);
   db.prepare('UPDATE bank_products SET edited_by=?, edited_at=? WHERE id=?').run(who, new Date().toISOString(), r.id);
   return { ok: true, message: `اتضاف ${files.length} ✅` };
 }
-function delMedia(mid) {
+function delMedia(mid, me) {
   const m = db.prepare('SELECT * FROM bank_media WHERE id=?').get(Number(mid));
   if (!m || !m.added_by) throw new Error('ينفع تمسح الصور والفيديوهات اللي اتضافت بس — صور المورد بتفضل');
+  if (!mayDel(m, me)) throw new Error(`ده ضافه «${m.added_by}» — تقدر تمسح اللي إنت ضفته بس`);
   notMoved(get(m.bank_id));
   db.prepare('DELETE FROM bank_media WHERE id=?').run(m.id);
   unlink(m.file); unlink(m.thumb);
@@ -423,13 +429,14 @@ function mountStaff(router, { wrap, need }) {
   }
   const staff = (fn) => wrap((req) => { need(req, 'bank'); return fn(req); });
   const nocost = (req) => !(req.user.is_admin || req.user.bank_cost);
-  router.get('/api/bank', staff((req) => list(req.query, true, nocost(req))));
+  const me = (req) => (req.user.is_admin ? { admin: true } : { uid: req.user.id, name: req.user.name });
+  router.get('/api/bank', staff((req) => list(req.query, true, nocost(req), me(req))));
   router.post('/api/bank/status', staff((req) => setStatus(body(req).ids, body(req).status)));
-  router.get('/api/bank/:id', staff((req) => detail(req.params.id, true, nocost(req))));
+  router.get('/api/bank/:id', staff((req) => detail(req.params.id, true, nocost(req), me(req))));
   router.put('/api/bank/:id', staff((req) => edit(req.params.id, body(req), req.user.name, !!req.user.is_admin)));
   router.post('/api/bank/:id/media', (req, res, next) => { try { need(req, 'bank'); } catch (e) { return res.status(403).json({ error: e.message }); } receive(req, res, next); },
-    staff((req) => addMedia(req.params.id, req.files || [], req.user.name)));
-  router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid)));
+    staff((req) => addMedia(req.params.id, req.files || [], req.user.name, req.user.is_admin ? null : req.user.id)));
+  router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid, me(req))));
 }
 
 try { autoCats(); } catch (e) { log('error', 'بنك المنتجات — تصنيف أوتوماتيك: ' + e.message); }
