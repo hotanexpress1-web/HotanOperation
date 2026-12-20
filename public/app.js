@@ -254,13 +254,23 @@ const TABS = {
   hourly: { t: 'تقرير الساعة', load: () => loadHourly() },
   orders: { t: 'الطلبات', load: () => loadOrders() },
   tracking: { t: 'تتبع الأوردرات', load: () => loadTracking() },
-  bank: { t: 'بنك المنتجات', load: () => window.loadBank?.() },
+  bank: { t: 'بنك المنتجات', load: () => loadBankJs().then(() => window.loadBank?.()) },
   store: { t: 'منتجات الموقع', load: () => loadStoreProducts() },
   creatives: { t: 'الكريتفات', load: () => loadCreatives() },
   reports: { t: 'التقارير', load: () => loadReports() },
   settings: { t: 'الإعدادات', load: () => loadSettings() },
   logs: { t: 'السجل', load: () => loadLogs() },
 };
+// بنك المنتجات تقيل (ملف لوحده) — بيتحمّل بس أول ما تفتح القسم
+let bankJs = null;
+function loadBankJs() {
+  return bankJs ||= new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = $('#bankSrc')?.dataset.src || '/bank.js';
+    s.onload = ok; s.onerror = () => { bankJs = null; no(new Error('بنك المنتجات متحملش — جرّب تاني')); };
+    document.body.appendChild(s);
+  });
+}
 const SECONDARY = ['bank', 'store', 'creatives', 'reports', 'settings', 'logs'];
 let curTab = null;
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#moreSheet').close(); openTab(b.dataset.tab); }));
@@ -1823,3 +1833,6 @@ $('#storeProducts').addEventListener('click', async (e) => {
   const r = await act(btn, () => api('/store-products/visibility', { body: { id: p.id, visible, title: p.title } }));
   if (r) { p.visible = visible; if (visible) p.status = 'ACTIVE'; renderStoreProducts(); }
 });
+
+// اللوحة بتتحفظ على الجهاز (public/sw.js) — الأرقام بس اللي بتيجي من السيرفر كل مرة
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

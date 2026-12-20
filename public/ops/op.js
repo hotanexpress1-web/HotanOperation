@@ -508,3 +508,6 @@ async function boot() {
   openTab(location.hash.slice(1) || 'home');
 }
 boot();
+
+// الأوبريشن بيتحفظ على الجهاز (public/sw.js) — البيانات بس اللي بتيجي من السيرفر كل مرة
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -59,8 +59,12 @@ app.use((req, res, next) => (/^operation\./i.test(req.hostname || '') && !/^\/op
 app.use('/ops', opRouter);
 app.use(express.json({ limit: '2mb' }));
 app.use('/media', express.static(path.join(DATA_DIR, 'media'), { maxAge: '7d' }));
-// الصفحة والسكريبت: المتصفح يسأل كل مرة (no-cache) علشان أي تحديث يظهر على طول من غير Ctrl+F5
-app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
+// الصفحة: المتصفح يسأل كل مرة (no-cache) علشان أي تحديث يظهر على طول من غير Ctrl+F5.
+// السكريبت والتصميم: عليهم ?v=<بصمة> فبيتحفظوا على الجهاز سنة، وبيتغيروا لوحدهم مع أي تحديث (src/assets.js)
+const assets = require('./assets');
+app.get(['/', '/index.html'], (req, res) => assets.sendPage(res, path.join(assets.PUB, 'index.html')));
+app.get('/sw.js', (req, res) => assets.sendSw(res, '/'));
+app.use(express.static(assets.PUB, { index: false, setHeaders: assets.cacheHeaders }));
 
 // ───── تسجيل الدخول ─────
 const sessionToken = () => crypto.createHmac('sha256', SECRET).update('admin:' + ADMIN_PASSWORD).digest('hex');

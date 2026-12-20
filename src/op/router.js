@@ -194,13 +194,15 @@ router.post('/api/settings', wrap((req) => {
 }));
 
 // ───── الصفحة ─────
-const noCache = { setHeaders: (res, f) => { if (/\.(html|js|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } };
+// السكريبت والتصميم عليهم ?v=<بصمة> فبيتحفظوا على الجهاز، والصفحة نفسها المتصفح بيسأل عليها كل مرة (src/assets.js)
+const assets = require('../assets');
+const OPS_HTML = path.join(PUB, 'ops', 'index.html');
 // أيقونة التاب (favicon) — نفس أيقونة المنصة من public/
 for (const f of ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png']) router.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'public, max-age=604800'); res.sendFile(path.join(PUB, f)); });
-router.get('/style.css', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'style.css')); });
-router.get('/bank.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'bank.js')); });
-router.get('/i18n.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(PUB, 'i18n.js')); });
-router.use(express.static(path.join(PUB, 'ops'), { index: 'index.html', ...noCache }));
-router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(PUB, 'ops', 'index.html')) : res.status(404).json({ error: 'مش موجود' })));
+for (const f of ['style.css', 'bank.js', 'i18n.js']) router.get('/' + f, (req, res) => assets.sendAsset(req, res, path.join(PUB, f)));
+router.get('/sw.js', (req, res) => assets.sendSw(res, req.baseUrl ? req.baseUrl + '/' : '/'));
+router.get(['/', '/index.html'], (req, res) => assets.sendPage(res, OPS_HTML));
+router.use(express.static(path.join(PUB, 'ops'), { index: false, setHeaders: assets.cacheHeaders }));
+router.use((req, res) => (req.method === 'GET' && !req.path.startsWith('/api') ? assets.sendPage(res, OPS_HTML) : res.status(404).json({ error: 'مش موجود' })));
 
 module.exports = router;
