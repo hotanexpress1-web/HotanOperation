@@ -715,7 +715,7 @@ function addPicks(kind, files) {
   const isV = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
   const added = [];
   for (const f of files) {
-    const k = isV(f) ? 'vid' : f.type.startsWith('image/') ? 'img' : null;
+    const k = isV(f) ? 'vid' : /^image\/(jpeg|png|webp)$/.test(f.type) ? 'img' : null; // نفس الأنواع اللي السيرفر بياخدها
     if (!k) continue;
     if (picks[k].some((x) => pickKey(x) === pickKey(f))) continue;
     f._url = URL.createObjectURL(f);
@@ -738,8 +738,39 @@ for (const [id, k] of [['#newImgs', 'img'], ['#newVids', 'vid']]) {
   const zone = inp.closest('label');
   zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drop-on'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drop-on'));
-  zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('drop-on'); addPicks(k, [...e.dataTransfer.files]); });
+  zone.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); zone.classList.remove('drop-on'); addPicks(k, [...e.dataTransfer.files]); });
 }
+// سحب ملفات من الجهاز: لو اتسابت في أي حتة في نافذة المنتج بتتضاف برضه (الصور للصور والفيديو للفيديو)
+// ولو اتسابت بره أي مكان مخصص، المتصفح ميفتحش الملف ويضيّع اللي اتكتب
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+const isMedia = (f) => /^(image\/(jpeg|png|webp)|video\/)/.test(f.type) || /\.(jpe?g|png|webp|mp4|mov|m4v|webm)$/i.test(f.name);
+document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  if (e.target.closest?.('#productDialog')) addPicks(null, [...e.dataTransfer.files]);
+});
+// كارت المنتج في الرئيسية: اسحب الصور أو الفيديوهات وسيبها على الكارت ← بتترفع على طول زي زرار «+»
+let dropCard = null;
+const markCard = (c) => { if (dropCard === c) return; dropCard?.classList.remove('drop-on'); dropCard = c; c?.classList.add('drop-on'); };
+$('#products').addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  const c = e.target.closest('.product');
+  if (!c) return markCard(null);
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; markCard(c);
+});
+$('#products').addEventListener('dragleave', (e) => { if (!e.relatedTarget || !dropCard?.contains(e.relatedTarget)) markCard(null); });
+$('#products').addEventListener('drop', async (e) => {
+  const c = e.target.closest('.product');
+  markCard(null);
+  if (!hasFiles(e) || !c) return;
+  e.preventDefault(); e.stopPropagation();
+  const all = [...e.dataTransfer.files], files = all.filter(isMedia);
+  if (!files.length) return toast('اسحب صور (jpg / png / webp) أو فيديوهات (mp4 / mov) بس', true);
+  if (files.length < all.length) toast(`اتساب ${all.length - files.length} ملف مش صورة ولا فيديو`, true);
+  await uploadMedia(c.dataset.id, files);
+  loadHome();
+});
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-unpick]');
   if (!b) return;

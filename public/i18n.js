@@ -227,7 +227,7 @@
     'دي دفاية بتتلبس تحت الهدوم': "it's a thermal layer worn under clothes", 'مش لبس خروج': 'not outerwear',
     'متعملش موديل لابسها لوحدها في الشارع': "don't show a model wearing it alone outdoors",
     'الشحن مجاني لحد الخميس': 'Free shipping until Thursday', 'استبدال خلال {n} يوم..': 'Exchange within {n} days…',
-    'صور المنتج الأساسية': 'Main product photos', 'فيديوهات المنتج': 'Product videos', 'بتترفع مع الحفظ': 'uploaded on save',
+    '⬇️ أو اسحب الملفات من الجهاز وسيبها هنا': '⬇️ or drag files from your computer and drop them here', 'اسحب صور (jpg / png / webp) أو فيديوهات (mp4 / mov) بس': 'Drop images (jpg / png / webp) or videos (mp4 / mov) only', 'صور المنتج الأساسية': 'Main product photos', 'فيديوهات المنتج': 'Product videos', 'بتترفع مع الحفظ': 'uploaded on save',
     'كود المنتج': 'Product code', 'لصق من Claude': 'Paste from Claude', 'لصق': 'Paste',
     'ابعت صور المنتج لـ Claude واطلب': 'Send the product photos to Claude and ask for',
     'انسخه ودوس هنا': 'copy it and tap here', 'الصق الكود هنا': 'Paste the code here',
