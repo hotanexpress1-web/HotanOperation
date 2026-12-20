@@ -75,10 +75,12 @@ const branchQ = () => (BRANCH === 'all' ? '' : '&branch=' + encodeURIComponent(B
 async function loadBranchBar() {
   const list = await api('/ad-branches').catch(() => []);
   // أسماء الفروع من Stores Empire — مش بنستناها: الأزرار بتظهر بالأرقام وتتحدث لما الأسماء توصل
-  if (!seBranches && !loadBranchBar.busy) loadBranchBar.busy = api('/empire/branches').then((r) => { seBranches = r; loadBranchBar(); }).catch(() => {});
+  if (!seBranches && !loadBranchBar.busy) loadBranchBar.busy = api('/empire/branches').then((r) => { seBranches = r; loadBranchBar(); renderBranchCamps(); }).catch(() => {});
   const name = (id) => (seBranches || []).find((b) => String(b.id) === String(id))?.name || `فرع ${id}`;
-  if (BRANCH !== 'all' && !list.some((b) => String(b.id) === BRANCH)) { BRANCH = 'all'; try { localStorage.setItem('branch', BRANCH); } catch {} }
-  const shown = list.filter((b) => b.live > 0 || String(b.id) === BRANCH);
+  // كل الفروع: فروع Stores Empire كلها + أي فرع ليه منتجات (حتى لو مفيهوش إعلانات شغالة)
+  const shown = [...list];
+  for (const b of seBranches || []) if (!shown.some((x) => String(x.id) === String(b.id))) shown.push({ id: b.id, live: 0, products: 0 });
+  if (BRANCH !== 'all' && seBranches && !shown.some((b) => String(b.id) === BRANCH)) { BRANCH = 'all'; try { localStorage.setItem('branch', BRANCH); } catch {} }
   const total = list.reduce((n, b) => n + b.live, 0);
   const html = `<span class="range-lbl">🏬 الفرع:</span>
     <button data-branch="all" class="${BRANCH === 'all' ? 'on' : ''}">كل الفروع <small>${num(total)}</small></button>
@@ -88,9 +90,52 @@ async function loadBranchBar() {
 $$('.js-branch').forEach((bar) => bar.addEventListener('click', (e) => {
   const b = e.target.closest('[data-branch]'); if (!b || b.dataset.branch === BRANCH) return;
   BRANCH = b.dataset.branch; try { localStorage.setItem('branch', BRANCH); } catch {}
+  BC.show = 'live'; $$('#bcShow button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'live'));
   $$('.js-branch [data-branch]').forEach((x) => x.classList.toggle('on', x.dataset.branch === BRANCH));
   Promise.resolve(curTab === 'live' ? loadLiveAds() : loadHome()).catch((er) => toast(er.message, true));
 }));
+
+// ───── حملات الفرع المختار (الرئيسية) — الشغالة بس / الواقفة بس / الاتنين. الافتراضي: الشغالة ─────
+// الحملة = منتج + هدف (رسايل / موقع). شغالة = فيها إعلان شغال أو بيتنشر، واقفة = كل إعلاناتها متوقفة
+const BC = { show: 'live', data: null };
+const bcLive = (c) => c.live + c.publishing > 0;
+async function loadBranchCamps() {
+  const box = $('#branchCamps');
+  if (BRANCH === 'all') { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const want = BRANCH;
+  const d = await api('/live-ads?all=1&range=' + RANGE + branchQ()).catch((e) => { toast(e.message, true); return null; });
+  if (!d || want !== BRANCH) return;
+  BC.data = d; renderBranchCamps();
+}
+function renderBranchCamps() {
+  const d = BC.data; if (!d) return;
+  const name = (seBranches || []).find((b) => String(b.id) === BRANCH)?.name || `فرع ${BRANCH}`;
+  $('#bcName').textContent = name;
+  const all = d.products.flatMap((p) => p.campaigns.map((c) => ({ p, c })));
+  const nLive = all.filter((x) => bcLive(x.c)).length;
+  $('#bcCount').textContent = `${num(nLive)} شغالة · ${num(all.length - nLive)} واقفة`;
+  const list = all.filter((x) => BC.show === 'all' || (BC.show === 'live') === bcLive(x.c))
+    .sort((a, b) => bcLive(b.c) - bcLive(a.c) || b.c.per.spend - a.c.per.spend);
+  if (!list.length) { $('#bcList').innerHTML = `<div class="empty">${BC.show === 'live' ? 'مفيش حملات شغالة في الفرع ده' : BC.show === 'paused' ? 'مفيش حملات واقفة في الفرع ده' : 'مفيش حملات في الفرع ده'}</div>`; return; }
+  $('#bcList').innerHTML = list.map(({ p, c }) => {
+    const on = bcLive(c), web = c.goal === 'website';
+    const res = web ? `${num(c.per.orders)} أوردر` : `${num(c.per.msgs)} رسالة`;
+    const am = amLink(c.account || d.account, 'campaigns', c.campaign_id);
+    return `<div class="bc-row ${on ? '' : 'off'}">
+      ${p.image ? `<img src="/media/products/${esc(p.image)}" loading="lazy" alt="">` : '<span class="ph">📦</span>'}
+      <div class="bc-txt"><b>${esc(p.name)}</b> <span class="tag ${on ? 'live' : 'paused'}">${on ? 'شغالة' : 'واقفة'}</span>
+        <small class="muted">${GOAL[c.goal].i} ${GOAL[c.goal].t} · ${num(c.live)} إعلان شغال${c.paused ? ` · ${num(c.paused)} واقف` : ''}${on ? ` · ${money(c.budget)}/يوم` : ''}</small></div>
+      <div class="bc-num"><small>${esc(d.range.label)}</small><b>${money(c.per.spend)}</b><small>${res}</small></div>
+      ${am ? `<a class="btn small ghost" href="${am}" target="_blank" rel="noopener" title="افتحها في Ads Manager">↗</a>` : ''}
+    </div>`;
+  }).join('');
+}
+$('#bcShow').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  BC.show = b.dataset.v; $$('#bcShow button').forEach((x) => x.classList.toggle('on', x === b));
+  renderBranchCamps();
+});
 
 // ───── فلتر الأيام (الصرف) — مشترك بين الرئيسية والإعلانات، وبيتفتكر ─────
 const RANGE_LBL = { today: 'النهارده', yesterday: 'امبارح', '7d': 'آخر ٧ أيام', '30d': 'آخر ٣٠ يوم', all: 'الإجمالي' };
@@ -242,7 +287,7 @@ function setPending(n) {
 // ───── home ─────
 async function loadHome() {
   loadSyncAt();
-  const [o, p] = await Promise.all([api('/overview?range=' + RANGE + branchQ()), api('/products?range=' + RANGE), loadBranchBar()]);
+  const [o, p] = await Promise.all([api('/overview?range=' + RANGE + branchQ()), api('/products?range=' + RANGE), loadBranchBar(), loadBranchCamps()]);
   products = p;
   $('#masterSwitch').checked = o.automation;
   APPROVAL = o.image_approval !== false;

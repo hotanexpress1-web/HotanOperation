@@ -89,6 +89,13 @@
         <button data-range="today">النهارده</button><button data-range="yesterday">امبارح</button><button data-range="7d">آخر ٧ أيام</button><button data-range="30d">آخر ٣٠ يوم</button><button data-range="all">الإجمالي</button>
       </div>
       <div class="range-bar branch-bar js-branch" role="tablist" aria-label="فلتر الفرع"></div>
+      <div class="bcamps hidden" id="branchCamps">
+        <div class="bc-head">
+          <h3>📣 حملات <span id="bcName"></span> <small class="muted" id="bcCount"></small></h3>
+          <div class="seg" id="bcShow"><button data-v="live" class="on">🟢 الشغالة</button><button data-v="paused">⏸ الواقفة</button><button data-v="all">الشغالة والواقفة</button></div>
+        </div>
+        <div id="bcList" class="bc-list"></div>
+      </div>
       <div class="stats" id="stats"></div>
       <div class="row-head">
         <h2>المنتجات</h2>
