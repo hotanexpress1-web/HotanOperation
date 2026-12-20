@@ -316,11 +316,22 @@
     if (t) showBox(Number(t.dataset.i));
     else if (e.target.closest('#bkBoxP')) showBox(BX.i - 1);
     else if (e.target.closest('#bkBoxF')) showBox(BX.i + 1);
-    else if (!e.target.closest('video, img, p')) box.close();
+    else if (!onMedia(e)) box.close(); // أي حتة سودة بره الصورة بتقفل
   });
-  box.addEventListener('keydown', (e) => {
+  // الصورة بتتكبّر بـ object-fit: contain، فالحتة السودة حواليها جزء من <img> — نحسب مكان الصورة نفسها
+  function onMedia(e) {
+    const t = e.target;
+    if (t.matches('video, p, a') || t.closest('p')) return true;
+    if (!t.matches('img') || !t.naturalWidth) return false;
+    const r = t.getBoundingClientRect(), k = Math.min(r.width / t.naturalWidth, r.height / t.naturalHeight);
+    const w = t.naturalWidth * k, h = t.naturalHeight * k, x = r.left + (r.width - w) / 2, y = r.top + (r.height - h) / 2;
+    return e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h;
+  }
+  // الأسهم شغالة من الكيبورد حتى لو الفوكس راح بره (بعد الضغط على الصورة مثلًا)
+  document.addEventListener('keydown', (e) => {
+    if (!box.open || e.altKey || e.ctrlKey || e.metaKey) return;
     const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
-    if (!step) return;
+    if (!step || BX.media.length < 2) return;
     e.preventDefault(); e.stopPropagation();
     showBox(BX.i + (document.documentElement.dir === 'ltr' ? -step : step));
   }, true);
