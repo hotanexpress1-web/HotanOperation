@@ -14,7 +14,12 @@ async function ensurePage(productId, creativeIds, tg) {
     ? db.prepare(`SELECT COUNT(*) n FROM creatives WHERE id IN (${creativeIds.map(() => '?').join(',')}) AND kind='image'`).get(...creativeIds).n
     : 0;
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
+  // «صور صفحة Shopify» اللي لسه متضافتش للصفحة — لو فشلت النشر بيكمّل (الصفحة موجودة) وتتجرب تاني المرة الجاية
+  const addShop = () => shopifyProduct.addShopImages(productId)
+    .then((n) => n && tg(`🛒 ضفت ${n} صورة من «صور صفحة Shopify» لصفحة «${p.name}»`))
+    .catch((e) => { log('error', `صور صفحة Shopify «${p.name}»: ${e.message}`); return tg('⚠️ صور صفحة Shopify متضافتش: ' + e.message); });
   if (p.shopify_product_id && hasUrl(p)) {
+    await addShop();
     if (nImgs) {
       const n = await shopifyProduct.addCreatives(productId, creativeIds);
       await tg(`🖼 ضفت ${n} صورة من الكريتف الجديد لصفحة «${p.name}» على Shopify\n🔗 ${p.shop_url}`);
@@ -29,6 +34,7 @@ async function ensurePage(productId, creativeIds, tg) {
     if (ex) {
       db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='active' WHERE id=?").run(ex.id, productId);
       if (ex.status !== 'ACTIVE') await tg(`⚠️ صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة! انشرها من Shopify.`);
+      await addShop();
       if (nImgs) await shopifyProduct.addCreatives(productId, creativeIds);
       const wt = shopifyProduct.weightTag(p);
       if (wt) await require('../clients/shopify').setTags(ex.id, [wt], [wt === 'ask-weight' ? 'no-weight' : 'ask-weight']).catch((e) => log('warn', 'تاج الوزن: ' + e.message));
@@ -42,6 +48,7 @@ async function ensurePage(productId, creativeIds, tg) {
   if (p.shopify_status === 'pending' && p.shopify_product_id) {
     // مسودة قديمة مستنية — زرار «نشر» يعتبر موافقة
     await shopifyProduct.approve(productId);
+    await addShop();
     if (nImgs) await shopifyProduct.addCreatives(productId, creativeIds);
     const url = db.prepare('SELECT shop_url FROM products WHERE id=?').get(productId).shop_url;
     await tg(`🛒 المسودة اللي كانت مستنية اتنشرت — «${p.name}»\n🔗 ${url}`);
@@ -75,7 +82,6 @@ async function preflightOn(p, { creative = true, shopify = true, ads = true } = 
     if (!newImgs && !newVids) errors.push(imgs
       ? 'كل صورك وفيديوهاتك اتعمل بيها إعلانات قبل كده — ارفع صور أو فيديوهات جديدة (أو غيّر «صور الإعلانات» لـ «ولّد صور جديدة»)'
       : 'مفيش صور ولا فيديوهات للمنتج — ارفعهم الأول من كارت المنتج');
-    if (!imgs && (shopify || website)) errors.push('صفحة Shopify محتاجة صورة واحدة على الأقل للمنتج — ارفع صورة');
     if (!settings.get('anthropic_key')) warnings.push('مفتاح Claude مش متحط — نص الإعلانات هيبقى اسم المنتج والسعر بس');
     if (M.videoMode(p) === 'own' && !newVids && newImgs) warnings.push('اخترت «فيديوهاتي» بس مفيش فيديو جديد مرفوع — هيتعمل إعلانات صور بس');
   }
@@ -90,6 +96,9 @@ async function preflightOn(p, { creative = true, shopify = true, ads = true } = 
     if (!String(p.sizes || '').trim() && String(p.ask_weight) !== '1' && /هودي|سويت|تيشيرت|بنطلون|جاكيت|قميص|تريكو|بلوفر/.test(p.name)) warnings.push('مفيش مقاسات ولا سؤال عن الوزن — اكتب المقاسات، أو اختار «أيوه» في «اسأل العميل عن وزنه»');
   }
   if (!/^https:\/\//.test(process.env.PUBLIC_URL || '')) errors.push('PUBLIC_URL على السيرفر مش https — Shopify وتليجرام مش هيعرفوا يجيبوا الصور');
+  // صفحة جديدة محتاجة صورة: من «صور صفحة Shopify» أو صور المنتج
+  const shopImgs = db.prepare('SELECT COUNT(*) n FROM shop_images WHERE product_id=?').get(p.id).n;
+  if ((shopify || (creative && website)) && (own || !creative) && !imgs && !shopImgs && !p.shopify_product_id && !hasUrl(p)) errors.push('صفحة Shopify محتاجة صورة واحدة على الأقل — ارفعها في «🛒 صور صفحة Shopify» في كارت المنتج (مش هتنزل في الإعلانات)');
   if ((shopify || creative) && !price) errors.push('سعر المنتج مش مظبوط');
 
   if (shopify || website) {

@@ -698,6 +698,10 @@ dialog.nd { width: min(620px, calc(100vw - 32px)); }
 .thumb .vbadge { position: absolute; bottom: 3px; inset-inline-start: 3px; background: rgba(0,0,0,.65); color: var(--on-color); border-radius: 6px; font-size: 10px; padding: 1px 5px; }
 .thumb.used::after { content: '✓ اتعمل إعلان'; position: absolute; inset: auto 0 0 0; background: rgba(0,0,0,.55); color: var(--on-color); font-size: 9px; text-align: center; padding: 1px 0; }
 .thumb.used .vbadge { bottom: 15px; }
+.shop-imgs { border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; }
+.shop-imgs-t { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.shop-imgs-t small { font-weight: 400; color: var(--muted); }
+.thumb.onshop::after { content: '✓ على الصفحة'; position: absolute; inset: auto 0 0 0; background: rgba(0,0,0,.55); color: var(--on-color); font-size: 9px; text-align: center; padding: 1px 0; }
 
 /* نافذة المنتج: الصور/الفيديوهات المختارة قبل الحفظ */
 .pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
@@ -763,6 +767,7 @@ input, select, textarea { font-variant-numeric: tabular-nums; }
 /* الإنجليزي: النص اللاتيني محتاج سطر أقصر شوية */
 html[lang=en] body { line-height: 1.55; }
 html[lang=en] .thumb.used::after { content: '✓ Ad created'; }
+html[lang=en] .thumb.onshop::after { content: '✓ On page'; }
 
 /* ───── تكبير الكريتف (Lightbox) ───── */
 .ad-img, .rv-img, .creative .media { cursor: zoom-in; }

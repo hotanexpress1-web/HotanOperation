@@ -174,6 +174,7 @@ app.get('/api/products', wrap((req) => {
       // الحساب الإعلاني الفعلي (بعد التلقائي) — بيظهر في الكارت لو فيه حسابين
       acc: meta.accounts().length > 1 ? meta.accOf(p) : null,
       images: db.prepare('SELECT id, file, ad_used FROM product_images WHERE product_id=? ORDER BY id').all(p.id),
+      shop_images: db.prepare('SELECT id, file, on_shopify FROM shop_images WHERE product_id=? ORDER BY id').all(p.id),
       videos: db.prepare('SELECT id, file, ad_used FROM product_videos WHERE product_id=? ORDER BY id').all(p.id),
       live: db.prepare("SELECT COUNT(*) n FROM creatives WHERE product_id=? AND status='live'").get(p.id).n,
       week_spend: Math.round(s.spend), week_messages: s.messages, week_cpmsg: s.messages ? Math.round(s.spend / s.messages) : null,
@@ -349,6 +350,22 @@ const upload = multer({
 app.post('/api/products/:id/images', upload.array('images', 8), wrap((req) => {
   for (const f of req.files || []) db.prepare('INSERT INTO product_images (product_id, file) VALUES (?, ?)').run(req.params.id, f.filename);
   return { uploaded: (req.files || []).length };
+}));
+// صور صفحة Shopify بس: مبتدخلش في الإعلانات. لو الصفحة موجودة بتتضاف لها على طول، ولو لأ بتستنى النشر
+app.post('/api/products/:id/shop-images', upload.array('images', 15), wrap(async (req) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT id FROM products WHERE id=?').get(id)) throw new Error('المنتج مش موجود');
+  if (!(req.files || []).length) throw new Error('ارفع صورة (jpg / png / webp)');
+  for (const f of req.files) db.prepare('INSERT INTO shop_images (product_id, file) VALUES (?, ?)').run(id, f.filename);
+  let added = 0, warn = null;
+  try { added = await shopifyProduct.addShopImages(id); }
+  catch (e) { warn = e.message; log('error', `صور صفحة Shopify #${id}: ${e.message}`); }
+  return { uploaded: req.files.length, added, warn };
+}));
+app.delete('/api/shop-images/:id', wrap(async (req) => {
+  const file = await shopifyProduct.removeShopImage(Number(req.params.id));
+  if (file) fs.rmSync(path.join(DATA_DIR, 'media', 'products', file), { force: true });
+  return { ok: true };
 }));
 // كريتف جاهز: صور الإعلان نفسه (مش صور المنتج) ← تتنشر إعلانات على طول
 const uploadCreative = multer({

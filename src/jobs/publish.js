@@ -55,7 +55,8 @@ async function publishOn(c, product) {
       });
       thumbUrl = await meta.videoThumb(videoId);
       if (!thumbUrl) {
-        const img = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id);
+        const img = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id)
+          || db.prepare('SELECT file FROM shop_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id); // غلاف احتياطي بس
         if (!img) throw new Error('فيسبوك لسه معملش غلاف للفيديو ومفيش صورة للمنتج أحطها غلاف');
         thumbUrl = publicUrl('products/' + img.file);
       }

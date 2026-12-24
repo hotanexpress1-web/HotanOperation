@@ -181,6 +181,14 @@ function CREATE_EXTRA() {
     ad_used INTEGER NOT NULL DEFAULT 0,      -- اتعمل بيه إعلان خلاص
     created_at TEXT DEFAULT (datetime('now'))
   )`);
+  // صور صفحة Shopify بس: عمرها ما بتدخل في الإعلانات ولا بتتبعت لـ Gemini (مثلاً لو الإعلان فيديو بس)
+  db.exec(`CREATE TABLE IF NOT EXISTS shop_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    file TEXT NOT NULL,                      -- في media/products
+    on_shopify INTEGER NOT NULL DEFAULT 0,   -- اتضافت لصفحة المنتج (متعلّمة هناك بـ [S12])
+    created_at TEXT DEFAULT (datetime('now'))
+  )`);
   // كاروسيل: صور الدفعة بتتجمع في كريتف واحد kind='carousel' — والصور نفسها status='grouped' وgrouped_in=رقمه
   add('creatives', 'grouped_in', 'INTEGER');                            // المشهد/الكادر اللي اتاخد من بنك الأفكار (عشان ميتكررش)
   // تقرير السحب والربح كل ساعة — نسخة محفوظة من كل تقرير عشان يتعرض في اللوحة (صفحة «تقرير الساعة»)

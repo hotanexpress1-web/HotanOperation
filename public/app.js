@@ -351,6 +351,11 @@ const VMODE_TXT = { generate: '🎬 فيديو السيستم (slideshow)', own:
 const newImgs = (p) => p.images.filter((i) => !i.ad_used).length;
 const newVids = (p) => (p.videos || []).filter((v) => !v.ad_used).length;
 const ownNew = (p) => [newImgs(p) && `${newImgs(p)} صورة جديدة`, ['own', 'both'].includes(vMode(p)) && newVids(p) && `${newVids(p)} فيديو`].filter(Boolean).join(' + ') || 'مفيش جديد — ارفع';
+const shopHint = (p) => {
+  if ((p.shop_images || []).length) return 'للصفحة بس — مش هتنزل في الإعلانات';
+  const fromAds = p.media_source === 'own' ? p.images.length : true;
+  return fromAds ? 'اختياري — الصفحة هتاخد صور الإعلانات' : p.shop_url ? 'اختياري — الصفحة موجودة' : '⚠️ مفيش صور إعلانات — ارفع هنا صور للصفحة';
+};
 function mediaHint(p) {
   const src = p.media_source === 'own' ? '📸 صوري بس' : '✨ Gemini يعمل صور جديدة';
   const ads = p.image_ad_mode === 'carousel' ? '🎠 الصور في إعلان كاروسيل واحد' : '🖼 كل صورة إعلان لوحدها';
@@ -373,6 +378,13 @@ function renderProducts() {
         ${(p.videos || []).map((v) => `<div class="thumb ${v.ad_used ? 'used' : ''}"><video src="/media/products/${esc(v.file)}#t=0.5" muted playsinline preload="metadata"></video><span class="vbadge">▶</span><button data-delvid="${v.id}" title="مسح">✕</button></div>`).join('')}
         <label class="thumb add" title="رفع صور أو فيديوهات">+<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.m4v" multiple hidden data-upload></label>
       </div>
+      <div class="shop-imgs" data-shopzone>
+        <div class="shop-imgs-t">🛒 صور صفحة Shopify <small>${shopHint(p)}</small></div>
+        <div class="thumbs">
+          ${(p.shop_images || []).map((i) => `<div class="thumb ${i.on_shopify ? 'onshop' : ''}"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delshop="${i.id}" title="مسح">✕</button></div>`).join('')}
+          <label class="thumb add" title="رفع صور لصفحة Shopify بس">+<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-uploadshop></label>
+        </div>
+      </div>
       <div class="modes">
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
@@ -394,7 +406,7 @@ function renderProducts() {
       ${reviewBox(p)}
       <div class="pipe">
         <label><input type="checkbox" data-step="creative" checked> ${p.media_source === 'own' ? `📸 إعلانات من صورك <small>(${ownNew(p)})</small>` : `🎨 كريتف جديد <small>(${num(p.creatives_per_day)}${newVids(p) && ['own', 'both'].includes(vMode(p)) ? ` + ${newVids(p)} فيديو` : ''})</small>`}</label>
-        <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : '(بصور الكريتف)'}</small></label>
+        <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : (p.shop_images || []).length ? `(${p.shop_images.length} صورة للصفحة)` : '(بصور الكريتف)'}</small></label>
         <label><input type="checkbox" data-step="ads" checked> 📣 إعلان <small data-adkind>${p.ad_goal === 'website' || p.shop_url ? 'Conversion' : 'رسايل'}</small></label>
         <button class="btn primary" data-pipe>🚀 نشر</button>
         <label class="appr" title="لو مقفول، الصور بتتنشر على Shopify والإعلانات على طول من غير ما تستناك"><input type="checkbox" data-approval ${APPROVAL ? 'checked' : ''}> 👀 استنى موافقتي على الصور</label>
@@ -589,7 +601,7 @@ $('#products').addEventListener('click', async (e) => {
       lines.push(`🎨 هيتعمل ${p.creatives_per_day} كريتف جديد${carousel ? ' — الصور هتتجمع في إعلان كاروسيل واحد' : ''}`);
       if (vids) lines.push(`📹 + ${vids} فيديو من فيديوهاتك — كل فيديو إعلان لوحده`);
     }
-    if (st.shopify) lines.push(p.shop_url ? '🛒 صور الكريتف هتتضاف لصفحة Shopify الموجودة' : '🛒 هتتعمل صفحة على Shopify بصور الكريتف وهتتنشر في المتجر على طول');
+    if (st.shopify) lines.push(p.shop_url ? '🛒 الصور الجديدة هتتضاف لصفحة Shopify الموجودة' : `🛒 هتتعمل صفحة على Shopify ${(p.shop_images || []).length ? `بـ ${p.shop_images.length} صورة من «صور صفحة Shopify» + صور الإعلانات لو فيه` : 'بصور الكريتف'} وهتتنشر في المتجر على طول`);
     if (st.ads) lines.push(`📣 ${st.creative ? 'الإعلانات' : 'الكريتفات المسودة هتتنشر إعلانات'} (${st.shopify || p.ad_goal === 'website' ? 'Conversion على الموقع' : 'رسايل'}) بميزانية ${p.budget_per_creative} ج/يوم لكل إعلان${st.creative && !own ? ` — حوالي ${(carousel ? 2 : p.creatives_per_day) * p.budget_per_creative + vids * p.budget_per_creative} ج/يوم` : ''}`);
     if (st.creative && APPROVAL && !own) lines.push('\n👀 الصور هتستنى موافقتك هنا (أو على تليجرام) — مفيش حاجة هتتنشر قبلها');
     if (!await uiConfirm(`«${p.name}»\n\n${lines.join('\n')}\n\nتكمل؟`)) return;
@@ -668,6 +680,10 @@ $('#products').addEventListener('click', async (e) => {
     if (!await uiConfirm('تمسح الفيديو ده؟ (لو اتعمل بيه إعلان، الإعلان بيفضل زي ما هو)')) return;
     await act(b, () => api(`/videos/${b.dataset.delvid}`, { method: 'DELETE' }));
     loadHome();
+  } else if (b.dataset.delshop) {
+    if (!await uiConfirm('تمسح الصورة دي؟ (لو على صفحة Shopify هتتشال منها كمان)')) return;
+    await act(b, () => api(`/shop-images/${b.dataset.delshop}`, { method: 'DELETE' }));
+    loadHome();
   } else if (b.dataset.delimg) {
     if (!await uiConfirm('تمسح الصورة دي؟')) return;
     await act(b, () => api(`/images/${b.dataset.delimg}`, { method: 'DELETE' }));
@@ -701,38 +717,39 @@ $('#products').addEventListener('click', async (e) => {
 });
 
 $('#products').addEventListener('change', async (e) => {
-  if (!e.target.matches('[data-upload]')) return;
+  if (!e.target.matches('[data-upload], [data-uploadshop]')) return;
   const id = e.target.closest('.product').dataset.id;
+  if (e.target.matches('[data-uploadshop]')) { await uploadShop(id, [...e.target.files]); return loadHome(); }
   await uploadMedia(id, [...e.target.files]);
   loadHome();
 });
 
 // نافذة المنتج: الصور والفيديوهات بتتجمع فوق بعض (اختار واحدة واحدة أو كذا مرة، أو اسحبهم وارميهم على الخانة)
 // كل ملف بيظهر صغير وعليه ✕ تشيله بيه — وبيترفعوا كلهم مع «حفظ»
-const picks = { img: [], vid: [] };
+const picks = { img: [], vid: [], shop: [] };
 const pickKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
 function addPicks(kind, files) {
   const isV = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
   const added = [];
   for (const f of files) {
-    const k = isV(f) ? 'vid' : /^image\/(jpeg|png|webp)$/.test(f.type) ? 'img' : null; // نفس الأنواع اللي السيرفر بياخدها
+    const k = isV(f) ? 'vid' : /^image\/(jpeg|png|webp)$/.test(f.type) ? (kind === 'shop' ? 'shop' : 'img') : null; // نفس الأنواع اللي السيرفر بياخدها
     if (!k) continue;
     if (picks[k].some((x) => pickKey(x) === pickKey(f))) continue;
     f._url = URL.createObjectURL(f);
     picks[k].push(f); added.push(f.name);
   }
   renderPicks();
-  if (added.length) toast(`اتضاف: ${added.join('، ')} ✅ (${picks.img.length} صورة · ${picks.vid.length} فيديو)`);
+  if (added.length) toast(`اتضاف: ${added.join('، ')} ✅ (${picks.img.length} صورة · ${picks.vid.length} فيديو${picks.shop.length ? ` · ${picks.shop.length} لـ Shopify` : ''})`);
 }
 function renderPicks() {
-  for (const k of ['img', 'vid']) {
-    const box = $(k === 'img' ? '#newImgsList' : '#newVidsList');
+  for (const k of ['img', 'vid', 'shop']) {
+    const box = $({ img: '#newImgsList', vid: '#newVidsList', shop: '#newShopList' }[k]);
     if (!box) continue;
-    box.innerHTML = picks[k].map((f, i) => `<div class="pick" title="${esc(f.name)}">${k === 'img' ? `<img src="${f._url}">` : `<video src="${f._url}#t=0.5" muted playsinline preload="metadata"></video><span class="vbadge">▶</span>`}<button type="button" data-unpick="${k}:${i}" title="شيل">✕</button></div>`).join('')
-      + (picks[k].length ? `<small class="pick-count">${picks[k].length} ${k === 'img' ? 'صورة' : 'فيديو'}</small>` : '');
+    box.innerHTML = picks[k].map((f, i) => `<div class="pick" title="${esc(f.name)}">${k !== 'vid' ? `<img src="${f._url}">` : `<video src="${f._url}#t=0.5" muted playsinline preload="metadata"></video><span class="vbadge">▶</span>`}<button type="button" data-unpick="${k}:${i}" title="شيل">✕</button></div>`).join('')
+      + (picks[k].length ? `<small class="pick-count">${picks[k].length} ${k !== 'vid' ? 'صورة' : 'فيديو'}</small>` : '');
   }
 }
-for (const [id, k] of [['#newImgs', 'img'], ['#newVids', 'vid']]) {
+for (const [id, k] of [['#newImgs', 'img'], ['#newVids', 'vid'], ['#newShop', 'shop']]) {
   const inp = $(id);
   inp.addEventListener('change', () => { addPicks(k, [...inp.files]); inp.value = ''; });
   const zone = inp.closest('label');
@@ -768,7 +785,8 @@ $('#products').addEventListener('drop', async (e) => {
   const all = [...e.dataTransfer.files], files = all.filter(isMedia);
   if (!files.length) return toast('اسحب صور (jpg / png / webp) أو فيديوهات (mp4 / mov) بس', true);
   if (files.length < all.length) toast(`اتساب ${all.length - files.length} ملف مش صورة ولا فيديو`, true);
-  await uploadMedia(c.dataset.id, files);
+  if (e.target.closest('[data-shopzone]')) await uploadShop(c.dataset.id, files);
+  else await uploadMedia(c.dataset.id, files);
   loadHome();
 });
 document.addEventListener('click', (e) => {
@@ -801,6 +819,21 @@ async function uploadMedia(id, files) {
   }
   if (out.length) toast(`اترفع ${out.join(' و')} ✅`);
   return out;
+}
+
+// صور صفحة Shopify بس (مبتدخلش في الإعلانات)
+async function uploadShop(id, files) {
+  const imgs = files.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
+  if (!imgs.length) { toast('المكان ده للصور بس (jpg / png / webp)', true); return []; }
+  if (imgs.length > 15) { toast('15 صورة بالكتير في المرة الواحدة', true); return []; }
+  const fd = new FormData(); imgs.forEach((f) => fd.append('images', f));
+  toast('بيرفع صور Shopify...');
+  try {
+    const r = await api(`/products/${id}/shop-images`, { body: fd });
+    if (r.warn) toast('الصور اتحفظت بس متضافتش للصفحة، وهتتجرب تاني مع النشر: ' + r.warn, true);
+    else toast(r.added ? 'اترفعت واتضافت لصفحة Shopify ✅' : 'اترفعت ✅ وهتنزل على الصفحة مع النشر');
+    return [`${r.uploaded} صورة لـ Shopify`];
+  } catch (x) { toast('صور Shopify مترفعتش: ' + x.message, true); return []; }
 }
 
 // ───── المحافظات ─────
@@ -853,7 +886,7 @@ function openProduct(p) {
   f.video_mode.value = p ? vMode(p) : 'generate';
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   $('#pasteArea').classList.add('hidden'); $('#pasteArea').value = '';
-  $('#newImgs').value = ''; $('#newVids').value = ''; picks.img = []; picks.vid = []; renderPicks();
+  $('#newImgs').value = ''; $('#newVids').value = ''; $('#newShop').value = ''; picks.img = []; picks.vid = []; picks.shop = []; renderPicks();
   $$('.filled', f).forEach((el) => el.classList.remove('filled'));
   dlg.showModal();
 }
@@ -950,9 +983,14 @@ $('#productForm').addEventListener('submit', async (e) => {
   try {
     const r = await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
     // الصور اللي اخترتها في النافذة بتترفع بعد الحفظ
-    const files = [...picks.img, ...picks.vid];
+    const files = [...picks.img, ...picks.vid], shopFiles = [...picks.shop];
     dlg.close();
-    const up = files.length ? await uploadMedia(id || r.id, files) : [];
+    const up = files.length ? await uploadMedia(id || r.id, files) || [] : [];
+    if (shopFiles.length) {
+      const s = await uploadShop(id || r.id, shopFiles);
+      if (!s.length) return loadHome();
+      up.push(...s);
+    }
     toast(r?.message || (up?.length ? `اتحفظ ✅ واترفع ${up.join(' و')}` : 'اتحفظ ✅')); loadHome();
   } catch (x) {
     err.textContent = '⚠️ ' + x.message;

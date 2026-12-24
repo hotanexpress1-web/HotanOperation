@@ -66,6 +66,7 @@ function purge(id) {
   if (!p) return false;
   const files = [
     ...db.prepare('SELECT file FROM product_images WHERE product_id=?').all(id).map((r) => path.join('products', r.file)),
+    ...db.prepare('SELECT file FROM shop_images WHERE product_id=?').all(id).map((r) => path.join('products', r.file)),
     ...db.prepare('SELECT file FROM product_videos WHERE product_id=?').all(id).map((r) => path.join('products', r.file)),
   ];
   for (const c of db.prepare('SELECT files FROM creatives WHERE product_id=?').all(id)) {

@@ -121,7 +121,8 @@ async function buildOwnImages(product, plan, today = cairoDate()) {
 async function buildClips(product, clips, today = cairoDate()) {
   const ids = [];
   const goal = product.ad_goal === 'website' ? 'website' : 'messages';
-  const cover = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id);
+  const cover = db.prepare('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id)
+    || db.prepare('SELECT file FROM shop_images WHERE product_id=? ORDER BY id LIMIT 1').get(product.id);
   for (const v of clips) {
     try {
       const f = toCreatives(v.file, 'clip');
