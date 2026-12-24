@@ -168,6 +168,7 @@ function CREATE_EXTRA() {
     // أول مرة: صور الكريتف القديمة للمنتجات اللي ليها صفحة كانت بتتضاف للصفحة — نعلّمها عشان زرار «🗑 من Shopify» يظهر
     if (!had) db.exec("UPDATE creatives SET on_shopify=1 WHERE kind='image' AND status IN ('live','paused','draft','failed') AND product_id IN (SELECT id FROM products WHERE shopify_product_id IS NOT NULL)");
   }
+  add('creatives', 'ad_desc', 'TEXT');                               // وصف الإعلان على فيسبوك (Claude بيكتبه وقت النشر)
   add('creatives', 'scene_key', 'TEXT');
   // ميديا صاحب المشروع: صوره تتعمل بيها إعلانات بدل صور Gemini، وفيديوهاته كل واحد إعلان لوحده
   add('products', 'media_source', "TEXT NOT NULL DEFAULT 'generate'");  // generate (Gemini يعمل صور) | own (صوري بس)

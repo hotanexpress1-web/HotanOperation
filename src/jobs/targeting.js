@@ -97,6 +97,7 @@ function describe(product, estimate) {
       ? `🎚 Advantage+ (فيسبوك بيوسّع) · السن المقترح ${product.age_min}-${product.age_max}`
       : `👤 ${t.age_min}-${t.age_max} سنة · ${g}`,
   ];
+  lines.push('📱 موبايل بس · فيسبوك وInstagram');
   if (ints.length) lines.push(`🎯 الاهتمامات (أي واحد منهم): ${ints.map((i) => i.name).join('، ')}`);
   if (estimate && estimate.upper) lines.push(`👥 حجم الجمهور التقريبي: ${fmt(estimate.lower)} - ${fmt(estimate.upper)}`);
   return lines.join('\n');

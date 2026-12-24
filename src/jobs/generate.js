@@ -365,7 +365,7 @@ async function publishWithReport(product, created) {
     const n = `${i + 1} من ${created.length}`;
     if (good) {
       ok++;
-      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${require('./media').kindLabel(c.kind)} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
+      const cap = `✅ تم الإعلان ${n} — «${product.name}»\n${require('./media').kindLabel(c.kind)} · C${c.id} · ${c.daily_budget} ج/يوم\n📝 ${c.headline || ''}${c.ad_desc ? `\n📄 ${c.ad_desc}` : ''}\n💡 الزاوية: ${c.angle || '-'}${c.based_on ? `\n🔁 تطوير للكسبان C${c.based_on}` : '\n🆕 زاوية جديدة للتجربة'}`;
       const file = JSON.parse(c.files || '[]')[0];
       // الفيديو: نبعته نفسه لو فيسبوك ادّانا لينكه، وإلا أول صورة منه
       const vsrc = ['video', 'clip'].includes(c.kind) && c.meta_video_id ? await require('../clients/meta').videoSource(c.meta_video_id) : null;

@@ -246,6 +246,44 @@ function ctaFor(link) {
   return { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } };
 }
 
+// ───── المواضع الثابتة لكل إعلان جديد (اختيار صاحب المشروع — 24 ديسمبر 2026) ─────
+// موبايل بس (أي نوع، ومش شرط Wi-Fi) · فيسبوك وInstagram بس. من غير Marketplace / العمود الجانبي / الإشعارات / Threads / واتساب / Audience Network.
+// مبنبعتش placement_soft_opt_out (يعني مفيش صرف 5% على المستبعد)، ومبنحددش عملاء جدد (يعني تحويلات من كل الجماهير).
+// explore القديم اتلغى من v26 — المتاح «explore_home» بس.
+const PLACEMENTS = {
+  device_platforms: ['mobile'],
+  publisher_platforms: ['facebook', 'instagram'],
+  facebook_positions: ['feed', 'profile_feed', 'story', 'facebook_reels', 'facebook_reels_overlay', 'instream_video', 'search'],
+  instagram_positions: ['stream', 'profile_feed', 'explore_home', 'story', 'reels', 'ig_search'],
+};
+// لو فيسبوك رفض موضع: 1 = من غير اللي عليهم قيود (in-stream واستكشاف Instagram)، 2 = الأساسي بس. دايمًا موبايل + فيسبوك وInstagram
+const DROP = [[], ['instream_video', 'explore_home'], ['instream_video', 'explore_home', 'facebook_reels_overlay', 'profile_feed', 'search', 'ig_search']];
+const placements = (level = 0) => Object.fromEntries(Object.entries(PLACEMENTS).map(([k, v]) => [k, v.filter((x) => !DROP[level].includes(x))]));
+const withPlacements = (t, level = 0) => ({ ...t, ...placements(level) });
+const isPlacementError = (msg) => /placement|_positions|\bposition|instream|in-stream|explore|موضع|مواضع/i.test(String(msg || ''));
+const PLACEMENT_KEYS = /^(device_platforms|publisher_platforms|\w+_positions|user_os|user_device|excluded_user_device|wireless_carrier)$/;
+
+// بيجرب المواضع كلها، ولو فيسبوك رفض موضع بيقلل واحدة واحدة بدل ما الإعلان يفشل
+async function postAdSet(act, params) {
+  for (let level = 0; ; level++) {
+    try {
+      const data = await graph('POST', `${act}/adsets`, { ...params, targeting: withPlacements(params.targeting, level) });
+      if (level) reportDropped(params.name, level);
+      return data.id;
+    } catch (e) { if (level >= DROP.length - 1 || !isPlacementError(e.message)) throw e; }
+  }
+}
+function reportDropped(name, level) {
+  const msg = `⚠️ ${name}: فيسبوك رفض بعض المواضع، فالإعلان نزل من غير: ${DROP[level].join('، ')}`;
+  require('../db').log('warn', msg);
+  require('./telegram').send(msg, { cat: 'publishing' }).catch(() => {});
+}
+// المواضع اترفضت وقت عمل الإعلان نفسه (نوع الكريتف مش مناسب) ← نقلل درجة (1 وبعدها 2)
+async function reducePlacements(adsetId, product, name, level) {
+  await graph('POST', adsetId, { targeting: withPlacements(targetingFor(product), level) });
+  reportDropped(name, level);
+}
+
 async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'messages', webKind: kind }) {
   const { act, page } = cfg();
   if (goal === 'website') {
@@ -256,7 +294,7 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
       billing_event: 'IMPRESSIONS',
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
       destination_type: 'WEBSITE',
-      targeting: targetingFor(product),
+      targeting: targetingFor(product), // المواضع بتتضاف في postAdSet
       status: 'ACTIVE',
     };
     if (kind === 'sales') {
@@ -265,13 +303,12 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
     } else {
       params.optimization_goal = 'LINK_CLICKS';
     }
-    const data = await graph('POST', `${act}/adsets`, params);
-    return data.id;
+    return postAdSet(act, params);
   }
   const dest = settings.get('destination');
   const promoted = { page_id: page };
   if (dest === 'WHATSAPP' && settings.get('whatsapp_number')) promoted.whatsapp_phone_number = settings.get('whatsapp_number');
-  const data = await graph('POST', `${act}/adsets`, {
+  return postAdSet(act, {
     name,
     campaign_id: campaignId,
     daily_budget: toMinor(dailyBudget),
@@ -280,36 +317,38 @@ async function createAdSet({ campaignId, product, name, dailyBudget, goal = 'mes
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
     destination_type: dest === 'WHATSAPP' ? 'WHATSAPP' : 'MESSENGER',
     promoted_object: promoted,
-    targeting: targetingFor(product),
+    targeting: targetingFor(product), // المواضع بتتضاف في postAdSet
     status: 'ACTIVE',
   });
-  return data.id;
 }
 
 // link = لينك المنتج على Shopify (بالـ UTM) لإعلانات الموقع، أو فاضي لإعلانات الرسايل
 // cards = [{ imageHash, headline }] → إعلان كاروسيل (من 2 لـ 10 كروت)
-async function createCreative({ name, message, headline, imageHash, videoId, thumbUrl, link, cards }) {
+async function createCreative({ name, message, headline, description, igUser, imageHash, videoId, thumbUrl, link, cards }) {
   const { act, page } = cfg();
   const cta = ctaFor(link);
   const spec = { page_id: page };
+  if (igUser) spec.instagram_user_id = igUser;
+  const desc = description || undefined; // وصف الإعلان (تحت العنوان)
   const dest = link || (settings.get('destination') === 'WHATSAPP' ? 'https://api.whatsapp.com/send' : `https://www.facebook.com/${page}`);
   if (cards && cards.length) {
     if (cards.length < 2) throw new Error('الكاروسيل محتاج صورتين على الأقل');
     spec.link_data = {
       message,
       link: dest,
-      child_attachments: cards.slice(0, 10).map((c) => ({ link: dest, image_hash: c.imageHash, name: String(c.headline || headline || '').slice(0, 80), call_to_action: cta })),
+      child_attachments: cards.slice(0, 10).map((c) => ({ link: dest, image_hash: c.imageHash, name: String(c.headline || headline || '').slice(0, 80), description: desc, call_to_action: cta })),
       multi_share_optimized: true,
       multi_share_end_card: false,
       call_to_action: cta,
     };
   } else if (videoId) {
-    spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, call_to_action: cta };
+    spec.video_data = { video_id: videoId, image_url: thumbUrl, message, title: headline, link_description: desc, call_to_action: cta };
   } else {
     spec.link_data = {
       image_hash: imageHash,
       message,
       name: headline,
+      description: desc,
       link: dest,
       call_to_action: cta,
     };
@@ -337,7 +376,18 @@ async function publishCreativePost(creativeId) {
 
 const setStatus = (id, status) => graph('POST', id, { status });
 const setDailyBudget = (adsetId, egp) => graph('POST', adsetId, { daily_budget: toMinor(egp) });
-const setTargeting = (adsetId, targeting) => graph('POST', adsetId, { targeting });
+// تغيير الجمهور لإعلان موجود: مواضعه بتفضل زي ما هي (فيسبوك بيستبدل الـ targeting كله)
+async function setTargeting(adsetId, targeting) {
+  const cur = (await graph('GET', adsetId, { fields: 'targeting' })).targeting || {};
+  const keep = Object.fromEntries(Object.entries(cur).filter(([k]) => PLACEMENT_KEYS.test(k)));
+  return graph('POST', adsetId, { targeting: { ...targeting, ...keep } });
+}
+// حساب Instagram بتاع البيدج — بنحتاجه بس لو فيسبوك طلبه صراحة
+async function pageInstagram() {
+  const { page } = cfg();
+  const d = await graph('GET', page, { fields: 'instagram_business_account' });
+  return d.instagram_business_account?.id || null;
+}
 
 // إحصائيات كل إعلان يوم بيوم — القمع كامل
 const sumActions = (list, types) => (list || []).filter((a) => types.includes(a.action_type)).reduce((n, a) => n + Number(a.value || 0), 0);
@@ -449,7 +499,7 @@ async function adsetBudget(adsetId) {
 // تفاصيل مشكلة إعلان واحد (للفحص)
 const adIssues = (adId) => graph('GET', adId, { fields: 'effective_status,issues_info,ad_review_feedback,adset{effective_status,daily_budget,issues_info}' });
 module.exports = { adIssues, videoSource, accInfo, accounts, accOf, curAcc, withAcc, forProduct, pixelId, isClothes, ACC_NAMES,
-  graph, cfg, uploadImage, createSlideshow, uploadVideoUrl, videoThumb, waitVideo, ensureCampaign, createAdSet, createCreative, createAd,
+  graph, cfg, uploadImage, createSlideshow, uploadVideoUrl, videoThumb, waitVideo, ensureCampaign, createAdSet, reducePlacements, isPlacementError, pageInstagram, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,
 };

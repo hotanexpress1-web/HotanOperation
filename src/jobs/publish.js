@@ -18,6 +18,33 @@ function adLink(product, c) {
   return u.toString();
 }
 
+// وصف الإعلان: سطر قصير تحت العنوان. Claude بيكتبه من بيانات المنتج، ولو فشل بنستخدم السعر والدفع عند الاستلام
+async function ensureDesc(c, product) {
+  if (c.ad_desc) return c.ad_desc;
+  let desc = '';
+  try {
+    const o = require('../offers'), list = o.list(product.qty_offers);
+    const out = await require('../clients/claude').ask({
+      system: 'انت كاتب إعلانات فيسبوك للسوق المصري. اكتب بالعامية المصرية. رد بسطر الوصف بس، من غير علامات تنصيص ولا شرح.',
+      maxTokens: 200,
+      messages: [{ role: 'user', content: `اكتب «وصف» لإعلان فيسبوك: سطر واحد قصير بيظهر تحت العنوان، أقل من 60 حرف.
+المنتج: ${product.name}
+السعر: ${product.price} ج
+العرض: ${product.offer || '-'}
+عروض الكمية: ${list.length ? o.describe(list, Number(o.norm(product.price).replace(/[^\d.]/g, '')) || null) : '-'}
+الوصف: ${product.description || '-'}
+${product.creative_notes ? 'تعليمات صاحب البراند (التزم بيها): ' + product.creative_notes : ''}
+عنوان الإعلان (متكررهوش): ${c.headline || '-'}
+ركز على السعر أو العرض مع «الدفع عند الاستلام». ممنوع أي معلومة مش مكتوبة هنا، وممنوع كلام عن جسم العميل.` }],
+    });
+    desc = String(out || '').trim().split('\n')[0].replace(/^["«']+|["»']+$/g, '').trim();
+    if (desc.length > 90) desc = '';
+  } catch (e) { log('warn', `C${c.id}: Claude مكتبش الوصف (${e.message}) — هستخدم السعر والدفع عند الاستلام`); }
+  if (!desc) desc = `${product.price} ج — الدفع عند الاستلام`;
+  db.prepare('UPDATE creatives SET ad_desc=? WHERE id=?').run(desc, c.id);
+  return desc;
+}
+
 async function publishCreative(creativeId) {
   const c = db.prepare('SELECT * FROM creatives WHERE id = ?').get(creativeId);
   const product = db.prepare('SELECT * FROM products WHERE id = ?').get(c.product_id);
@@ -78,6 +105,7 @@ async function publishOn(c, product) {
       imageHash = await meta.uploadImage(fs.readFileSync(path.join(DATA_DIR, 'media', 'creatives', files[0])));
     }
 
+    const description = await ensureDesc(c, product);
     await require('./targeting').ensureGeo(product).catch((e) => log('warn', 'المحافظات: ' + e.message));
     const label = `C${c.id} · ${product.name} · ${c.batch_date} · ${c.angle || c.kind}`.slice(0, 200);
     try {
@@ -89,8 +117,25 @@ async function publishOn(c, product) {
       require('../clients/telegram').send(`🔧 «${product.name}»: فيسبوك لغى الاهتمام ${dropped.join('، ')} — شلته من الاستهداف وكمّلت النشر`, { cat: 'targeting' }).catch(() => {});
       adsetId = await meta.createAdSet({ campaignId, product, name: label, dailyBudget: budget, goal, webKind: camp.kind });
     }
-    const creativeMetaId = await meta.createCreative({ name: label, message: c.post_text, headline: c.headline, imageHash, videoId, thumbUrl, link, cards });
-    const adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
+    const creative = { name: label, message: c.post_text, headline: c.headline, description, imageHash, videoId, thumbUrl, link, cards };
+    let creativeMetaId, adId, igTried = false, reduced = 0;
+    for (;;) {
+      try {
+        creativeMetaId ||= await meta.createCreative(creative);
+        adId = await meta.createAd({ adsetId, creativeId: creativeMetaId, name: label });
+        break;
+      } catch (e) {
+        // فيسبوك طلب حساب Instagram صراحة ← نحط حساب البيدج ونعيد مرة واحدة
+        if (!igTried && /instagram/i.test(e.message) && /account|actor|user|حساب/i.test(e.message)) {
+          igTried = true;
+          const ig = await meta.pageInstagram().catch(() => null);
+          if (ig) { creative.igUser = ig; creativeMetaId = null; continue; }
+        }
+        // نوع الكريتف مش مناسب لموضع من المواضع ← نقلل المواضع درجة ونعيد
+        if (reduced < 2 && creativeMetaId && meta.isPlacementError(e.message)) { await meta.reducePlacements(adsetId, product, label, ++reduced); continue; }
+        throw e;
+      }
+    }
 
     let postId = null;
     if (settings.get('publish_to_feed') === '1') {
