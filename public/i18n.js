@@ -416,6 +416,8 @@
     'تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)': 'Auto (has sizes or asks for weight → Clothing, otherwise → Products)',
     'الملابس': 'Clothing', 'حساب المنتجات': 'Products account', 'حساب الملابس': 'Clothing account',
     'فيسبوك — حساب المنتجات': 'Facebook — Products account', 'بيكسل المنتجات': 'Products Pixel',
+    'رقم حساب الأثاث الإعلاني': 'Furniture ad account ID', 'رقم بيكسل الأثاث': 'Furniture Pixel ID', 'الأثاث': 'Furniture', 'حساب الأثاث': 'Furniture account',
+    'فيسبوك — حساب الأثاث': 'Facebook — Furniture account', 'بيكسل الأثاث': 'Furniture Pixel', 'حساب وبيكسل لوحدهم': 'its own account & Pixel',
     'رقم الحساب الإعلاني': 'Ad account ID', 'رقم البيدج': 'Page ID', 'رقم بيكسل فيسبوك': 'Facebook Pixel ID',
     'البيكسل': 'Pixel', 'مع البيكسل الإعلانات بتبقى Conversion': 'with a Pixel, ads run as Conversion',
     'ومن غيره Traffic': 'and without it, Traffic', 'الإعلانات بتتحسن على المشتريات': 'ads optimize for purchases',

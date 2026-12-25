@@ -30,10 +30,13 @@ async function ensurePage(productId, creativeIds, tg) {
   }
   // لينك لمنتج موجود أصلاً في المتجر (اتعمل بإيدك) → نربطه بيه بدل ما نعمل صفحة مكررة
   if (!p.shopify_product_id && hasUrl(p)) {
+    const meta = require('../clients/meta');
     const ex = await require('../clients/shopify').productByUrl(p.shop_url).catch((e) => { log('warn', 'البحث عن المنتج في Shopify: ' + e.message); return null; });
     if (ex) {
       db.prepare("UPDATE products SET shopify_product_id=?, shopify_status='active' WHERE id=?").run(ex.id, productId);
       if (ex.status !== 'ACTIVE') await tg(`⚠️ صفحة «${ex.title}» على Shopify مش منشورة (${ex.status}) — الإعلانات هتودّي على صفحة مش ظاهرة! انشرها من Shopify.`);
+      // الأثاث: البيكسل بتاعه بيتعرف على المنتج من نوعه على Shopify
+      if (meta.accOf(p) === '3') await require('../clients/shopify').setProductType(ex.id, meta.SHOP_TYPES[3]).catch((e) => tg(`⚠️ نوع «${p.name}» على Shopify متغيرش — غيّره بإيدك لـ «${meta.SHOP_TYPES[3]}» علشان بيكسل الأثاث يشوفه: ${e.message}`));
       await addShop();
       if (nImgs) await shopifyProduct.addCreatives(productId, creativeIds);
       const wt = shopifyProduct.weightTag(p);
@@ -122,15 +125,16 @@ async function preflightOn(p, { creative = true, shopify = true, ads = true } = 
   if (ads) {
     if (budget <= 0) errors.push('ميزانية الكريتف لازم تكون أكبر من صفر');
     const meta = require('../clients/meta');
-    if (!settings.get('meta_token') || !meta.accInfo(meta.curAcc()).id || !settings.get('meta_page_id')) errors.push('بيانات فيسبوك (التوكن / الحساب الإعلاني / البيدج) ناقصة في الإعدادات');
+    if (settings.get('meta_token') && meta.curAcc() === '3' && !meta.accInfo('3').id) errors.push('رقم حساب الأثاث الإعلاني مش متسجل — حطه في الإعدادات ← فيسبوك');
+    else if (!settings.get('meta_token') || !meta.accInfo(meta.curAcc()).id || !settings.get('meta_page_id')) errors.push('بيانات فيسبوك (التوكن / الحساب الإعلاني / البيدج) ناقصة في الإعدادات');
     else {
       const accName = meta.accounts().length > 1 ? ` (${meta.accInfo(meta.curAcc()).name})` : '';
       try {
         const a = await meta.accountStatus();
         if (Number(a.account_status) !== 1) errors.push(`الحساب الإعلاني${accName} مش شغال (الحالة ${a.account_status}${a.disable_reason ? `، السبب ${a.disable_reason}` : ''}) — افتح Ads Manager وشوف التنبيه`);
       } catch (e) {
-        errors.push(meta.curAcc() === '2' && /permission|access|#200|#10|#100|does not exist|not exist/i.test(e.message)
-          ? `التوكن مش واخد صلاحية على الحساب الإعلاني التاني ${meta.accInfo('2').id} (${e.message}).\nالحل: Business settings ← Users ← System users ← اختار اليوزر بتاع التوكن ← Assign assets ← Ad accounts ← Hotan Ads Products 1 ← Manage campaigns (Full control)`
+        errors.push(meta.curAcc() !== '1' && /permission|access|#200|#10|#100|does not exist|not exist/i.test(e.message)
+          ? `التوكن مش واخد صلاحية على الحساب الإعلاني ${meta.accInfo(meta.curAcc()).name} ${meta.accInfo(meta.curAcc()).id} (${e.message}).\nالحل: Business settings ← Users ← System users ← اختار اليوزر بتاع التوكن ← Assign assets ← Ad accounts ← ${meta.curAcc() === '2' ? 'Hotan Ads Products 1' : 'حساب الأثاث'} ← Manage campaigns (Full control)`
           : 'فيسبوك مش راضي يرد: ' + e.message);
       }
       const pixel = meta.pixelId();
@@ -138,7 +142,7 @@ async function preflightOn(p, { creative = true, shopify = true, ads = true } = 
         try {
           const d = await meta.graph('GET', `${meta.cfg().act}/adspixels`, { fields: 'id,name', limit: 100 });
           if (!(d.data || []).some((x) => String(x.id) === String(pixel))) {
-            errors.push(`البيكسل ${pixel} مش مربوط بالحساب الإعلاني — إعلانات Conversion هتفشل كلها.\nالحل: Business settings ← Data sources ← Datasets ← ${meta.curAcc() === '2' ? 'Hotan Pixel Products 1' : 'HotanExpress Pixel'} ← Connected assets ← Add assets ← اختار الحساب الإعلاني ${meta.curAcc() === '2' ? 'Hotan Ads Products 1' : 'Hotan ADS'}`);
+            errors.push(`البيكسل ${pixel} مش مربوط بالحساب الإعلاني — إعلانات Conversion هتفشل كلها.\nالحل: Business settings ← Data sources ← Datasets ← ${{ 2: 'Hotan Pixel Products 1', 3: 'بيكسل الأثاث' }[meta.curAcc()] || 'HotanExpress Pixel'} ← Connected assets ← Add assets ← اختار الحساب الإعلاني ${{ 2: 'Hotan Ads Products 1', 3: 'بتاع الأثاث' }[meta.curAcc()] || 'Hotan ADS'}`);
           }
         } catch (e) { warnings.push('مقدرتش أتأكد من البيكسل: ' + e.message); }
       } else if (website) warnings.push('مفيش بيكسل في الإعدادات — الإعلانات هتبقى Traffic (زيارات) مش Conversion (شرا)');

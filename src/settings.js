@@ -11,6 +11,8 @@ const DEFAULTS = {
   meta_page_id: '',
   meta_ad_account_2: '1689072825699114', // الحساب الإعلاني التاني (Hotan Ads Products 1) — للمنتجات غير الملابس
   meta_pixel_id_2: '1536156021659485',   // بيكسل الحساب التاني (Hotan Pixel Products 1)
+  meta_ad_account_3: '1161214503190861', // حساب الأثاث (Furniture) — بيتختار للمنتج يدوي بس
+  meta_pixel_id_3: '2463606684469914',   // بيكسل الأثاث
   meta_graph_version: 'v26.0',
   destination: 'MESSENGER',   // MESSENGER | WHATSAPP
   whatsapp_number: '',

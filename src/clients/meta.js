@@ -5,11 +5,13 @@ const { AsyncLocalStorage } = require('async_hooks');
 
 const BASE = process.env.META_BASE_URL || 'https://graph.facebook.com';
 
-// ───── حسابين إعلانيين على نفس البيزنس ─────
-// «1» = الحساب القديم + البيكسل القديم (الملابس) · «2» = الحساب الجديد + البيكسل الجديد (المنتجات غير الملابس)
-// كل منتج ليه حساب (products.meta_acc): '1' / '2' / '' = تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)
-const ACC_KEYS = { 1: ['meta_ad_account', 'meta_pixel_id'], 2: ['meta_ad_account_2', 'meta_pixel_id_2'] };
-const ACC_NAMES = { 1: '👕 الملابس', 2: '📦 المنتجات' };
+// ───── 3 حسابات إعلانية على نفس البيزنس ─────
+// «1» = الحساب القديم + البيكسل القديم (الملابس) · «2» = الحساب الجديد + البيكسل الجديد (المنتجات غير الملابس) · «3» = الأثاث ببيكسل لوحده
+// كل منتج ليه حساب (products.meta_acc): '1' / '2' / '3' (يدوي بس) / '' = تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)
+const ACC_KEYS = { 1: ['meta_ad_account', 'meta_pixel_id'], 2: ['meta_ad_account_2', 'meta_pixel_id_2'], 3: ['meta_ad_account_3', 'meta_pixel_id_3'] };
+const ACC_NAMES = { 1: '👕 الملابس', 2: '📦 المنتجات', 3: '🛋 الأثاث' };
+// نوع المنتج على Shopify — كل بيكسل إضافي بيتتبع النوع بتاعه بس (docs/SHOPIFY_PIXEL_*.md)
+const SHOP_TYPES = { 1: 'ملابس', 2: 'منتجات', 3: 'أثاث' };
 const ctx = new AsyncLocalStorage();
 // «0» أو «-» = مقفول (لأن الخانة الفاضية في الإعدادات بترجع للقيمة الافتراضية)
 const cleanId = (v) => { const t = String(v || '').trim().replace(/^act_/, ''); return t === '0' || t === '-' ? '' : t; };
@@ -18,11 +20,12 @@ function accInfo(acc) {
   return { acc: ACC_KEYS[acc] ? String(acc) : '1', id: cleanId(settings.get(k[0])), pixel: cleanId(settings.get(k[1])), name: ACC_NAMES[acc] || ACC_NAMES[1] };
 }
 // الحسابات المتسجلة (اللي ليها رقم)
-function accounts() { return ['1', '2'].map(accInfo).filter((a) => a.id); }
+function accounts() { return Object.keys(ACC_KEYS).map(accInfo).filter((a) => a.id); }
 const isClothes = (p) => String(p?.sizes || '').split(/[-–,،/|\n]+/).some((x) => x.trim()) || String(p?.ask_weight) === '1';
 // حساب المنتج: الاختيار اليدوي، أو تلقائي. لو الحساب التاني مش متسجل بيرجع للأول
+// الأثاث مبيرجعش لحساب تاني: لو رقمه مش متسجل النشر بيقف برسالة، علشان ميصرفش من حساب غلط
 function accOf(product) {
-  const want = ['1', '2'].includes(String(product?.meta_acc || '')) ? String(product.meta_acc) : (isClothes(product) ? '1' : '2');
+  const want = ACC_KEYS[String(product?.meta_acc || '')] ? String(product.meta_acc) : (isClothes(product) ? '1' : '2');
   return want === '2' && !accInfo('2').id ? '1' : want;
 }
 const curAcc = () => ctx.getStore() || '1';
@@ -36,7 +39,7 @@ function cfg() {
   const token = settings.get('meta_token');
   const { id: account, acc } = accInfo(curAcc());
   const page = settings.get('meta_page_id');
-  if (!token || !account || !page) throw new Error(`بيانات فيسبوك ناقصة (التوكن / الحساب الإعلاني${acc === '2' ? ' التاني' : ''} / البيدج)`);
+  if (!token || !account || !page) throw new Error(`بيانات فيسبوك ناقصة (التوكن / الحساب الإعلاني${acc === '1' ? '' : ' ' + ACC_NAMES[acc]} / البيدج)`);
   return { token, act: `act_${account}`, acc, page, v: settings.get('meta_graph_version') };
 }
 
@@ -498,7 +501,7 @@ async function adsetBudget(adsetId) {
 
 // تفاصيل مشكلة إعلان واحد (للفحص)
 const adIssues = (adId) => graph('GET', adId, { fields: 'effective_status,issues_info,ad_review_feedback,adset{effective_status,daily_budget,issues_info}' });
-module.exports = { adIssues, videoSource, accInfo, accounts, accOf, curAcc, withAcc, forProduct, pixelId, isClothes, ACC_NAMES,
+module.exports = { adIssues, videoSource, accInfo, accounts, accOf, curAcc, withAcc, forProduct, pixelId, isClothes, ACC_NAMES, SHOP_TYPES,
   graph, cfg, uploadImage, createSlideshow, uploadVideoUrl, videoThumb, waitVideo, ensureCampaign, createAdSet, reducePlacements, isPlacementError, pageInstagram, createCreative, createAd,
   publishCreativePost, setStatus, setDailyBudget, adInsights, adBreakdown, adStatuses, adsetBudget, accountStatus,
   targetingFor, searchInterest, audienceEstimate, parseInterests, advantageOn, setTargeting, searchRegion, geoFor,

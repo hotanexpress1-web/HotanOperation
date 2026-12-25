@@ -282,6 +282,12 @@ async function deleteProduct(productId) {
   userErrors('productDelete', d.productDelete.userErrors);
 }
 
+// نوع المنتج — البيكسلات الإضافية بتفلتر بيه
+async function setProductType(productId, productType) {
+  const u = await gql('mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id } userErrors { field message } } }', { product: { id: productId, productType } });
+  userErrors('productType', u.productUpdate.userErrors);
+}
+
 // تاجات المنتج (ask-weight / no-weight بتتحكم في خانة الوزن في الثيم)
 async function setTags(productId, add = [], remove = []) {
   if (remove.length) {
@@ -427,4 +433,4 @@ async function rawOrder(name) {
   return d.orders.nodes[0] || null;
 }
 
-module.exports = { storeProducts, setVisible, rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, draftProduct, deleteProduct, setTags, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };
+module.exports = { storeProducts, setVisible, rawOrder, ensureWebhooks, verifyWebhook, productByUrl, gql, shopInfo, ordersSince, cfg, createDraftProduct, publishProduct, draftProduct, deleteProduct, setTags, setProductType, setVariants, addMedia, productMedia, removeMedia, setQtyDiscounts, setOffersBlock };

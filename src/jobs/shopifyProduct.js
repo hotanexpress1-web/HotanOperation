@@ -2,6 +2,7 @@
 const { db, log } = require('../db');
 const settings = require('../settings');
 const shopify = require('../clients/shopify');
+const { accOf, SHOP_TYPES } = require('../clients/meta');
 const claude = require('../clients/claude');
 const telegram = require('../clients/telegram');
 const { publicUrl } = require('./util');
@@ -83,7 +84,7 @@ async function createForProduct(productId, opts = {}) {
     title: p.name,
     descriptionHtml: (offersHtml(p) ? `<!--offers-->${offersHtml(p)}<!--/offers-->` : '') + await writeDescription(p),
     vendor: settings.get('brand_name'),
-    productType: require('../clients/meta').accOf(p) === '2' ? 'منتجات' : 'ملابس', // البيكسل التاني على Shopify بيتتبع النوع «منتجات» بس
+    productType: SHOP_TYPES[accOf(p)], // بيكسل المنتجات وبيكسل الأثاث بيتتبعوا النوع بتاعهم بس
     tags: ['hotan-ads', weightTag(p)].filter(Boolean),
     imageUrls,
     sizes, colors, price, compareAtPrice: toNum(p.old_price),
@@ -137,6 +138,11 @@ async function syncToShopify(productId, before) {
     const t = weightTag(p);
     await shopify.setTags(p.shopify_product_id, t ? [t] : [], ['ask-weight', 'no-weight'].filter((x) => x !== t));
     done.push('الوزن');
+  }
+  // اتنقل يدوي من/لحساب تاني: نوعه على Shopify يتغيّر علشان البيكسل الصح يشوفه
+  if (String(before.meta_acc ?? '') !== String(p.meta_acc ?? '') && accOf(before) !== accOf(p)) {
+    await shopify.setProductType(p.shopify_product_id, SHOP_TYPES[accOf(p)]);
+    done.push(`نوع المنتج (${SHOP_TYPES[accOf(p)]})`);
   }
   const keys = ['sizes', 'colors', 'price', 'old_price'];
   if (keys.some((k) => String(before[k] ?? '') !== String(p[k] ?? ''))) {

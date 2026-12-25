@@ -311,8 +311,8 @@ async function loadHome() {
     ${o.shopify ? `<div class="stat"><div class="k">طلبات Shopify امبارح</div><div class="v">${num(o.yesterday.orders)}</div><div class="s">تكلفة الطلب: ${o.yesterday.cpo ? num(o.yesterday.cpo) + ' ج' : '—'} · ٧ أيام: ${num(o.week.orders)} طلب</div></div>` : ''}
     <div class="stat"><div class="k">صرف آخر ٧ أيام</div><div class="v">${num(o.week.spend)} ج</div><div class="s">${num(o.week.messages)} رسالة</div></div>
     <div class="stat"><div class="k">إعلانات شغالة</div><div class="v">${num(o.live)}</div><div class="s">${o.pending ? `⏳ ${o.pending} قرار مستني موافقتك` : 'مفيش قرارات مستنية'}</div></div>
-    <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني${o.balance_2 !== undefined ? ' 👕 الملابس' : ''}</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
-    ${o.balance_2 !== undefined ? `<div class="stat ${o.balance_2 != null && o.balance_2 <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني 📦 المنتجات</div><div class="v">${o.balance_2 != null ? num(o.balance_2) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>` : ''}
+    <div class="stat ${o.balance != null && o.balance <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني${o.balance_2 !== undefined || o.balance_3 !== undefined ? ' 👕 الملابس' : ''}</div><div class="v">${o.balance != null ? num(o.balance) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>
+    ${[[o.balance_2, '📦 المنتجات'], [o.balance_3, '🛋 الأثاث']].filter(([b]) => b !== undefined).map(([b, n]) => `<div class="stat ${b != null && b <= o.balance_limit ? 'warn' : ''}"><div class="k">رصيد الحساب الإعلاني ${n}</div><div class="v">${b != null ? num(b) + ' ج' : '—'}</div><div class="s">تنبيه عند ${num(o.balance_limit)} ج</div></div>`).join('')}
     <div class="stat ${capWarn ? 'warn' : ''}"><div class="k">الميزانية اليومية الحالية</div><div class="v">${num(o.branch_budget ?? o.committed)} ج</div><div class="s">${o.branch_budget != null ? `الحساب كله: ${num(o.committed)} ج · ` : ''}السقف: ${num(o.cap)} ج</div></div>`;
   renderProducts();
   loadTrash();
@@ -370,7 +370,7 @@ function renderProducts() {
   box.innerHTML = list.map((p) => `
     <div class="product m-${p.mode}" data-id="${p.id}">
       <div class="p-head">
-        <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'}${p.acc ? ` · ${p.acc === '2' ? '📦 حساب المنتجات' : '👕 حساب الملابس'}` : ''} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
+        <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'}${p.acc ? ` · ${{ 2: '📦 حساب المنتجات', 3: '🛋 حساب الأثاث' }[p.acc] || '👕 حساب الملابس'}` : ''} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
         <button class="btn small ghost" data-edit>تعديل</button>
       </div>
       <div class="thumbs">
@@ -1817,7 +1817,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#testBtn').addEventListener('click', async (e) => {
   const r = await act(e.target, () => api('/settings/test', { body: {} }));
   if (!r) return;
-  const names = { meta: 'فيسبوك', meta_2: 'فيسبوك — حساب المنتجات', pixel: 'البيكسل', pixel_2: 'بيكسل المنتجات', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام (الرئيسي)', tg_orders: 'قناة الأوردرات', tg_ads: 'قناة الإعلانات', tg_reports: 'قناة التقارير', tg_alerts: 'قناة التنبيهات', tg_ops: 'قناة المخزون' };
+  const names = { meta: 'فيسبوك', meta_2: 'فيسبوك — حساب المنتجات', meta_3: 'فيسبوك — حساب الأثاث', pixel: 'البيكسل', pixel_2: 'بيكسل المنتجات', pixel_3: 'بيكسل الأثاث', claude: 'Claude', gemini: 'Gemini', shopify: 'Shopify', telegram: 'تليجرام (الرئيسي)', tg_orders: 'قناة الأوردرات', tg_ads: 'قناة الإعلانات', tg_reports: 'قناة التقارير', tg_alerts: 'قناة التنبيهات', tg_ops: 'قناة المخزون' };
   $('#testResult').innerHTML = Object.entries(r).map(([k, v]) => `<div class="test-row ${v.ok ? 'ok' : 'bad'}"><b>${names[k]}</b> — ${v.ok ? '✅' : '❌'} ${esc(v.info)}</div>`).join('');
 });
 // ───── Stores Empire ─────

@@ -154,6 +154,7 @@ app.get('/api/overview', wrap((req) => {
     balance: (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last'").get(); return r ? Math.round(Number(r.value)) : null; })(),
     // رصيد الحساب التاني (المنتجات) لو متسجل
     balance_2: meta.accInfo('2').id ? (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last_2'").get(); return r ? Math.round(Number(r.value)) : null; })() : undefined,
+    balance_3: meta.accInfo('3').id ? (() => { const r = db.prepare("SELECT value FROM settings WHERE key='state_balance_last_3'").get(); return r ? Math.round(Number(r.value)) : null; })() : undefined,
     balance_limit: Number(settings.get('balance_alert_egp')) || 100,
   };
 }));
@@ -215,6 +216,7 @@ function checkGoal(o) {
     o.geo_regions = JSON.stringify([...new Set(ok)]);
   }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
+  if ('meta_acc' in o && !['', '1', '2', '3'].includes(String(o.meta_acc ?? ''))) throw new Error('الحساب الإعلاني غلط');
   if ('media_source' in o && !['generate', 'own'].includes(o.media_source)) throw new Error('اختيار «صور الإعلانات» غلط');
   if ('image_ad_mode' in o && !['each', 'carousel'].includes(o.image_ad_mode)) throw new Error('اختيار «إعلانات الصور» غلط');
   if ('video_mode' in o && !['generate', 'own', 'both', 'none'].includes(o.video_mode)) throw new Error('اختيار «الفيديو» غلط');
@@ -760,10 +762,10 @@ app.post('/api/settings/test', wrap(async () => {
     const p = await meta.graph('GET', page, { fields: 'name' });
     return `الحساب: ${a.name} (${a.currency}) — البيدج: ${p.name}`;
   });
-  // الحساب الإعلاني التاني (المنتجات) — نفس التوكن لازم يبقى واخد صلاحية عليه
-  if (meta.accInfo('2').id) await run('meta_2', () => meta.withAcc('2', async () => {
+  // الحسابات الإضافية (المنتجات / الأثاث) — نفس التوكن لازم يبقى واخد صلاحية عليها
+  for (const A of ['2', '3'].map(meta.accInfo).filter((x) => x.id)) await run('meta_' + A.acc, () => meta.withAcc(A.acc, async () => {
     const a = await meta.graph('GET', meta.cfg().act, { fields: 'name,currency,account_status' });
-    return `الحساب التاني: ${a.name} (${a.currency})${Number(a.account_status) === 1 ? '' : ` — ⚠️ مش شغال (الحالة ${a.account_status})`}`;
+    return `الحساب: ${a.name} (${a.currency})${Number(a.account_status) === 1 ? '' : ` — ⚠️ مش شغال (الحالة ${a.account_status})`}`;
   }));
   await run('claude', async () => (await claude.ask({ messages: [{ role: 'user', content: 'رد بكلمة واحدة: تمام' }], maxTokens: 20 })).trim());
   await run('gemini', async () => {
@@ -774,7 +776,7 @@ app.post('/api/settings/test', wrap(async () => {
     if (!r.ok) throw new Error(d.error?.message || r.status);
     return d.displayName || d.name;
   });
-  for (const A of ['1', '2'].map(meta.accInfo).filter((x) => x.pixel)) await run(A.acc === '1' ? 'pixel' : 'pixel_2', async () => {
+  for (const A of ['1', '2', '3'].map(meta.accInfo).filter((x) => x.pixel)) await run(A.acc === '1' ? 'pixel' : 'pixel_' + A.acc, async () => {
     const px = await meta.graph('GET', A.pixel, { fields: 'name,last_fired_time' });
     return `${px.name} — ${px.last_fired_time ? 'آخر حدث: ' + px.last_fired_time.slice(0, 16).replace('T', ' ') : '⚠️ لسه مستقبلش أي حدث من المتجر'}`;
   });
