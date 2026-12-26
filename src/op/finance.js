@@ -29,6 +29,47 @@ function staffReport({ from, to } = {}) {
   return { rows, shopify, totals: { created: sum('created') + shopify, confirmed: sum('confirmed'), follow: sum('follow') } };
 }
 
+// ───── الأوردرات اللي اتأكدت (بوقت التأكيد) ─────
+// اللي اترجع في تأكيده مبيتحسبش. اللي اتسلم لمكتب بعد التأكيد بيفضل محسوب
+function confirmedReport({ from, to, govs, user } = {}, limit = 300) {
+  const { viewOf } = require('./orders'), { govWhere } = require('./ship');
+  const a = {}, f = cairoDT(from), t = cairoDT(to, true);
+  let w = "o.confirmed_at IS NOT NULL AND o.status IN ('confirmed','handed')";
+  if (f) { w += ' AND o.confirmed_at>=@f'; a.f = f; }
+  if (t) { w += ' AND o.confirmed_at<=@t'; a.t = t; }
+  if (String(user ?? '') !== '') { w += ' AND o.confirmed_by=@u'; a.u = Number(user); }
+  const govCounts = db.prepare(`SELECT COALESCE(o.gov,'') gov, COUNT(*) n FROM op_orders o WHERE ${w} GROUP BY 1 ORDER BY n DESC`).all(a);
+  w += govWhere(govs, a);
+  const name = (id) => (id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
+  const T = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.total),0) total, COALESCE(SUM(o.shipping),0) shipping FROM op_orders o WHERE ${w}`).get(a);
+  const pcs = db.prepare(`SELECT COALESCE(SUM(i.qty),0) n FROM op_order_items i JOIN op_orders o ON o.id=i.order_id WHERE ${w}`).get(a).n;
+  const days = new Map();
+  for (const r of db.prepare(`SELECT o.confirmed_at c, o.total FROM op_orders o WHERE ${w}`).all(a)) {
+    const d = cairoDay(new Date(r.c.replace(' ', 'T') + 'Z')), x = days.get(d) || { day: d, n: 0, total: 0 };
+    x.n++; x.total = round2(x.total + r.total); days.set(d, x);
+  }
+  return {
+    totals: { n: T.n, total: round2(T.total), shipping: round2(T.shipping), pieces: pcs }, govs: govCounts,
+    by_gov: db.prepare(`SELECT COALESCE(NULLIF(o.gov,''),'—') k, COUNT(*) n, SUM(o.total) total FROM op_orders o WHERE ${w} GROUP BY 1 ORDER BY n DESC, total DESC`).all(a),
+    by_user: db.prepare(`SELECT o.confirmed_by id, COUNT(*) n, SUM(o.total) total FROM op_orders o WHERE ${w} GROUP BY 1 ORDER BY n DESC`).all(a).map((r) => ({ ...r, k: name(r.id) })),
+    by_product: db.prepare(`SELECT i.title k, SUM(i.qty) n, SUM(i.qty*i.price) total FROM op_order_items i JOIN op_orders o ON o.id=i.order_id WHERE ${w} GROUP BY COALESCE(i.product_id, i.title) ORDER BY n DESC LIMIT 50`).all(a),
+    by_day: [...days.values()].sort((x, y) => (x.day < y.day ? 1 : -1)),
+    users: [{ id: 0, name: 'الأدمن' }, ...db.prepare('SELECT id, name FROM op_users ORDER BY name').all()],
+    rows: db.prepare(`SELECT o.* FROM op_orders o WHERE ${w} ORDER BY o.confirmed_at DESC, o.id DESC LIMIT @lim`).all({ ...a, lim: limit }).map((o) => ({ ...viewOf(o), confirmer: name(o.confirmed_by) })),
+  };
+}
+function confirmedSheets(q) {
+  const { cairoHM, toDate } = require('./db'), r = confirmedReport(q, 100000);
+  const st = (o) => (o.status === 'handed' ? (o.ship ? SHIP[o.ship].t : 'اتسلم لمكتب') : o.printed_at ? 'اتطبع — قيد التحضير' : STATUS.confirmed);
+  const day = (u) => cairoDay(toDate(u));
+  const sum = (name, head, rows, unit) => ({ name, columns: [{ header: head, width: 30 }, { header: unit }, { header: 'القيمة', money: true }], rows: rows.map((x) => [x.k || x.day, x.n, round2(x.total)]) });
+  return [
+    { name: 'الأوردرات المؤكدة', columns: ['رقم الفاتورة', 'Shopify', 'العميل', 'الهاتف', 'المحافظة', 'العنوان', 'المنتجات', 'القطع', 'التوصيل', 'الإجمالي', 'سجّل يوم', 'أكّد', 'يوم التأكيد', 'ساعة التأكيد', 'الحالة'].map((h) => ({ header: h, money: ['التوصيل', 'الإجمالي'].includes(h) })),
+      rows: r.rows.map((o) => [o.code, o.shopify_name || '', o.name, [o.phone, o.phone2].filter(Boolean).join(' / '), o.gov, o.address, o.items.map((l) => `${[l.title, l.color, l.size].filter(Boolean).join(' ')} × ${l.qty}`).join(' / '), o.items.reduce((x, l) => x + l.qty, 0), o.shipping, o.total, day(o.created_at), o.confirmer, day(o.confirmed_at), cairoHM(o.confirmed_at), st(o)]) },
+    sum('بالمحافظة', 'المحافظة', r.by_gov, 'أوردرات'), sum('بالموظف', 'الموظف', r.by_user, 'أوردرات'), sum('بالمنتج', 'المنتج', r.by_product, 'قطع'), sum('باليوم', 'اليوم', r.by_day, 'أوردرات'),
+  ];
+}
+
 // ───── الحسابات ─────
 const balance = () => round2((Number(settings.get('op_opening_balance')) || 0) + db.prepare("SELECT COALESCE(SUM(CASE dir WHEN 'in' THEN amount ELSE -amount END),0) n FROM op_ledger").get().n);
 const PETTY = 'نثرية';
@@ -92,4 +133,4 @@ function dashboard(month) {
   };
 }
 
-module.exports = { staffReport, accounts, addEntry, deleteEntry, setOpening, dashboard };
+module.exports = { staffReport, confirmedReport, confirmedSheets, accounts, addEntry, deleteEntry, setOpening, dashboard };

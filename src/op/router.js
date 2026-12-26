@@ -258,6 +258,8 @@ router.post('/api/receive/:id', wrap((req) => { need(req, 'returns'); const r = 
 
 // ───── التقارير + الحسابات + الداشبورد ─────
 router.get('/api/staff-report', wrap((req) => { need(req, 'reports'); return finance.staffReport(req.query); }));
+router.get('/api/confirmed-report', wrap((req) => { need(req, 'reports'); return finance.confirmedReport(req.query); }));
+router.get('/api/confirmed-excel', wrap((req, res) => { need(req, 'reports'); sendXlsx(res, `الأوردرات المؤكدة ${cairoDay()}.xlsx`, finance.confirmedSheets(req.query)); }));
 router.get('/api/accounts', wrap((req) => { need(req, 'accounts'); const r = finance.accounts(req.query); return { ...r, rows: r.rows.map((l) => ({ ...l, who: nameOf(l.created_by) })) }; }));
 router.post('/api/accounts', wrap((req) => { need(req, 'accounts'); finance.addEntry(req.user, req.body || {}); return { ok: true, message: 'اتسجل ✅' }; }));
 router.delete('/api/accounts/:id', wrap((req) => { need(req, 'accounts'); finance.deleteEntry(Number(req.params.id)); return { ok: true, message: 'اتمسح ✅' }; }));

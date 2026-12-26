@@ -131,7 +131,7 @@ const TABS = {
   handover: { t: 'تسليم لمكتب الشحن', sec: 'handover', load: () => loadHandover() },
   follow: { t: 'متابعة الشحن', sec: 'follow', load: () => loadFollow() },
   returns: { t: 'استلام المرتجع', sec: 'returns', load: () => loadReturns() },
-  reports: { t: 'تقارير الموظفين', sec: 'reports', load: () => loadReports() },
+  reports: { t: 'التقارير', sec: 'reports', load: () => loadReports() },
   accounts: { t: 'الحسابات', sec: 'accounts', load: () => loadAccounts() },
   settings: { t: 'الإعدادات', admin: true, load: () => loadSettings() },
 };

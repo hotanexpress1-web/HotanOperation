@@ -212,7 +212,7 @@
   const go = (o) => { BK.offset = Math.max(0, o); load().then(() => window.scrollTo({ top: 0 })).catch(fail); };
   const reset = () => { BK.offset = 0; load().catch(fail); };
   $('#bkChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#bkFilters').cat.value = b.dataset.cat; reset(); });
-  NARROW.addEventListener('change', () => { if (BK.rows) render(); });
+  NARROW.addEventListener('change', () => { if (BK.rows && BK.tabs) render(); });
   $('#bkTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { BK.tab = b.dataset.v; reset(); } });
   let typing;
   $('#bkFilters').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reset, 300); });

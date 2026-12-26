@@ -262,7 +262,7 @@ const SECTIONS = [
   { key: 'follow', t: 'متابعة الشحن', icon: '🚚' },
   { key: 'returns', t: 'استلام المرتجع', icon: '↩️' },
   { key: 'handover', t: 'تسليم لمكتب الشحن', icon: '📤' },
-  { key: 'reports', t: 'تقارير الموظفين', icon: '📈' },
+  { key: 'reports', t: 'التقارير', icon: '📈' },
   { key: 'accounts', t: 'الحسابات', icon: '💰' },
 ];
 // الأقسام اللي اتبنت لحد دلوقتي (الباقي بيظهر «قريبًا»)

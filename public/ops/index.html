@@ -83,7 +83,7 @@
     <button data-tab="handover" data-sec="handover"><svg class="ic"><use href="#s-handover"/></svg><span>تسليم لمكتب الشحن</span></button>
     <button data-tab="follow" data-sec="follow"><svg class="ic"><use href="#s-follow"/></svg><span>متابعة الشحن</span></button>
     <button data-tab="returns" data-sec="returns"><svg class="ic"><use href="#s-returns"/></svg><span>استلام المرتجع</span></button>
-    <button data-tab="reports" data-sec="reports"><svg class="ic"><use href="#s-reports"/></svg><span>تقارير الموظفين</span></button>
+    <button data-tab="reports" data-sec="reports"><svg class="ic"><use href="#s-reports"/></svg><span>التقارير</span></button>
     <button data-tab="accounts" data-sec="accounts"><svg class="ic"><use href="#s-accounts"/></svg><span>الحسابات</span></button>
     <button data-tab="settings" data-admin class="nav-desk"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
     <button class="nav-desk nav-logout js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
@@ -215,9 +215,15 @@
 
     <!-- التقارير + الحسابات + الداشبورد (finance.js) -->
     <section data-page="reports" class="hidden">
-      <div class="row-head"><h2>تقارير الموظفين</h2></div>
-      <div class="o-tools"><label class="inl">من<input type="datetime-local" step="1" id="tFrom" class="w-auto"></label><label class="inl">لحد<input type="datetime-local" step="1" id="tTo" class="w-auto"></label></div>
-      <div id="tList"></div>
+      <div class="seg sub-tabs" id="tTabs"><button data-v="ok" class="on">✅ الأوردرات المؤكدة</button><button data-v="staff">👥 الموظفين</button></div>
+      <div class="chips" id="tQuick"><button data-q="today">النهارده</button><button data-q="yesterday">امبارح</button><button data-q="week">آخر 7 أيام</button><button data-q="month">الشهر ده</button><button data-q="last">الشهر اللي فات</button></div>
+      <div class="o-tools"><b id="tBy"></b><label class="inl">من<input type="datetime-local" step="1" id="tFrom" class="w-auto"></label><label class="inl">لحد<input type="datetime-local" step="1" id="tTo" class="w-auto"></label></div>
+      <div id="tOk">
+        <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="tGovs"></div></div>
+        <div class="o-tools"><select id="tUser" class="w-auto" aria-label="الموظف"></select><button class="btn ghost" id="tExcel">📊 شيت Excel</button></div>
+        <div id="tOkBody"><div class="empty">⏳ بيحمّل…</div></div>
+      </div>
+      <div id="tList" class="hidden"></div>
     </section>
     <section data-page="accounts" class="hidden">
       <div class="row-head"><h2>الحسابات</h2><div class="actions"><button class="btn primary" id="aAdd">+ وارد / صادر / نثرية</button><button class="btn ghost" id="aOpen">الرصيد الافتتاحي</button></div></div>

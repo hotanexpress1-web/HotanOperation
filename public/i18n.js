@@ -535,7 +535,7 @@
     'تسليم لمكتب الشحن': 'Courier handover', 'تقارير الموظفين': 'Employee reports', 'الحسابات': 'Accounts',
 
     'رجّعه من مكتب الشحن': 'Take back from courier', 'حالة الأوردر': 'Order status', 'ملاحظة المتابعة': 'Follow-up note', 'سبب الإلغاء': 'cancellation reason', 'بوليصة': 'Label', 'ورق': 'Paper',
-    'اختار محافظة': 'Choose a governorate', 'وقت التأكيد': 'Confirmation time', 'وقت التسجيل': 'Registration time', 'بيحمّل': 'Loading', 'السيرفر مردش': 'The server did not respond', 'اتأكد من النت وجرّب تاني': 'check your connection and try again',
+    'الأوردرات المؤكدة': 'Confirmed orders', 'أوردرات اتأكدت': 'Confirmed orders', 'منهم توصيل': 'incl. shipping', 'متوسط الأوردر': 'Average order', 'بالموظف': 'By employee', 'بالمحافظة': 'By governorate', 'بالمنتج': 'By product', 'باليوم': 'By day', 'الشهر اللي فات': 'Last month', 'الشهر ده': 'This month', 'الفترة': 'Period', 'مفيش أوردرات اتأكدت في الفترة دي': 'No orders confirmed in this period', 'اختار محافظة': 'Choose a governorate', 'وقت التأكيد': 'Confirmation time', 'وقت التسجيل': 'Registration time', 'بيحمّل': 'Loading', 'السيرفر مردش': 'The server did not respond', 'اتأكد من النت وجرّب تاني': 'check your connection and try again',
     // ── HOTAN OPERATION: الطباعة · التسليم · المتابعة · التقفيل · الحسابات ──
     'مكتب جديد': 'New courier',
     'وارد': 'Income',
