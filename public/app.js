@@ -865,6 +865,12 @@ document.addEventListener('click', (e) => {
   $$('#geoList input').forEach((c) => { c.checked = b.dataset.geo === 'all'; }); geoSync();
 });
 
+// HOTAN OPERATION مالوش فروع: خانة فرع Stores Empire بتختفي ومبتبقاش مطلوبة (الفرع القديم بيفضل محفوظ لو رجعت)
+function syncSystem(f) {
+  const hot = f.order_system.value === 'hotan', b = f.se_branch;
+  b.closest('label').classList.toggle('hidden', hot); b.disabled = hot; b.required = !hot;
+}
+$('#productForm').order_system.addEventListener('change', (e) => syncSystem(e.target.form));
 // فروع Stores Empire (اختيار فرع المنتج)
 async function loadSeBranches() {
   if (!seBranches) seBranches = await api('/empire/branches').catch(() => []);
@@ -883,6 +889,7 @@ function openProduct(p) {
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
   if (!f.order_system.value) f.order_system.value = 'empire';
+  syncSystem(f);
   loadSeBranches().then(() => { f.se_branch.value = p?.se_branch || ''; });
   loadGovs().then(() => {
     let sel = []; try { sel = JSON.parse(p?.geo_regions || '[]'); } catch {}
@@ -978,7 +985,7 @@ $('#productForm').addEventListener('submit', async (e) => {
   const geoSome = body.geo_mode === 'some';
   const geoSel = $$('#geoList input:checked').map((c) => c.value);
   delete body.geo_mode; delete body.geo;
-  if (!body.se_branch) { $('#productErr').textContent = '⚠️ اختار فرع Stores Empire قبل الحفظ'; f.se_branch.focus(); return; }
+  if (body.order_system !== 'hotan' && !body.se_branch) { $('#productErr').textContent = '⚠️ اختار فرع Stores Empire قبل الحفظ'; f.se_branch.focus(); return; }
   if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
   body.geo_regions = geoSome ? geoSel : [];
   for (const k of ['creatives_per_day', 'budget_per_creative', 'age_min', 'age_max']) body[k] = Number(body[k]);

@@ -45,6 +45,7 @@
       ${STAFF ? '' : `<fieldset id="bkMove" class="bk-move"><legend>للنقل لمنتجات الإعلانات</legend>
         <div class="two"><label>تكلفة القطعة<input name="unit_cost" type="number" min="0" step="0.01" inputmode="decimal"></label><label>السعر قبل الخصم<input name="old_price" type="number" min="0" step="0.01" inputmode="decimal"></label></div>
         <div class="two">
+          <label>🧾 أوردراته تتسجل في سيستم<select name="order_system"><option value="empire">Stores Empire</option><option value="hotan">HOTAN OPERATION</option></select></label>
           <label>🧾 فرع Stores Empire<select name="se_branch"><option value="" selected disabled hidden>— اختار الفرع —</option><option value="0">الفرع الافتراضي (من الإعدادات)</option></select></label>
           <label>الإعلان يودّي على<select name="ad_goal"><option value="website">🛒 موقع Shopify</option><option value="messages">💬 رسايل (ماسنجر/واتساب)</option></select></label>
         </div>
@@ -380,6 +381,8 @@
     // آخر فرع وهدف اخترتهم بيتفتكروا
     let last = {}; try { last = JSON.parse(localStorage.getItem('bank_last') || '{}'); } catch {}
     if (last.goal) el.ad_goal.value = last.goal;
+    const sys = () => { const hot = el.order_system.value === 'hotan'; el.se_branch.closest('label').classList.toggle('hidden', hot); el.se_branch.disabled = hot; };
+    el.order_system.onchange = sys; sys();
     if (!seBranches) seBranches = await api('/empire/branches').catch(() => null);
     if (el.se_branch.options.length <= 2) for (const b of seBranches || []) el.se_branch.add(new Option(`${b.name} (${b.id})`, String(b.id)));
     if (last.branch && !el.se_branch.value) el.se_branch.value = last.branch;
@@ -484,13 +487,13 @@
     body.media = $$('[data-media]:checked', dlg).map((x) => Number(x.dataset.media));
     if (!body.name.trim()) return err('اكتب اسم المنتج', el.name);
     if (!(Number(body.price) > 0)) return err('اكتب السعر النهائي', el.final_price);
-    if (!body.se_branch) return err('اختار فرع Stores Empire', el.se_branch);
+    if (body.order_system !== 'hotan' && !body.se_branch) return err('اختار فرع Stores Empire', el.se_branch);
     if (body.unit_cost !== '' && Number(body.price) <= Number(body.unit_cost) && !await uiConfirm('سعر البيع مش أعلى من التكلفة — كل قطعة هتتباع بخسارة.', { title: 'تنقله برضه؟', ok: 'أيوه، انقله' })) return;
     btn.disabled = true;
     try {
       if (dirty) await save();
       const r = await api(`/bank/${BK.cur.id}/move`, { body });
-      try { localStorage.setItem('bank_last', JSON.stringify({ branch: body.se_branch, goal: body.ad_goal })); } catch {}
+      try { localStorage.setItem('bank_last', JSON.stringify({ branch: body.se_branch || el.se_branch.value, goal: body.ad_goal })); } catch {}
       dlg.close(); toast(r.message); await load();
     } catch (x) { err(x.message); } finally { btn.disabled = false; }
   });

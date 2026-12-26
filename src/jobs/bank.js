@@ -347,7 +347,8 @@ function move(id, b, createProduct) {
   const price = toNum(b.price), cost = b.unit_cost === '' || b.unit_cost == null ? null : toNum(b.unit_cost);
   if (!String(b.name || '').trim()) throw new Error('اكتب اسم المنتج');
   if (!price) throw new Error('اكتب سعر البيع');
-  if (b.se_branch === undefined || b.se_branch === null || b.se_branch === '') throw new Error('اختار فرع Stores Empire');
+  const hotan = b.order_system === 'hotan'; // HOTAN OPERATION مالوش فروع
+  if (!hotan && (b.se_branch === undefined || b.se_branch === null || b.se_branch === '')) throw new Error('اختار فرع Stores Empire');
   const want = new Set((b.media || []).map(Number));
   const media = db.prepare('SELECT * FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL ORDER BY ord').all(r.id).filter((m) => want.has(m.id));
   const made = [];
@@ -355,7 +356,7 @@ function move(id, b, createProduct) {
     return db.transaction(() => {
       const p = createProduct({
         name: String(b.name).trim(), price: String(price), old_price: toNum(b.old_price) ? String(toNum(b.old_price)) : '', unit_cost: cost,
-        description: str(b.description, 4000).trim(), se_branch: String(b.se_branch), ad_goal: b.ad_goal,
+        description: str(b.description, 4000).trim(), ...(hotan ? { order_system: 'hotan' } : { se_branch: String(b.se_branch) }), ad_goal: b.ad_goal,
         sizes: str(b.sizes, 300).trim(), colors: str(b.colors, 300).trim(), creative_notes: str(b.creative_notes, 2000).trim(),
         // مقاسات الأدوات مش مقاسات هدوم: من غير كده السيستم هيعتبره ملابس (حساب الملابس + سؤال الوزن)
         ...(str(b.sizes, 300).trim() ? { meta_acc: '2', ask_weight: '0' } : {}),
