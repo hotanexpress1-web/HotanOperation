@@ -336,3 +336,4 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 .gov-bar > span { flex: none; font-weight: 700; font-size: 13.5px; padding-top: 8px; }
 .gov-bar .chips button.on { border-color: var(--accent); }
 @media (max-width: 640px) { .gov-bar { flex-direction: column; gap: 0; } .gov-bar .chips.wrap { flex-wrap: nowrap; max-width: 100%; } }
+#printFrame { position: fixed; inset-inline-start: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }

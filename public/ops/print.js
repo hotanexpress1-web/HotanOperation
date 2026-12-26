@@ -38,19 +38,36 @@ async function loadPrint() {
   keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (فوق الشيت)'));
   pSel = pickTable($('#pList'), r.rows, { count: $('#pCount') });
 }
-async function doPrint(btn, url) {
+async function markPrinted(ids) { await api('/print/mark', { body: { ids } }); reloadTab(); }
+// الطباعة من نفس الصفحة (iframe): تاب جديد كان بيجمّد السيستم طول ما نافذة الطباعة مفتوحة
+async function printPages(btn, size) {
   const ids = pSel().map((o) => o.id);
   if (!ids.length) return toast('علّم على أوردر واحد على الأقل', true);
-  const w = url.includes('html') ? window.open('', '_blank') : null; // قبل أي await علشان المتصفح ميمنعهاش
-  const r = await act(btn, () => api('/print/mark', { body: { ids } }));
-  if (!r) return void w?.close();
-  const full = `api/${url}&ids=${ids.join(',')}`;
-  if (w) w.location.href = new URL(full, location.href).href; else location.href = full;
-  setTimeout(reloadTab, 800);
+  const fr = await act(btn, async () => {
+    const res = await fetch(`api/print-html?size=${size}&ids=${ids.join(',')}`, { signal: AbortSignal.timeout(20000) }).catch(() => { throw new Error('السيرفر مردش — جرّب تاني'); });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'السيرفر مردش — جرّب تاني');
+    const html = await res.text();
+    if (!html.includes('<section')) throw new Error('بيانات الأوردر مجتش — جرّب تاني');
+    $('#printFrame')?.remove();
+    const f = document.createElement('iframe');
+    f.id = 'printFrame'; f.title = 'طباعة'; f.setAttribute('aria-hidden', 'true');
+    await new Promise((ok) => { f.addEventListener('load', ok, { once: true }); f.srcdoc = html; document.body.append(f); });
+    await f.contentDocument.fonts?.ready;
+    return f;
+  });
+  if (!fr) return;
+  await new Promise((ok) => setTimeout(ok, 60)); // الزرار يرجع لشكله قبل نافذة الطباعة
+  fr.contentWindow.focus(); fr.contentWindow.print();
+  await act(null, () => markPrinted(ids));
 }
-$('#pLabel').addEventListener('click', (e) => doPrint(e.currentTarget, 'print-html?size=10x15'));
-$('#pA5').addEventListener('click', (e) => doPrint(e.currentTarget, 'print-html?size=a5'));
-$('#pExcel').addEventListener('click', (e) => doPrint(e.currentTarget, 'print-excel?office=' + $('#pOffice').value));
+$('#pLabel').addEventListener('click', (e) => printPages(e.currentTarget, '10x15'));
+$('#pA5').addEventListener('click', (e) => printPages(e.currentTarget, 'a5'));
+$('#pExcel').addEventListener('click', (e) => {
+  const ids = pSel().map((o) => o.id);
+  if (!ids.length) return toast('علّم على أوردر واحد على الأقل', true);
+  location.href = `api/print-excel?office=${$('#pOffice').value}&ids=${ids.join(',')}`;
+  act(e.currentTarget, () => markPrinted(ids));
+});
 
 // ───── التسليم ─────
 let HT = 'new', hSel = () => []; const HG = new Set();

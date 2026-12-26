@@ -73,7 +73,7 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 .meta{display:flex;justify-content:space-between;font-size:.8em}.to{border:.5mm solid #000;border-radius:2mm;padding:2mm 3mm;line-height:1.45}.gov{float:left;font-weight:700;font-size:1.35em}.nm{font-weight:700;font-size:1.2em}.ph{font-weight:700;font-size:1.3em;text-align:right}.ad{overflow-wrap:anywhere}
 table{width:100%;border-collapse:collapse}th,td{border:.3mm solid #000;padding:1mm 2mm;text-align:center}td:first-child{text-align:right}.sum{display:flex;gap:6mm;flex-wrap:wrap}.note{border-right:1mm solid #000;padding-right:2mm;font-size:.9em}
 footer{margin-top:auto;border-top:.6mm solid #000;padding-top:2mm;display:flex;justify-content:space-between;align-items:center}footer b{font-size:1.5em}.many{font-size:${a5 ? '11pt' : '8.5pt'}}
-@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}<script>addEventListener('load',function(){setTimeout(print,300)})</script></body></html>`;
+@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}</body></html>`;
 }
 
 module.exports = { printList, mark, formExcel, html, branch };
