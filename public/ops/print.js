@@ -32,6 +32,7 @@ subTabs($('#pStatus'), (v) => { PST = v; PG.clear(); reloadTab(); });
 ['#pFrom', '#pTo'].forEach((s) => $(s).addEventListener('change', () => reloadTab()));
 async function loadPrint() {
   const seq = ++pSeq;
+  $('#pBy').textContent = PST === 'new' ? '🕒 وقت التسجيل' : '🕒 وقت التأكيد'; // اللي لسه متأكدش مالوش وقت تأكيد
   const r = await api('/print?' + new URLSearchParams({ status: PST, govs: [...PG].join(','), from: $('#pFrom').value, to: $('#pTo').value }));
   if (seq !== pSeq) return;
   govChips($('#pGovs'), r.govs, PG, loadPrint);

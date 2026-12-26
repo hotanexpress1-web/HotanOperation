@@ -535,7 +535,7 @@
     'تسليم لمكتب الشحن': 'Courier handover', 'تقارير الموظفين': 'Employee reports', 'الحسابات': 'Accounts',
 
     'رجّعه من مكتب الشحن': 'Take back from courier', 'حالة الأوردر': 'Order status', 'ملاحظة المتابعة': 'Follow-up note', 'سبب الإلغاء': 'cancellation reason', 'بوليصة': 'Label', 'ورق': 'Paper',
-    'بيحمّل': 'Loading', 'السيرفر مردش': 'The server did not respond', 'اتأكد من النت وجرّب تاني': 'check your connection and try again',
+    'وقت التأكيد': 'Confirmation time', 'وقت التسجيل': 'Registration time', 'بيحمّل': 'Loading', 'السيرفر مردش': 'The server did not respond', 'اتأكد من النت وجرّب تاني': 'check your connection and try again',
     // ── HOTAN OPERATION: الطباعة · التسليم · المتابعة · التقفيل · الحسابات ──
     'مكتب جديد': 'New courier',
     'وارد': 'Income',
