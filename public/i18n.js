@@ -534,7 +534,7 @@
     'طباعة الأوردرات': 'Order printing', 'متابعة الشحن': 'Shipping follow-up', 'استلام المرتجع': 'Returns intake',
     'تسليم لمكتب الشحن': 'Courier handover', 'تقارير الموظفين': 'Employee reports', 'الحسابات': 'Accounts',
 
-    'حالة الأوردر': 'Order status', 'ملاحظة المتابعة': 'Follow-up note', 'سبب الإلغاء': 'cancellation reason', 'بوليصة': 'Label', 'ورق': 'Paper',
+    'رجّعه من مكتب الشحن': 'Take back from courier', 'حالة الأوردر': 'Order status', 'ملاحظة المتابعة': 'Follow-up note', 'سبب الإلغاء': 'cancellation reason', 'بوليصة': 'Label', 'ورق': 'Paper',
     // ── HOTAN OPERATION: الطباعة · التسليم · المتابعة · التقفيل · الحسابات ──
     'مكتب جديد': 'New courier',
     'وارد': 'Income',
