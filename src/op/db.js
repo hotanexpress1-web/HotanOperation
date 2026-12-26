@@ -138,6 +138,58 @@ CREATE TABLE IF NOT EXISTS op_moves (
 );
 CREATE INDEX IF NOT EXISTS idx_op_moves_key ON op_moves (product_id, color, size);
 CREATE INDEX IF NOT EXISTS idx_op_moves_ref ON op_moves (ref_type, ref_id);
+-- العملاء (الرقم فريد)
+CREATE TABLE IF NOT EXISTS op_customers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  phone TEXT UNIQUE,                          -- 01xxxxxxxxx (فاضي لو رقم Shopify مش مفهوم)
+  phone2 TEXT,
+  gov TEXT,
+  address TEXT,
+  created_by INTEGER,                         -- فاضي = السيستم (Shopify)
+  created_at TEXT DEFAULT (datetime('now'))
+);
+-- الفواتير. بيانات العميل نسخة وقت الفاتورة (تعديل العميل بعدين مبيغيرش فاتورة قديمة)
+CREATE TABLE IF NOT EXISTS op_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  no INTEGER NOT NULL UNIQUE,                 -- 1 ← H-0001
+  customer_id INTEGER,
+  name TEXT NOT NULL, phone TEXT, phone2 TEXT, gov TEXT, address TEXT,
+  subtotal REAL NOT NULL DEFAULT 0,
+  shipping REAL NOT NULL DEFAULT 0,
+  discount REAL NOT NULL DEFAULT 0,
+  extra REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL DEFAULT 0,
+  prepaid INTEGER NOT NULL DEFAULT 0,         -- مدفوع أونلاين على Shopify
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'new',         -- new (لم يتم التأكيد) | cancelled (لاغي) — الباقي مع الأقسام الجاية
+  source TEXT NOT NULL DEFAULT 'manual',      -- manual | shopify
+  shopify_id TEXT UNIQUE, shopify_name TEXT,
+  shopify_sig TEXT,                           -- بصمة أصناف وإجمالي Shopify (لو اتعدل هناك)
+  created_by INTEGER,                         -- فاضي = السيستم (Shopify)
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_by INTEGER, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_op_orders_status ON op_orders (status, id);
+CREATE INDEX IF NOT EXISTS idx_op_orders_phone ON op_orders (phone);
+CREATE TABLE IF NOT EXISTS op_order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  product_id INTEGER,                         -- فاضي = صنف Shopify مش مربوط بالمخزون
+  title TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '', size TEXT NOT NULL DEFAULT '',
+  qty INTEGER NOT NULL,
+  price REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_op_items ON op_order_items (order_id);
+CREATE TABLE IF NOT EXISTS op_order_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  user_id INTEGER,
+  text TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_op_events ON op_order_events (order_id, id);
 `);
 
 // ───── الأقسام (الصلاحيات) ─────
@@ -156,7 +208,7 @@ const SECTIONS = [
   { key: 'accounts', t: 'الحسابات', icon: '💰' },
 ];
 // الأقسام اللي اتبنت لحد دلوقتي (الباقي بيظهر «قريبًا»)
-const BUILT = ['users', 'stock', 'bank'];
+const BUILT = ['users', 'stock', 'bank', 'invoices'];
 
 // ───── الوقت ─────
 const nowUtc = () => new Date().toISOString().slice(0, 19).replace('T', ' ');

@@ -100,7 +100,18 @@ function findDistrict(ctx, province, city) {
 
 // Claude بيقرا المدينة والعنوان ويقول المحافظة الصح — لو مش متأكد بنسيب اختيار العميل
 const GOVS = ['القاهرة', 'الجيزة', 'القليوبية', 'الاسكندرية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الاسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'اسيوط', 'سوهاج', 'قنا', 'الاقصر', 'اسوان', 'البحر الاحمر', 'الوادي الجديد', 'مطروح', 'شمال سيناء', 'جنوب سيناء'];
-async function checkGovernorate(province, city, address) {
+// نفس العنوان بيتراجع مرة واحدة (روبوت Stores Empire + فواتير الأوبريشن بيسألوا على نفس الأوردر)
+const govCache = new Map();
+function checkGovernorate(province, city, address) {
+  const k = [province, city, address].join('|');
+  if (!govCache.has(k)) {
+    if (govCache.size > 300) govCache.clear();
+    // الرد الفاضي (فشل / مقفول) مبيتحفظش
+    govCache.set(k, askGovernorate(province, city, address).then((r) => { if (!('gov' in r)) govCache.delete(k); return r; }));
+  }
+  return govCache.get(k);
+}
+async function askGovernorate(province, city, address) {
   if (settings.get('se_check_gov') === '0' || (!city && !address)) return {};
   const chosenAr = PROVINCES[enKey(province)] || province || '';
   try {
@@ -469,4 +480,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
+module.exports = { checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };

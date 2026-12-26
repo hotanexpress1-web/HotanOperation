@@ -117,6 +117,7 @@ const TABS = {
   users: { t: 'المستخدمين', sec: 'users', load: () => loadUsers() },
   stock: { t: 'المخزون', sec: 'stock', load: () => loadStock() },
   bank: { t: 'بنك المنتجات', sec: 'bank', load: () => window.loadBank?.() },
+  invoices: { t: 'تسجيل الأوردر', sec: 'invoices', load: () => loadInvoices() },
   settings: { t: 'الإعدادات', admin: true, load: () => loadSettings() },
 };
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#meSheet').close(); openTab(b.dataset.tab); }));
@@ -507,7 +508,8 @@ async function boot() {
   clearInterval(tick); tick = setInterval(paintAtt, 30000);
   openTab(location.hash.slice(1) || 'home');
 }
-boot();
+// بعد ما كل ملفات الأقسام تتحمّل
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
 // الأوبريشن بيتحفظ على الجهاز (public/sw.js) — البيانات بس اللي بتيجي من السيرفر كل مرة
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

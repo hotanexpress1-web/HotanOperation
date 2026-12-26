@@ -279,3 +279,26 @@ dialog.dlg:has(#bLines) { width: min(860px, calc(100vw - 24px)); }
   .o-tools .w-auto { flex: 1 1 140px; }
   #sFilter { flex: 1 1 auto; }
 }
+
+/* تسجيل الأوردر */
+dialog.dlg:has(#ivLines) { width: min(860px, calc(100vw - 24px)); }
+.iv-find { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.iv-find .btn { flex: none; min-height: 42px; }
+.iv-res { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.iv-res button { text-align: start; background: var(--bg2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 9px 12px; color: var(--text); font: inherit; cursor: pointer; }
+.iv-res button:hover { border-color: var(--accent); }
+.iv-h { margin: 12px 0 8px; }
+.iv-line { display: grid; grid-template-columns: 2fr 1.2fr 1.2fr .8fr 1fr 36px; gap: 6px; align-items: center; margin-bottom: 8px; }
+.iv-line select, .iv-line input { margin: 0; min-width: 0; padding-inline: 8px; }
+.iv-line .il-av { grid-column: 1 / -1; font-size: 12px; }
+.iv-line .il-av:empty { display: none; }
+.iv-line .il-av.t-red { color: var(--red); }
+.iv-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.c-addr { white-space: normal !important; min-width: 200px; text-align: start !important; }
+@media (max-width: 640px) {
+  .iv-find { flex-wrap: wrap; } .iv-find .search { min-width: 0; flex: 1 1 100%; } .iv-find .btn { flex: 1; }
+  .iv-line { grid-template-columns: 1fr 1fr; background: var(--bg2); border-radius: 12px; padding: 8px; }
+  .iv-line .il-p { grid-column: 1 / -1; }
+  .iv-line .il-x { justify-self: end; grid-column: 2; }
+  .iv-line .il-av { grid-column: 1; grid-row: 4; }
+}

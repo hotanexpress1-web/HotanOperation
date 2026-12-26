@@ -6,6 +6,7 @@ const settings = require('../settings');
 const { db, log, SECTIONS, BUILT, cairoDay, monthOf } = require('./db');
 const hr = require('./hr');
 const stock = require('./stock');
+const orders = require('./orders');
 
 const router = express.Router();
 const PUB = path.join(__dirname, '..', '..', 'public');
@@ -174,6 +175,26 @@ router.get('/api/stock-excel', wrap((req, res) => {
   for (const p of s.products) for (const v of p.variants) rows.push([p.name, stock.label(v.color), stock.label(v.size), v.qty, v.value, v.lots.map((l) => `${l.batch_no}: ${l.remaining}×${l.unit_cost}`).join(' / '), p.sale_price]);
   sendXlsx(res, `المخزون ${cairoDay()}.xlsx`, [{ name: 'المخزون', columns: [{ header: 'المنتج', width: 26 }, { header: 'اللون' }, { header: 'المقاس' }, { header: 'الكمية' }, { header: 'قيمة الشراء', money: true }, { header: 'الباتشات (الباقي × السعر)', width: 40 }, { header: 'سعر البيع', money: true }], rows }]);
 }));
+
+// ───── تسجيل الأوردر (العملاء + الفواتير) ─────
+router.get('/api/invoice-meta', wrap((req) => { need(req, 'invoices'); return { govs: orders.GOVS, products: orders.productsForInvoice() }; }));
+router.get('/api/customers', wrap((req) => { need(req, 'invoices'); return orders.customers({ q: req.query.q || '', limit: Number(req.query.limit) || 50 }); }));
+router.post('/api/customers', wrap((req) => { need(req, 'invoices'); const c = orders.saveCustomer(req.user, req.body || {}); return { ok: true, customer: c, message: `اتضاف العميل «${c.name}» ✅` }; }));
+router.put('/api/customers/:id', wrap((req) => { need(req, 'invoices'); const c = orders.saveCustomer(req.user, req.body || {}, Number(req.params.id)); return { ok: true, customer: c, message: 'اتحفظ ✅' }; }));
+router.get('/api/invoices', wrap((req) => {
+  need(req, 'invoices');
+  const r = orders.list(req.query);
+  return { ...r, rows: r.rows.map((o) => ({ ...o, who: nameOf(o.created_by) })) };
+}));
+router.get('/api/invoices/:id', wrap((req) => {
+  need(req, 'invoices');
+  const o = orders.get(Number(req.params.id));
+  if (!o) throw new Error('الفاتورة مش موجودة');
+  return { ...o, who: nameOf(o.created_by), can_cancel: orders.canCancel(req.user, o), events: orders.events(o.id).map((e) => ({ ...e, who: nameOf(e.user_id) })) };
+}));
+router.post('/api/invoices', wrap((req) => { need(req, 'invoices'); const o = orders.create(req.user, req.body || {}); return { ok: true, id: o.id, code: o.code, message: `اتسجلت الفاتورة ${o.code} ✅` }; }));
+router.put('/api/invoices/:id', wrap((req) => { need(req, 'invoices'); const o = orders.update(req.user, Number(req.params.id), req.body || {}); return { ok: true, id: o.id, message: `اتعدلت الفاتورة ${o.code} ✅` }; }));
+router.post('/api/invoices/:id/cancel', wrap((req) => { need(req, 'invoices'); const o = orders.cancel(req.user, Number(req.params.id), req.body?.reason); return { ok: true, message: `اتلغت الفاتورة ${o.code}` }; }));
 
 // ───── بنك المنتجات (كتالوج المورد: الموظف يشوف الصور والفيديوهات ويكمّل البيانات) ─────
 const bank = require('../jobs/bank');
