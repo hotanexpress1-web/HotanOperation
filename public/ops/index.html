@@ -181,7 +181,7 @@
       <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="kGovs"></div></div>
       <div class="chips" id="kViews"></div>
       <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="kSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div></div>
-      <div class="olist" id="kList"></div>
+      <div class="olist" id="kList"><div class="empty">⏳ بيحمّل…</div></div>
       <div class="actions"><button class="btn ghost hidden" id="kMore">عرض المزيد</button></div>
     </section>
 
@@ -190,15 +190,15 @@
       <div class="row-head"><div><h2>طباعة الأوردرات</h2><div class="muted">الأوردر بيفضل ظاهر بعد الطباعة وجنبه «اتطبع — قيد التحضير».</div></div></div>
       <div class="o-tools"><div class="seg" id="pStatus"><button data-v="confirmed" class="on">تم التأكيد</button><button data-v="new">لم يتم التأكيد</button></div>
         <label class="inl">من<input type="datetime-local" step="1" id="pFrom" class="w-auto"></label><label class="inl">لحد<input type="datetime-local" step="1" id="pTo" class="w-auto"></label></div>
-      <div class="chips wrap" id="pGovs"></div>
-      <div class="o-tools"><b id="pCount"></b><button class="btn primary" id="pLabel">🏷 بوليصة 10×15</button><button class="btn ghost" id="pA5">📄 ورق A5</button><select id="pOffice" class="w-auto" aria-label="مكتب الشحن"></select><button class="btn ghost" id="pExcel">📊 شيت Excel</button></div>
-      <div id="pList"></div>
+      <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="pGovs"><button class="on" disabled>⏳</button></div></div>
+      <div class="o-tools"><b id="pCount"></b><button class="btn primary" id="pLabel">🏷 بوليصة 10×15</button><button class="btn ghost" id="pA5">📄 ورق A5</button><select id="pOffice" class="w-auto" aria-label="مكتب الشحن"><option value="">مكتب الشحن (بيتكتب في المطبوع)</option></select><button class="btn ghost" id="pExcel">📊 شيت Excel</button></div>
+      <div id="pList"><div class="empty">⏳ بيحمّل…</div></div>
     </section>
     <section data-page="handover" class="hidden">
       <div class="seg sub-tabs" id="hTabs"><button data-v="new" class="on">📤 تسليم جديد</button><button data-v="sheets">🧾 الشيتات</button><button data-v="offices">🏢 المكاتب</button></div>
       <div id="hNew"><div class="row-head"><div><h2>تسليم الشغل لمكتب الشحن</h2><div class="muted">أوردرات «تم التأكيد» اللي لسه ما اتسلمتش. الشيت بيتبعت على جروب تليجرام المكتب.</div></div></div>
-        <div class="chips wrap" id="hGovs"></div>
-        <div class="o-tools"><b id="hCount"></b><select id="hOffice" class="w-auto" aria-label="مكتب الشحن"></select><button class="btn primary" id="hSend">📤 سلّم للمكتب</button></div><div id="hList"></div></div>
+        <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="hGovs"></div></div>
+        <div class="o-tools"><b id="hCount"></b><select id="hOffice" class="w-auto" aria-label="مكتب الشحن"></select><button class="btn primary" id="hSend">📤 سلّم للمكتب</button></div><div id="hList"><div class="empty">⏳ بيحمّل…</div></div></div>
       <div id="hSheets" class="hidden"></div>
       <div id="hOffices" class="hidden"><div class="row-head"><div><h2>مكاتب الشحن</h2><div class="muted">لكل مكتب سعر لكل محافظة ونسبة على الرفض. لربط جروب تليجرام: ضيف البوت في الجروب واكتب /office</div></div><button class="btn primary" id="ofAdd">+ مكتب جديد</button></div><div id="ofList"></div></div>
     </section>

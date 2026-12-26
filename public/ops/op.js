@@ -35,7 +35,14 @@ async function api(path, opts = {}) {
   const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {} };
   if (opts.body instanceof FormData) init.body = opts.body;
   else if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['content-type'] = 'application/json'; }
-  const res = await fetch('api' + path, init);
+  let res;
+  // السيرفر بيعيد التشغيل مع كل تحديث (ثواني): القراية بتستنى وتجرّب لوحدها، والحفظ مبيتكررش
+  for (let i = 0; ; i++) {
+    const last = init.method !== 'GET' || i >= 15;
+    res = await fetch('api' + path, init).catch((e) => { if (last) throw new Error('السيرفر مردش — اتأكد من النت وجرّب تاني'); return null; });
+    if (res && (last || ![502, 503, 504].includes(res.status))) break;
+    await new Promise((ok) => setTimeout(ok, 1500));
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/login') { showLogin(); throw new Error('سجّل دخول'); }
   if (!res.ok) throw new Error(data.error || 'حصل خطأ');
@@ -525,7 +532,7 @@ $('#setForm').addEventListener('submit', (e) => { e.preventDefault(); act(e.subm
 
 // ═══════════ التشغيل ═══════════
 async function boot() {
-  try { META = await api('/me'); } catch { return; }
+  try { META = await api('/me'); } catch (e) { if (e.message !== 'سجّل دخول') toast(e.message, true); return; }
   ME = META.user;
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#meName').textContent = ME.name;
