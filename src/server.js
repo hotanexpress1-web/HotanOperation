@@ -160,7 +160,7 @@ app.get('/api/overview', wrap((req) => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'order_system', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -216,6 +216,7 @@ function checkGoal(o) {
     o.geo_regions = JSON.stringify([...new Set(ok)]);
   }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
+  if ('order_system' in o && !['', 'empire', 'hotan', null].includes(o.order_system)) throw new Error('اختيار سيستم الأوردرات غلط');
   if ('meta_acc' in o && !['', '1', '2', '3'].includes(String(o.meta_acc ?? ''))) throw new Error('الحساب الإعلاني غلط');
   if ('media_source' in o && !['generate', 'own'].includes(o.media_source)) throw new Error('اختيار «صور الإعلانات» غلط');
   if ('image_ad_mode' in o && !['each', 'carousel'].includes(o.image_ad_mode)) throw new Error('اختيار «إعلانات الصور» غلط');
@@ -236,6 +237,7 @@ function createProduct(body) {
   const warn = o._warn || []; delete o._warn;
   const keys = Object.keys(o);
   const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
+  if (o.order_system === 'hotan') db.prepare('UPDATE products SET order_system_at=? WHERE id=?').run(new Date().toISOString(), r.lastInsertRowid);
   return { id: r.lastInsertRowid, ...(warn.length ? { message: 'اتحفظ ✅ — تنبيه: ' + warn.join(' · ') } : {}) };
 }
 app.post('/api/products', wrap((req) => createProduct(req.body)));
@@ -253,6 +255,7 @@ app.put('/api/products/:id', wrap(async (req) => {
   const before = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
+  if ('order_system' in o) setSystem(before, o.order_system);
   // لو المحافظات اتغيرت: نجيب keys فيسبوك دلوقتي ونقول لو فيه محافظة ملقتهاش
   let geoMsg = '';
   if ('geo_regions' in o && String(o.geo_regions) !== String(before?.geo_regions ?? '[]')) {
@@ -284,6 +287,20 @@ app.post('/api/products/:id/restore', wrap((req) => trashJob.restore(Number(req.
 // المسح النهائي من السلة بس
 app.delete('/api/products/:id', wrap((req) => trashJob.forever(Number(req.params.id))));
 
+// أوردرات المنتج بتتسجل فين — من وقت الاختيار (القديم بيفضل مكانه)
+function setSystem(p, system) {
+  const to = system === 'hotan' ? 'hotan' : 'empire';
+  if (!p || (p.order_system === 'hotan' ? 'hotan' : 'empire') === to) return;
+  db.prepare('UPDATE products SET order_system=?, order_system_at=? WHERE id=?').run(to, new Date().toISOString(), p.id);
+  log('info', `«${p.name}»: أوردراته الجديدة هتتسجل في ${to === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'}`);
+}
+app.post('/api/products/:id/system', wrap((req) => {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
+  if (!p) throw new Error('المنتج مش موجود');
+  if (!['empire', 'hotan'].includes(req.body.system)) throw new Error('اختيار سيستم الأوردرات غلط');
+  setSystem(p, req.body.system);
+  return { ok: true, message: `أوردرات «${p.name}» الجديدة هتتسجل في ${req.body.system === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'} ✅` };
+}));
 app.post('/api/products/:id/mode', wrap((req) => {
   const mode = req.body.mode;
   if (!['active', 'analyze_only', 'off'].includes(mode)) throw new Error('وضع غير معروف');

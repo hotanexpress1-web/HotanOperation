@@ -211,6 +211,7 @@ async function addShopify(row) {
     if (fix.changed) event(oid, null, `المحافظة اتصلحت من العنوان: العميل اختار «${govOf(chosen) || chosen || '—'}» والعنوان في «${gov}» (${fix.reason})`);
     return oid;
   })();
+  if (id) { const o = get(id); require('../clients/telegram').send(`🧾 سجلت أوردر ${row.name} في HOTAN OPERATION — فاتورة ${o.code} — ${Math.round(o.total)} ج`, { cat: 'empire' }).catch(() => {}); }
   return !!id;
 }
 // أوردر اتعدل أو اتلغى على Shopify — طول ما الفاتورة لسه متأكدتش
@@ -311,12 +312,13 @@ let running = null;
 function importShopify() {
   if (running) return running;
   running = (async () => {
-    // من وقت تشغيل القسم بس — القديم متسجل في Stores Empire
-    let start = getState('op_inv_start_at');
-    if (!start) { start = new Date().toISOString(); setState('op_inv_start_at', start); }
     const changed = refreshShopify();
-    const rows = db.prepare(`SELECT s.* FROM shopify_orders s LEFT JOIN op_orders o ON o.shopify_id=s.order_id
-      WHERE s.cancelled=0 AND o.id IS NULL AND datetime(s.created_at) >= datetime(?) ORDER BY s.created_at LIMIT 50`).all(start);
+    // المنتجات اللي متعلّم عليها «HOTAN OPERATION» في لوحة الإعلانات بس (الباقي بيروح Stores Empire)
+    const since = db.prepare("SELECT MIN(datetime(order_system_at)) t FROM products WHERE order_system='hotan'").get().t;
+    if (!since) return { added: 0, changed };
+    const { systemOf } = require('../jobs/empire');
+    const rows = db.prepare(`SELECT s.* FROM shopify_orders s LEFT JOIN op_orders o ON o.shopify_id=s.order_id LEFT JOIN empire_orders e ON e.order_id=s.order_id
+      WHERE s.cancelled=0 AND o.id IS NULL AND e.order_id IS NULL AND datetime(s.created_at) >= ? ORDER BY s.created_at`).all(since).filter((r) => systemOf(r) === 'hotan').slice(0, 50);
     if (!rows.length) return { added: 0, changed };
     // صنف مش مربوط ← نسحب منتجات Shopify الأول (مرة كل ساعة بالكتير)
     const unknown = rows.some((r) => (JSON.parse(r.details || '{}').items || []).some((i) => i.variant_id && !stock.matchShopifyLine(i)));

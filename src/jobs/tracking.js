@@ -3,6 +3,7 @@
 const { db, log } = require('../db');
 const settings = require('../settings');
 const se = require('../clients/empire');
+require('../op/db'); // جدول op_orders
 
 db.exec(`CREATE TABLE IF NOT EXISTS se_links (
   order_id TEXT PRIMARY KEY,
@@ -71,6 +72,7 @@ async function sync({ linkLimit = 60, refreshLimit = 150 } = {}) {
     // ١) أوردرات آخر 45 يوم لسه ملهاش فاتورة مربوطة
     const unlinked = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN se_links l ON l.order_id=o.order_id
       WHERE o.cancelled=0 AND o.created_at >= datetime('now','-45 days') AND (l.order_id IS NULL OR (l.invoice_id IS NULL AND l.tries < 12 AND l.checked_at <= datetime('now','-50 minutes')))
+        AND NOT EXISTS (SELECT 1 FROM op_orders h WHERE h.shopify_id=o.order_id AND NOT EXISTS (SELECT 1 FROM empire_orders e WHERE e.order_id=o.order_id))
       ORDER BY o.created_at DESC LIMIT ?`).all(linkLimit);
     for (const row of unlinked) {
       try {
