@@ -534,6 +534,24 @@
     'طباعة الأوردرات': 'Order printing', 'متابعة الشحن': 'Shipping follow-up', 'استلام المرتجع': 'Returns intake',
     'تسليم لمكتب الشحن': 'Courier handover', 'تقارير الموظفين': 'Employee reports', 'الحسابات': 'Accounts',
 
+    // ── الأوبريشن: تأكيد الأوردرات ──
+    'لا يرد': 'No answer',
+    'تم التأكيد': 'Confirmed',
+    'محاولة': 'attempts',
+    'بيرجعوا هنا بعد': 'come back here after',
+    'كل المحافظات': 'All governorates',
+    'مفيش أوردرات هنا': 'No orders here',
+    'اتلغى على Shopify بعد التأكيد': 'Cancelled on Shopify after confirmation',
+    'مفيش عنوان': 'No address',
+    'مفيش رقم': 'No phone',
+    'ارجع في التأكيد': 'Undo confirmation',
+    'رجّع الأوردر': 'Restore order',
+    'التفاصيل': 'Details',
+    'الملاحظة': 'Note',
+    'ملاحظة على': 'Note on',
+    'الغي الأوردر': 'Cancel order',
+    'يرجعوا في': 'go back to',
+
     // ── الأوبريشن: تسجيل الأوردر ──
     'الفواتير': 'Invoices',
     'فاتورة جديدة': 'New invoice',

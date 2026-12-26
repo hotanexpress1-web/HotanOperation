@@ -68,6 +68,7 @@ const wrap = (fn) => async (req, res) => {
   }
 };
 const need = (req, sec) => { if (!hr.canSee(req.user, sec)) throw new Error('القسم ده مش من صلاحياتك'); };
+const needAny = (req, ...secs) => { if (!secs.some((s) => hr.canSee(req.user, s))) throw new Error('القسم ده مش من صلاحياتك'); };
 const adminOnly = (req) => { if (!req.user.is_admin) throw new Error('ده للأدمن بس'); };
 const moneyOnly = (req) => { if (!hr.isMoneyUser(req.user)) throw new Error('ده للأدمن أو المحاسب بس'); };
 const sendXlsx = (res, name, sheets) => {
@@ -177,7 +178,7 @@ router.get('/api/stock-excel', wrap((req, res) => {
 }));
 
 // ───── تسجيل الأوردر (العملاء + الفواتير) ─────
-router.get('/api/invoice-meta', wrap((req) => { need(req, 'invoices'); return { govs: orders.GOVS, products: orders.productsForInvoice() }; }));
+router.get('/api/invoice-meta', wrap((req) => { needAny(req, 'invoices', 'confirm'); return { govs: orders.GOVS, products: orders.productsForInvoice() }; }));
 router.get('/api/customers', wrap((req) => { need(req, 'invoices'); return orders.customers({ q: req.query.q || '', limit: Number(req.query.limit) || 50 }); }));
 router.post('/api/customers', wrap((req) => { need(req, 'invoices'); const c = orders.saveCustomer(req.user, req.body || {}); return { ok: true, customer: c, message: `اتضاف العميل «${c.name}» ✅` }; }));
 router.put('/api/customers/:id', wrap((req) => { need(req, 'invoices'); const c = orders.saveCustomer(req.user, req.body || {}, Number(req.params.id)); return { ok: true, customer: c, message: 'اتحفظ ✅' }; }));
@@ -187,14 +188,27 @@ router.get('/api/invoices', wrap((req) => {
   return { ...r, rows: r.rows.map((o) => ({ ...o, who: nameOf(o.created_by) })) };
 }));
 router.get('/api/invoices/:id', wrap((req) => {
-  need(req, 'invoices');
+  needAny(req, 'invoices', 'confirm');
   const o = orders.get(Number(req.params.id));
   if (!o) throw new Error('الفاتورة مش موجودة');
-  return { ...o, who: nameOf(o.created_by), can_cancel: orders.canCancel(req.user, o), events: orders.events(o.id).map((e) => ({ ...e, who: nameOf(e.user_id) })) };
+  return { ...o, who: nameOf(o.created_by), can_edit: orders.OPEN.includes(o.status), can_cancel: hr.canSee(req.user, 'invoices') && orders.canCancel(req.user, o), events: orders.events(o.id).map((e) => ({ ...e, who: nameOf(e.user_id) })) };
 }));
 router.post('/api/invoices', wrap((req) => { need(req, 'invoices'); const o = orders.create(req.user, req.body || {}); return { ok: true, id: o.id, code: o.code, message: `اتسجلت الفاتورة ${o.code} ✅` }; }));
-router.put('/api/invoices/:id', wrap((req) => { need(req, 'invoices'); const o = orders.update(req.user, Number(req.params.id), req.body || {}); return { ok: true, id: o.id, message: `اتعدلت الفاتورة ${o.code} ✅` }; }));
+router.put('/api/invoices/:id', wrap((req) => { needAny(req, 'invoices', 'confirm'); const o = orders.update(req.user, Number(req.params.id), req.body || {}); return { ok: true, id: o.id, message: `اتعدلت الفاتورة ${o.code} ✅` }; }));
 router.post('/api/invoices/:id/cancel', wrap((req) => { need(req, 'invoices'); const o = orders.cancel(req.user, Number(req.params.id), req.body?.reason); return { ok: true, message: `اتلغت الفاتورة ${o.code}` }; }));
+
+// ───── تأكيد الأوردرات ─────
+router.get('/api/confirm', wrap((req) => {
+  need(req, 'confirm');
+  const r = orders.confirmList(req.query);
+  return { ...r, rows: r.rows.map((o) => ({ ...o, by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
+}));
+router.post('/api/confirm/:id/status', wrap((req) => {
+  need(req, 'confirm');
+  const r = orders.setStatus(req.user, Number(req.params.id), req.body || {});
+  return { ok: true, message: `${r.order.code} ← ${orders.STATUS[r.order.status]}${r.negative.length ? ` — ⚠️ المخزون بقى بالسالب: ${r.negative.join('، ')}` : ''}` };
+}));
+router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); orders.addNote(req.user, Number(req.params.id), req.body?.note); return { ok: true, message: 'اتحفظ ✅' }; }));
 
 // ───── بنك المنتجات (كتالوج المورد: الموظف يشوف الصور والفيديوهات ويكمّل البيانات) ─────
 const bank = require('../jobs/bank');
@@ -203,13 +217,14 @@ bank.mountStaff(router, { wrap, need });
 router.use('/media/bank', express.static(bank.DIR, { maxAge: '7d', index: false }), (req, res) => res.status(404).end());
 
 // ───── الإعدادات (الأدمن) ─────
-const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock'];
+const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours'];
 router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k)])); }));
 router.post('/api/settings', wrap((req) => {
   adminOnly(req);
   const b = req.body || {};
   if ('op_work_days' in b && !(Number(b.op_work_days) >= 1 && Number(b.op_work_days) <= 31)) throw new Error('أيام الشغل: من 1 لـ 31');
   if ('op_ot_rate' in b && !(Number(b.op_ot_rate) >= 0)) throw new Error('معامل الأوفر تايم: رقم');
+  if ('op_recall_hours' in b && (String(b.op_recall_hours).trim() === '' || !(Number(b.op_recall_hours) >= 0))) throw new Error('ساعات الرجوع: رقم');
   settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k))));
   return { ok: true, message: 'اتحفظ ✅' };
 }));

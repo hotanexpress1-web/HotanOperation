@@ -77,6 +77,7 @@
     <button data-tab="stock" data-sec="stock"><svg class="ic"><use href="#i-stock"/></svg><span>المخزون</span><i class="badge js-neg hidden"></i></button>
     <button data-tab="bank" data-sec="bank"><svg class="ic"><use href="#s-bank"/></svg><span>بنك المنتجات</span></button>
     <button data-tab="invoices" data-sec="invoices"><svg class="ic"><use href="#s-invoices"/></svg><span>تسجيل الأوردر</span></button>
+    <button data-tab="confirm" data-sec="confirm"><svg class="ic"><use href="#s-confirm"/></svg><span>تأكيد الأوردرات</span></button>
     <button data-tab="settings" data-admin class="nav-desk"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
     <button class="nav-desk nav-logout js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
   </nav>
@@ -156,7 +157,7 @@
         <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="iSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
           <input type="date" id="iFrom" class="w-auto" aria-label="من يوم" title="من يوم"><input type="date" id="iTo" class="w-auto" aria-label="لحد يوم" title="لحد يوم">
           <select id="iSource" class="w-auto" aria-label="المصدر"><option value="">كل المصادر</option><option value="manual">الموظفين</option><option value="shopify">السيستم (Shopify)</option></select>
-          <select id="iStatus" class="w-auto" aria-label="الحالة"><option value="">كل الحالات</option><option value="new">لم يتم التأكيد</option><option value="cancelled">لاغي</option></select></div>
+          <select id="iStatus" class="w-auto" aria-label="الحالة"><option value="">كل الحالات</option><option value="new">لم يتم التأكيد</option><option value="no_answer">لا يرد</option><option value="closed">مغلق</option><option value="confirmed">تم التأكيد</option><option value="cancelled">لاغي</option></select></div>
         <div class="olist" id="iList"></div>
         <div class="actions"><button class="btn ghost hidden" id="iMore">عرض المزيد</button></div>
       </div>
@@ -165,6 +166,16 @@
         <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="cSearch" type="search" placeholder="اسم العميل أو رقمه…"></div></div>
         <div id="cList"></div>
       </div>
+    </section>
+
+    <!-- تأكيد الأوردرات (confirm.js) -->
+    <section data-page="confirm" class="hidden">
+      <div class="row-head"><div><h2>تأكيد الأوردرات</h2><div class="muted" id="kHint"></div></div></div>
+      <div class="chips" id="kViews"></div>
+      <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="kSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
+        <select id="kGov" class="w-auto" aria-label="المحافظة"></select></div>
+      <div class="olist" id="kList"></div>
+      <div class="actions"><button class="btn ghost hidden" id="kMore">عرض المزيد</button></div>
     </section>
 
     <!-- الإعدادات -->
@@ -179,6 +190,10 @@
         <fieldset>
           <legend>📦 المخزون</legend>
           <label>تنبيه تليجرام لما صنف يوصل لـ (قطعة)<input name="op_low_stock" type="number" min="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>📞 تأكيد الأوردرات</legend>
+          <label>«لا يرد» و«مغلق» يرجعوا في «لم يتم التأكيد» بعد (ساعة)<input name="op_recall_hours" type="number" min="0" step="0.5"></label>
         </fieldset>
         <div class="actions sticky"><button class="btn primary">حفظ</button></div>
       </form>
@@ -217,6 +232,7 @@
 <div id="toast" popover="manual"></div>
 <script src="op.js"></script>
 <script src="invoices.js"></script>
+<script src="confirm.js"></script>
 <script src="bank.js"></script>
 </body>
 </html>

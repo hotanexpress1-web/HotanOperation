@@ -207,6 +207,7 @@ function restock({ product_id, color = '', size = '', qty, ref_type, ref_id, use
   const tx = db.transaction(() => {
     const outs = db.prepare("SELECT * FROM op_moves WHERE product_id=? AND color=? AND size=? AND ref_type=? AND ref_id=? AND qty<0 ORDER BY id DESC").all(product_id, color, size, ref_type, String(ref_id));
     const back = db.prepare("SELECT lot_id, SUM(qty) n FROM op_moves WHERE product_id=? AND color=? AND size=? AND ref_type=? AND ref_id=? AND reason='return' GROUP BY lot_id").all(product_id, color, size, ref_type, String(ref_id));
+    const touched = new Set();
     const returned = new Map(back.map((b) => [b.lot_id, b.n]));
     const ins = db.prepare("INSERT INTO op_moves (product_id, color, size, qty, lot_id, unit_cost, reason, ref_type, ref_id, user_id, note) VALUES (?,?,?,?,?,?,'return',?,?,?,?)");
     for (const m of outs) {
@@ -217,14 +218,19 @@ function restock({ product_id, color = '', size = '', qty, ref_type, ref_id, use
         if (take === -m.qty) db.prepare('DELETE FROM op_moves WHERE id=?').run(m.id); else db.prepare('UPDATE op_moves SET qty=qty+? WHERE id=?').run(take, m.id);
         left -= take; continue;
       }
-      const avail = -m.qty - (returned.get(m.lot_id) || 0);
+      // اللي رجع قبل كده من نفس الباتش بيتخصم مرة واحدة (الأوردر ممكن يخرج ويرجع أكتر من مرة)
+      const was = Math.min(-m.qty, returned.get(m.lot_id) || 0);
+      if (was) returned.set(m.lot_id, returned.get(m.lot_id) - was);
+      const avail = -m.qty - was;
       if (avail <= 0) continue;
       const take = Math.min(left, avail);
       ins.run(product_id, color, size, take, m.lot_id, m.unit_cost, ref_type, String(ref_id), user_id ?? null, note || null);
       db.prepare('UPDATE op_lots SET remaining=remaining+? WHERE id=?').run(take, m.lot_id);
-      returned.set(m.lot_id, (returned.get(m.lot_id) || 0) + take);
+      touched.add(m.lot_id);
       left -= take;
     }
+    // لو فيه أوردر تاني كان خارج بالسالب، البضاعة الراجعة تغطيه
+    for (const id of touched) settlePending(id);
     if (left) throw new Error(`مينفعش يرجع ${qty} — اللي خرج للمرجع ده أقل`);
   });
   tx();

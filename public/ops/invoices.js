@@ -1,6 +1,7 @@
 // ═══════════ تسجيل الأوردر: الفواتير + العملاء ═══════════
 let ITAB = 'inv', IMETA = null, IROWS = [];
-const IST = { new: ['لم يتم التأكيد', 'orange'], cancelled: ['لاغي', 'grey'] };
+const IST = { new: ['لم يتم التأكيد', 'orange'], no_answer: ['لا يرد', 'purple'], closed: ['مغلق', 'red'], cancelled: ['لاغي', 'grey'], confirmed: ['تم التأكيد', 'green'] };
+const reloadTab = () => Promise.resolve(TABS[curTab].load()).catch((e) => toast(e.message, true));
 const waLink = (p) => 'https://wa.me/2' + p;
 const whenTxt = (s) => `${new Date(toDate(s)).toLocaleDateString(HX_LOCALE, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' })} ${hm(s)}`;
 const itemTxt = (l) => [l.title, l.color, l.size].filter(Boolean).join(' · ');
@@ -59,12 +60,14 @@ async function invoiceView(id) {
     <div class="od-sec"><h4>الأصناف</h4>${o.items.map((l) => `<div class="od-item"><span translate="no">${esc(l.title)}<small>${esc([l.color, l.size].filter(Boolean).join(' · '))}</small></span><span>${num(l.qty)} × ${num(l.price, 2)} = <b>${money(l.qty * l.price)}</b></span></div>${l.product_id ? '' : '<div class="oc-report bad">⚠️ الصنف مش مربوط بالمخزون — دوس «تعديل» واختار المنتج</div>'}`).join('')}</div>
     <div class="od-sec"><h4>الحساب</h4>${row('الأصناف', money(o.subtotal))}${row('مصاريف الشحن', o.shipping && money(o.shipping))}${row('مصاريف إضافية', o.extra && money(o.extra))}${row('خصم', o.discount && '−' + money(o.discount))}${row('الإجمالي', money(o.total))}${o.prepaid ? '<div class="oc-report">💳 مدفوع أونلاين على Shopify</div>' : ''}</div>
     <div class="od-sec"><h4>السجل</h4><ul class="tl">${o.events.map((e) => `<li><span class="who">${esc(e.who)}</span> <span class="when">${whenTxt(e.created_at)}</span><div class="txt">${esc(e.text)}</div></li>`).join('')}</ul></div>
-    <div class="actions">${o.status === 'new' ? '<button class="btn primary" id="ivEdit">تعديل</button>' : ''}${o.can_cancel ? '<button class="btn ghost danger-txt" id="ivCancel">إلغاء الفاتورة</button>' : ''}</div>`);
-  $('#ivEdit')?.addEventListener('click', () => { $('#view').close(); invoiceForm(o); });
+    <div class="actions">${o.can_edit ? '<button class="btn primary" id="ivEdit">تعديل</button>' : ''}${o.can_cancel ? '<button class="btn ghost danger-txt" id="ivCancel">إلغاء الفاتورة</button>' : ''}</div>`);
+  $('#ivEdit')?.addEventListener('click', () => { $('#view').close(); editInvoice(o.id); });
   $('#ivCancel')?.addEventListener('click', () => { $('#view').close(); formLoop({
     title: `إلغاء الفاتورة ${o.code}`, ok: 'الغي الفاتورة', danger: true, html: '<label>سبب الإلغاء<input name="reason" required autofocus></label>',
-  }, (v) => api(`/invoices/${o.id}/cancel`, { body: v })).then((r) => r && loadInvList()); });
+  }, (v) => api(`/invoices/${o.id}/cancel`, { body: v })).then((r) => r && reloadTab()); });
 }
+// بيانات الفاتورة والمنتجات طازة من السيرفر قبل التعديل
+const editInvoice = (id, btn) => act(btn, async () => { const [m, o] = await Promise.all([api('/invoice-meta'), api('/invoices/' + id)]); IMETA = m; invoiceForm(o); });
 
 // ───── فورم الفاتورة ─────
 const custFields = (c = {}) => `<div class="two"><label>اسم العميل<input name="name" value="${esc(c.name || '')}" required></label>
@@ -150,7 +153,7 @@ function invoiceForm(o = null) {
       customer: { id: cust?.id, ...Object.fromEntries(['name', 'phone', 'phone2', 'gov', 'address'].map((k) => [k, f.elements[k].value])) },
       items: $$('.iv-line', f).map((l) => ({ product_id: $('.il-p', l).value, keep: l.dataset.keep, color: $('.il-c', l).value, size: $('.il-s', l).value, qty: $('.il-q', l).value, price: $('.il-pr', l).value })),
     }),
-  }, (v) => (o ? api('/invoices/' + o.id, { method: 'PUT', body: v }) : api('/invoices', { body: v }))).then((r) => r && loadInvoices());
+  }, (v) => (o ? api('/invoices/' + o.id, { method: 'PUT', body: v }) : api('/invoices', { body: v }))).then((r) => r && reloadTab());
 }
 // إشارة بتتقفل مع قفل النافذة (علشان الـ listeners متتكررش)
 function closing() { const a = new AbortController(); $('#dlg').addEventListener('close', () => a.abort(), { once: true }); return a.signal; }

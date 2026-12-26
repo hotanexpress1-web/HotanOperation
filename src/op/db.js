@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS op_orders (
   total REAL NOT NULL DEFAULT 0,
   prepaid INTEGER NOT NULL DEFAULT 0,         -- مدفوع أونلاين على Shopify
   note TEXT,
-  status TEXT NOT NULL DEFAULT 'new',         -- new (لم يتم التأكيد) | cancelled (لاغي) — الباقي مع الأقسام الجاية
+  status TEXT NOT NULL DEFAULT 'new',         -- new (لم يتم التأكيد) | no_answer (لا يرد) | closed (مغلق) | cancelled (لاغي) | confirmed (تم التأكيد)
   source TEXT NOT NULL DEFAULT 'manual',      -- manual | shopify
   shopify_id TEXT UNIQUE, shopify_name TEXT,
   shopify_sig TEXT,                           -- بصمة أصناف وإجمالي Shopify (لو اتعدل هناك)
@@ -192,6 +192,13 @@ CREATE TABLE IF NOT EXISTS op_order_events (
 CREATE INDEX IF NOT EXISTS idx_op_events ON op_order_events (order_id, id);
 `);
 
+// أعمدة قسم التأكيد (على جدول موجود)
+{
+  const have = new Set(db.prepare('PRAGMA table_info(op_orders)').all().map((c) => c.name));
+  for (const [c, t] of [['status_at', 'TEXT'], ['status_by', 'INTEGER'], ['tries', 'INTEGER NOT NULL DEFAULT 0'], ['staff_note', 'TEXT'],
+    ['confirmed_by', 'INTEGER'], ['confirmed_at', 'TEXT'], ['shopify_cancelled', 'INTEGER NOT NULL DEFAULT 0']]) if (!have.has(c)) db.exec(`ALTER TABLE op_orders ADD COLUMN ${c} ${t}`);
+}
+
 // ───── الأقسام (الصلاحيات) ─────
 const SECTIONS = [
   { key: 'dashboard', t: 'الداشبورد', icon: '📊' },
@@ -208,7 +215,7 @@ const SECTIONS = [
   { key: 'accounts', t: 'الحسابات', icon: '💰' },
 ];
 // الأقسام اللي اتبنت لحد دلوقتي (الباقي بيظهر «قريبًا»)
-const BUILT = ['users', 'stock', 'bank', 'invoices'];
+const BUILT = ['users', 'stock', 'bank', 'invoices', 'confirm'];
 
 // ───── الوقت ─────
 const nowUtc = () => new Date().toISOString().slice(0, 19).replace('T', ' ');

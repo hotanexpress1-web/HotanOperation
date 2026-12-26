@@ -302,3 +302,13 @@ dialog.dlg:has(#ivLines) { width: min(860px, calc(100vw - 24px)); }
   .iv-line .il-x { justify-self: end; grid-column: 2; }
   .iv-line .il-av { grid-column: 1; grid-row: 4; }
 }
+
+/* تأكيد الأوردرات */
+.kc { cursor: default; }
+.kc-addr { margin-top: 4px; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+/* القايمة اللي تحت على الموبايل: أقسام كتير ← بتتسحب بالجنب */
+@media (max-width: 960px) {
+  .nav { overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { flex: 1 0 74px; }
+}

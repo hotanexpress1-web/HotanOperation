@@ -118,6 +118,7 @@ const TABS = {
   stock: { t: 'المخزون', sec: 'stock', load: () => loadStock() },
   bank: { t: 'بنك المنتجات', sec: 'bank', load: () => window.loadBank?.() },
   invoices: { t: 'تسجيل الأوردر', sec: 'invoices', load: () => loadInvoices() },
+  confirm: { t: 'تأكيد الأوردرات', sec: 'confirm', load: () => loadConfirm() },
   settings: { t: 'الإعدادات', admin: true, load: () => loadSettings() },
 };
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#meSheet').close(); openTab(b.dataset.tab); }));
@@ -127,6 +128,8 @@ function openTab(tab) {
   const changed = tab !== curTab;
   curTab = tab;
   $$('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  const nb = $(`#nav [data-tab="${tab}"]`), nav = $('#nav');
+  if (nb && nav.scrollWidth > nav.clientWidth) nb.scrollIntoView({ inline: 'center', block: 'nearest' });
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
   $('#pageTitle').textContent = TABS[tab].t;
   document.title = `${TABS[tab].t} · الأوبريشن`;

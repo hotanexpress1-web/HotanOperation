@@ -1,11 +1,16 @@
 // قسم تسجيل الأوردر: العملاء + الفواتير (H-0001) + فاتورة لوحدها لكل أوردر Shopify
 // المخزون مبيتلمسش هنا — الخصم لما الأوردر «يتأكد» (القسم الجاي)
+const settings = require('../settings');
 const { db, log, nowUtc, cairoToUtc, round2 } = require('./db');
 const stock = require('./stock');
 const { normPhone } = require('../ops/core');
 const { getState, setState } = require('../jobs/util');
 
 const GOVS = [...require('../geo').GOVS.map((g) => g.ar), 'الساحل الشمالي'];
+const STATUS = { new: 'لم يتم التأكيد', no_answer: 'لا يرد', closed: 'مغلق', cancelled: 'لاغي', confirmed: 'تم التأكيد' };
+// لسه متأكدتش: ينفع تتعدل ويتغير موقفها
+const OPEN = ['new', 'no_answer', 'closed'];
+const OPEN_SQL = "('new','no_answer','closed')";
 const code = (no) => 'H-' + String(no).padStart(4, '0');
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const PHONE = /^01[0125]\d{8}$/;
@@ -50,7 +55,7 @@ function phoneNeedle(q) {
 function customers({ q = '', limit = 50 } = {}) {
   q = str(q, 80);
   const p = phoneNeedle(q);
-  return db.prepare(`SELECT c.*, COUNT(o.id) orders, COALESCE(SUM(o.status='new'),0) open, MAX(CASE WHEN o.status='new' THEN o.no END) open_no
+  return db.prepare(`SELECT c.*, COUNT(o.id) orders, COALESCE(SUM(o.status IN ${OPEN_SQL}),0) open, MAX(CASE WHEN o.status IN ${OPEN_SQL} THEN o.no END) open_no
     FROM op_customers c LEFT JOIN op_orders o ON o.customer_id=c.id
     ${q ? "WHERE c.name LIKE @l ESCAPE '\\' OR (@p IS NOT NULL AND (c.phone LIKE @p OR c.phone2 LIKE @p))" : ''}
     GROUP BY c.id ORDER BY c.id DESC LIMIT @n`).all({ n: Math.min(200, Math.max(1, limit)), ...(q ? { l: like(q), p: p && `%${p}%` } : {}) })
@@ -111,7 +116,7 @@ function create(user, b) {
 function update(user, id, b) {
   const cur = get(id);
   if (!cur) throw new Error('الفاتورة مش موجودة');
-  if (cur.status !== 'new') throw new Error('الفاتورة دي مينفعش تتعدل دلوقتي');
+  if (!OPEN.includes(cur.status)) throw new Error('الفاتورة دي مينفعش تتعدل دلوقتي');
   const items = cleanItems(b.items, cur.items), s = sums(items, b);
   db.transaction(() => {
     const c = upsertCustomer(user, b.customer || {});
@@ -123,7 +128,7 @@ function update(user, id, b) {
   })();
   return get(id);
 }
-const canCancel = (user, o) => o.status === 'new' && (!!user.is_admin || (o.created_by != null && o.created_by === user.id));
+const canCancel = (user, o) => OPEN.includes(o.status) && (!!user.is_admin || (o.created_by != null && o.created_by === user.id));
 function cancel(user, id, reason) {
   const o = get(id);
   if (!o) throw new Error('الفاتورة مش موجودة');
@@ -131,14 +136,14 @@ function cancel(user, id, reason) {
   reason = str(reason, 300);
   if (!reason) throw new Error('اكتب سبب الإلغاء');
   db.transaction(() => {
-    db.prepare("UPDATE op_orders SET status='cancelled', updated_by=?, updated_at=? WHERE id=?").run(user.id, nowUtc(), id);
+    db.prepare("UPDATE op_orders SET status='cancelled', status_by=?, status_at=? WHERE id=?").run(user.id, nowUtc(), id);
     event(id, user.id, `لغى الفاتورة — ${reason}`);
   })();
   return o;
 }
 const itemsOf = (id) => db.prepare('SELECT * FROM op_order_items WHERE order_id=? ORDER BY id').all(id);
-const view = (o) => (o ? { ...o, code: code(o.no), items: itemsOf(o.id) } : null);
-const get = (id) => view(db.prepare('SELECT * FROM op_orders WHERE id=?').get(id));
+const viewOf = (o) => (o ? { ...o, code: code(o.no), items: itemsOf(o.id) } : null);
+const get = (id) => viewOf(db.prepare('SELECT * FROM op_orders WHERE id=?').get(id));
 const events = (id) => db.prepare('SELECT * FROM op_order_events WHERE order_id=? ORDER BY id DESC').all(id);
 
 function list({ q = '', source = '', status = '', from = '', to = '', offset = 0 } = {}) {
@@ -150,14 +155,14 @@ function list({ q = '', source = '', status = '', from = '', to = '', offset = 0
     else { where.push("(name LIKE @l ESCAPE '\\' OR shopify_name LIKE @l ESCAPE '\\' OR (@p IS NOT NULL AND (phone LIKE @p OR phone2 LIKE @p)))"); a.l = like(q); a.p = p && `%${p}%`; }
   }
   if (['manual', 'shopify'].includes(source)) { where.push('source=@source'); a.source = source; }
-  if (['new', 'cancelled'].includes(status)) { where.push('status=@status'); a.status = status; }
+  if (STATUS[status]) { where.push('status=@status'); a.status = status; }
   // الأيام بتوقيت القاهرة
   const f = cairoToUtc(from, '00:00'), t = cairoToUtc(to, '23:59');
   if (f) { where.push('created_at>=@f'); a.f = f; }
   if (t) { where.push('created_at<=@t'); a.t = t.slice(0, 17) + '59'; }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const T = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(status<>'cancelled'),0) ok, COALESCE(SUM(CASE WHEN status<>'cancelled' THEN total END),0) total, COALESCE(SUM(source='shopify'),0) shopify, COALESCE(SUM(status='cancelled'),0) cancelled FROM op_orders ${w}`).get(a);
-  const rows = db.prepare(`SELECT * FROM op_orders ${w} ORDER BY id DESC LIMIT 60 OFFSET @off`).all({ ...a, off: Math.max(0, Math.floor(Number(offset)) || 0) }).map(view);
+  const rows = db.prepare(`SELECT * FROM op_orders ${w} ORDER BY id DESC LIMIT 60 OFFSET @off`).all({ ...a, off: Math.max(0, Math.floor(Number(offset)) || 0) }).map(viewOf);
   return { rows, totals: T };
 }
 // المنتجات للفاتورة: السعر والمتاح (من غير تكلفة)
@@ -210,12 +215,16 @@ async function addShopify(row) {
 }
 // أوردر اتعدل أو اتلغى على Shopify — طول ما الفاتورة لسه متأكدتش
 function refreshShopify() {
-  const rows = db.prepare(`SELECT o.id, o.total, o.updated_by, o.shopify_sig, s.* FROM op_orders o JOIN shopify_orders s ON s.order_id=o.shopify_id WHERE o.status='new'`).all();
+  const rows = db.prepare(`SELECT o.id, o.total, o.updated_by, o.shopify_sig, o.status, o.shopify_cancelled, s.* FROM op_orders o JOIN shopify_orders s ON s.order_id=o.shopify_id
+    WHERE o.status IN ${OPEN_SQL} OR (o.status='confirmed' AND o.confirmed_at >= datetime('now','-30 days'))`).all();
   let n = 0;
   for (const r of rows) {
     if (r.cancelled) {
-      db.prepare("UPDATE op_orders SET status='cancelled', updated_at=? WHERE id=?").run(nowUtc(), r.id);
-      event(r.id, null, 'اتلغى على Shopify'); n++; continue;
+      if (r.shopify_cancelled) continue;
+      // بعد التأكيد (المخزون اتخصم) منلغيش لوحدنا: بنعلّم عليه والموظف يقرر
+      const auto = r.status !== 'confirmed';
+      db.prepare(`UPDATE op_orders SET shopify_cancelled=1${auto ? ", status='cancelled', status_by=NULL, status_at=@now" : ''} WHERE id=@id`).run(auto ? { now: nowUtc(), id: r.id } : { id: r.id });
+      event(r.id, null, auto ? 'اتلغى على Shopify' : '⚠️ اتلغى على Shopify بعد التأكيد — راجعه'); n++; continue;
     }
     const d = JSON.parse(r.details || '{}'), sig = sigOf(r, d);
     if (sig === r.shopify_sig) continue;
@@ -223,7 +232,7 @@ function refreshShopify() {
     db.transaction(() => {
       db.prepare('UPDATE op_orders SET shopify_sig=? WHERE id=?').run(sig, r.id);
       // موظف عدّل الفاتورة هنا: منمسحش شغله، بنكتب له تنبيه بس
-      if (r.updated_by != null || !items.length) { event(r.id, null, `⚠️ الأوردر اتعدل على Shopify (الإجمالي هناك ${round2(r.amount)}) — راجع الفاتورة`); return; }
+      if (r.status === 'confirmed' || r.updated_by != null || !items.length) { event(r.id, null, `⚠️ الأوردر اتعدل على Shopify (الإجمالي هناك ${round2(r.amount)}) — راجع الفاتورة`); return; }
       const s = shopifySums(items, r, d);
       db.prepare('UPDATE op_orders SET subtotal=@subtotal, shipping=@shipping, discount=@discount, extra=@extra, total=@total, updated_at=@now WHERE id=@id').run({ ...s, now: nowUtc(), id: r.id });
       putItems(r.id, items);
@@ -232,6 +241,70 @@ function refreshShopify() {
     n++;
   }
   return n;
+}
+
+// ───── التأكيد ─────
+const recallHours = () => { const h = Number(settings.get('op_recall_hours')); return h >= 0 ? h : 2; };
+// طابور «لم يتم التأكيد» = الجديد + «لا يرد/مغلق» اللي عدّى عليهم المدة
+const QUEUE = "(o.status='new' OR (o.status IN ('no_answer','closed') AND o.status_at <= @cut))";
+function confirmList({ view = 'queue', gov = '', q = '', offset = 0 } = {}) {
+  const a = { cut: new Date(Date.now() - recallHours() * 3600000).toISOString().slice(0, 19).replace('T', ' ') };
+  const VIEWS = { queue: QUEUE, no_answer: "o.status='no_answer'", closed: "o.status='closed'", cancelled: "o.status='cancelled'", confirmed: "o.status='confirmed'" };
+  if (!VIEWS[view]) view = 'queue';
+  const s = [];
+  q = str(q, 80);
+  if (q) {
+    const m = q.match(/^h-?0*(\d+)$/i), p = phoneNeedle(q);
+    if (m) { s.push('o.no=@no'); a.no = Number(m[1]); }
+    else { s.push("(o.name LIKE @l ESCAPE '\\' OR o.shopify_name LIKE @l ESCAPE '\\' OR (@p IS NOT NULL AND (o.phone LIKE @p OR o.phone2 LIKE @p)))"); a.l = like(q); a.p = p && `%${p}%`; }
+  }
+  const base = s.length ? ' AND ' + s.join(' AND ') : '';
+  const govs = db.prepare(`SELECT COALESCE(o.gov,'') gov, COUNT(*) n FROM op_orders o WHERE ${VIEWS[view]}${base} GROUP BY 1 ORDER BY n DESC`).all(view === 'queue' ? a : drop(a));
+  const g = gov ? " AND COALESCE(o.gov,'')=@gov" : '';
+  if (gov) a.gov = gov === '-' ? '' : String(gov);
+  const counts = db.prepare(`SELECT ${Object.entries(VIEWS).map(([k, w]) => `COALESCE(SUM(${w}),0) ${k}`).join(', ')} FROM op_orders o WHERE 1=1${base}${g}`).get(a);
+  const p = view === 'queue' ? a : drop(a);
+  // الأقدم الأول في الطابور، والأحدث الأول في الباقي
+  const rows = db.prepare(`SELECT o.* FROM op_orders o WHERE ${VIEWS[view]}${base}${g} ORDER BY ${view === 'queue' ? 'o.id' : 'o.status_at DESC, o.id DESC'} LIMIT 60 OFFSET @off`)
+    .all({ ...p, off: Math.max(0, Math.floor(Number(offset)) || 0) }).map(viewOf);
+  return { rows, counts, govs, recall_hours: recallHours() };
+}
+const drop = ({ cut, ...r }) => r;
+const canUndo = (user, o) => o.status === 'confirmed' && (!!user.is_admin || o.confirmed_by === user.id);
+// was/was_at: اللي الموظف كان شايفه — لو حد تاني سبقه نقوله بدل ما نكتب فوقه
+function setStatus(user, id, { to, was, was_at, note }) {
+  const o = get(id);
+  if (!o) throw new Error('الفاتورة مش موجودة');
+  if (!STATUS[to]) throw new Error('الحالة غلط');
+  if (was !== undefined && (was !== o.status || (was_at || null) !== (o.status_at || null))) throw new Error(`حد تاني غيّر الأوردر ده — حالته دلوقتي «${STATUS[o.status]}»`);
+  note = str(note, 300);
+  if (to === 'cancelled' && !note) throw new Error('اكتب سبب الإلغاء');
+  if (o.status === 'cancelled' && to !== 'new') throw new Error('رجّع الأوردر الأول وبعدين غيّر حالته');
+  if (to === o.status && !['no_answer', 'closed'].includes(to)) throw new Error(`الأوردر حالته «${STATUS[to]}» بالفعل`);
+  if (o.status === 'confirmed' && !canUndo(user, o)) throw new Error('الرجوع في التأكيد للأدمن أو اللي أكد الأوردر');
+  if (to === 'confirmed') {
+    if (!o.phone || !o.gov || !o.address) throw new Error('كمّل بيانات العميل (الرقم والمحافظة والعنوان) الأول — دوس «تعديل»');
+    const loose = o.items.find((l) => !l.product_id || !stock.getProduct(l.product_id));
+    if (loose) throw new Error(`«${loose.title}» مش مربوط بالمخزون — دوس «تعديل» واختار المنتج`);
+  }
+  const now = nowUtc(), neg = [];
+  db.transaction(() => {
+    if (o.status === 'confirmed') for (const l of o.items) stock.restock({ product_id: l.product_id, color: l.color, size: l.size, qty: l.qty, ref_type: 'order', ref_id: id, user_id: user.id, note: `رجوع في تأكيد ${o.code}` });
+    if (to === 'confirmed') for (const l of o.items) {
+      const r = stock.consume({ product_id: l.product_id, color: l.color, size: l.size, qty: l.qty, reason: 'order', ref_type: 'order', ref_id: id, user_id: user.id, note: o.code });
+      if (r.after < 0) neg.push(`${[l.title, l.color, l.size].filter(Boolean).join(' ')} (${r.after})`);
+    }
+    db.prepare(`UPDATE op_orders SET status=@to, status_at=@now, status_by=@uid, tries=tries+@t, confirmed_by=@cb, confirmed_at=@ca${note && to !== 'cancelled' ? ', staff_note=@note' : ''} WHERE id=@id`)
+      .run({ to, now, uid: user.id, t: ['no_answer', 'closed'].includes(to) ? 1 : 0, cb: to === 'confirmed' ? user.id : null, ca: to === 'confirmed' ? now : null, id, ...(note && to !== 'cancelled' ? { note } : {}) });
+    event(id, user.id, `${o.status === 'confirmed' ? 'رجع في التأكيد (المخزون رجع)' : `«${STATUS[to]}»`}${o.status === 'confirmed' && to !== 'new' ? ` ← «${STATUS[to]}»` : ''}${note ? ` — ${note}` : ''}`);
+  })();
+  return { order: get(id), negative: neg };
+}
+function addNote(user, id, note) {
+  note = str(note, 300);
+  if (!note) throw new Error('اكتب الملاحظة');
+  if (!db.prepare('UPDATE op_orders SET staff_note=? WHERE id=?').run(note, id).changes) throw new Error('الفاتورة مش موجودة');
+  event(id, user.id, `ملاحظة: ${note}`);
 }
 
 let running = null;
@@ -261,4 +334,4 @@ function importShopify() {
   return running;
 }
 
-module.exports = { GOVS, code, customers, saveCustomer, create, update, cancel, canCancel, get, events, list, productsForInvoice, importShopify };
+module.exports = { GOVS, STATUS, OPEN, confirmList, setStatus, addNote, canUndo, code, customers, saveCustomer, create, update, cancel, canCancel, get, events, list, productsForInvoice, importShopify };
