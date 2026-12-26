@@ -215,7 +215,11 @@ router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); order
 
 // ───── الطباعة ─────
 const names = (rows) => rows.map((o) => ({ ...o, confirmer: o.confirmed_by != null ? nameOf(o.confirmed_by) : null }));
-const pick = (req) => { const l = ship.byIds(ship.idList(req.query.ids)); if (!l.length) throw new Error('علّم على أوردر واحد على الأقل'); return l; };
+const pick = (req) => { const l = ship.byIds(ship.idList(req.query.ids)); if (!l.length) throw new Error('علّم على أوردر واحد على الأقل');
+  // الصفحة ممكن تكون مفتوحة من بدري وحد لغى الأوردر أو سلّمه بعدها
+  const bad = l.filter((o) => !['confirmed', 'new'].includes(o.status));
+  if (bad.length) throw new Error(`أوردرات حالتها اتغيرت ومينفعش تتطبع: ${bad.map((o) => `${o.code} (${orders.STATUS[o.status]})`).join('، ')} — اعمل ريفريش`);
+  return l; };
 router.get('/api/print', wrap((req) => { need(req, 'print'); const r = printer.printList(req.query); return { ...r, rows: names(r.rows), offices: ship.offices().filter((o) => o.active).map((o) => ({ id: o.id, name: o.name })) }; }));
 router.post('/api/print/mark', wrap((req) => { need(req, 'print'); printer.mark(req.user, ship.idList(req.body?.ids)); return { ok: true }; }));
 router.get('/api/print-html', wrap((req, res) => { need(req, 'print'); res.type('html').send(printer.html(pick(req), req.query.size, { office: ship.office(req.query.office)?.name || '' })); }));

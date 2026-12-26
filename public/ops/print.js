@@ -42,7 +42,7 @@ async function loadPrint() {
   if (seq !== pSeq) return;
   govChips($('#pGovs'), r.govs, PG, loadPrint);
   keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (بيتكتب في المطبوع)'));
-  pSel = pickTable($('#pList'), r.rows, { count: $('#pCount') });
+  pSel = pickTable($('#pList'), r.rows, { count: $('#pCount'), warn: (o) => o.shopify_cancelled }); // اللي اتلغى على Shopify بعد التأكيد مش متعلّم عليه
 }
 async function markPrinted(ids) { await api('/print/mark', { body: { ids } }); reloadTab(); }
 // الطباعة من نفس الصفحة (iframe): تاب جديد كان بيجمّد السيستم طول ما نافذة الطباعة مفتوحة
@@ -71,8 +71,16 @@ $('#pA5').addEventListener('click', (e) => printPages(e.currentTarget, 'a5'));
 $('#pExcel').addEventListener('click', (e) => {
   const ids = pSel().map((o) => o.id);
   if (!ids.length) return toast('علّم على أوردر واحد على الأقل', true);
-  location.href = `api/print-excel?office=${$('#pOffice').value}&ids=${ids.join(',')}`;
-  act(e.currentTarget, () => markPrinted(ids));
+  const btn = e.currentTarget;
+  act(btn, async () => {
+    const res = await fetch(`api/print-excel?office=${$('#pOffice').value}&ids=${ids.join(',')}`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'السيرفر مردش — جرّب تاني');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = decodeURIComponent((res.headers.get('content-disposition') || '').match(/filename\*=UTF-8''([^;]+)/)?.[1] || 'orders.xlsx');
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    await markPrinted(ids);
+  });
 });
 
 // ───── التسليم ─────
