@@ -7,7 +7,7 @@ const { normPhone } = require('../ops/core');
 const { getState, setState } = require('../jobs/util');
 
 const GOVS = [...require('../geo').GOVS.map((g) => g.ar), 'الساحل الشمالي'];
-const STATUS = { new: 'لم يتم التأكيد', no_answer: 'لا يرد', closed: 'مغلق', cancelled: 'لاغي', confirmed: 'تم التأكيد' };
+const STATUS = { new: 'لم يتم التأكيد', no_answer: 'لا يرد', closed: 'مغلق', cancelled: 'لاغي', confirmed: 'تم التأكيد', handed: 'اتسلم لمكتب' };
 // لسه متأكدتش: ينفع تتعدل ويتغير موقفها
 const OPEN = ['new', 'no_answer', 'closed'];
 const OPEN_SQL = "('new','no_answer','closed')";
@@ -216,13 +216,13 @@ async function addShopify(row) {
 // أوردر اتعدل أو اتلغى على Shopify — طول ما الفاتورة لسه متأكدتش
 function refreshShopify() {
   const rows = db.prepare(`SELECT o.id, o.total, o.updated_by, o.shopify_sig, o.status, o.shopify_cancelled, s.* FROM op_orders o JOIN shopify_orders s ON s.order_id=o.shopify_id
-    WHERE o.status IN ${OPEN_SQL} OR (o.status='confirmed' AND o.confirmed_at >= datetime('now','-30 days'))`).all();
+    WHERE o.status IN ${OPEN_SQL} OR (o.status='confirmed' AND o.confirmed_at >= datetime('now','-30 days')) OR (o.status='handed' AND o.settlement_id IS NULL)`).all();
   let n = 0;
   for (const r of rows) {
     if (r.cancelled) {
       if (r.shopify_cancelled) continue;
       // بعد التأكيد (المخزون اتخصم) منلغيش لوحدنا: بنعلّم عليه والموظف يقرر
-      const auto = r.status !== 'confirmed';
+      const auto = OPEN.includes(r.status);
       db.prepare(`UPDATE op_orders SET shopify_cancelled=1${auto ? ", status='cancelled', status_by=NULL, status_at=@now" : ''} WHERE id=@id`).run(auto ? { now: nowUtc(), id: r.id } : { id: r.id });
       event(r.id, null, auto ? 'اتلغى على Shopify' : '⚠️ اتلغى على Shopify بعد التأكيد — راجعه'); n++; continue;
     }
@@ -232,7 +232,7 @@ function refreshShopify() {
     db.transaction(() => {
       db.prepare('UPDATE op_orders SET shopify_sig=? WHERE id=?').run(sig, r.id);
       // موظف عدّل الفاتورة هنا: منمسحش شغله، بنكتب له تنبيه بس
-      if (r.status === 'confirmed' || r.updated_by != null || !items.length) { event(r.id, null, `⚠️ الأوردر اتعدل على Shopify (الإجمالي هناك ${round2(r.amount)}) — راجع الفاتورة`); return; }
+      if (!OPEN.includes(r.status) || r.updated_by != null || !items.length) { event(r.id, null, `⚠️ الأوردر اتعدل على Shopify (الإجمالي هناك ${round2(r.amount)}) — راجع الفاتورة`); return; }
       const s = shopifySums(items, r, d);
       db.prepare('UPDATE op_orders SET subtotal=@subtotal, shipping=@shipping, discount=@discount, extra=@extra, total=@total, updated_at=@now WHERE id=@id').run({ ...s, now: nowUtc(), id: r.id });
       putItems(r.id, items);
@@ -246,10 +246,10 @@ function refreshShopify() {
 // ───── التأكيد ─────
 const recallHours = () => { const h = Number(settings.get('op_recall_hours')); return h >= 0 ? h : 2; };
 // طابور «لم يتم التأكيد» = الجديد + «لا يرد/مغلق» اللي عدّى عليهم المدة
-const QUEUE = "(o.status='new' OR (o.status IN ('no_answer','closed') AND o.status_at <= @cut))";
+const QUEUE = "(o.status='new' OR (o.status IN ('no_answer','closed') AND o.status_at <= @cut) OR (o.cs_back=1 AND (o.cs_at IS NULL OR o.cs_at <= @cut)))";
 function confirmList({ view = 'queue', gov = '', q = '', offset = 0 } = {}) {
   const a = { cut: new Date(Date.now() - recallHours() * 3600000).toISOString().slice(0, 19).replace('T', ' ') };
-  const VIEWS = { queue: QUEUE, no_answer: "o.status='no_answer'", closed: "o.status='closed'", cancelled: "o.status='cancelled'", confirmed: "o.status='confirmed'" };
+  const VIEWS = { queue: QUEUE, no_answer: "(o.status='no_answer' OR (o.cs_back=1 AND o.cs_state='no_answer'))", closed: "(o.status='closed' OR (o.cs_back=1 AND o.cs_state='closed'))", cancelled: "o.status='cancelled'", confirmed: "o.status='confirmed'" };
   if (!VIEWS[view]) view = 'queue';
   const s = [];
   q = str(q, 80);
@@ -275,7 +275,8 @@ const canUndo = (user, o) => o.status === 'confirmed' && (!!user.is_admin || o.c
 function setStatus(user, id, { to, was, was_at, note }) {
   const o = get(id);
   if (!o) throw new Error('الفاتورة مش موجودة');
-  if (!STATUS[to]) throw new Error('الحالة غلط');
+  if (!STATUS[to] || to === 'handed') throw new Error('الحالة غلط');
+  if (o.status === 'handed') return csAction(user, o, { to, was, was_at, note });
   if (was !== undefined && (was !== o.status || (was_at || null) !== (o.status_at || null))) throw new Error(`حد تاني غيّر الأوردر ده — حالته دلوقتي «${STATUS[o.status]}»`);
   note = str(note, 300);
   if (to === 'cancelled' && !note) throw new Error('اكتب سبب الإلغاء');
@@ -299,6 +300,24 @@ function setStatus(user, id, { to, was, was_at, note }) {
     event(id, user.id, `${o.status === 'confirmed' ? 'رجع في التأكيد (المخزون رجع)' : `«${STATUS[to]}»`}${o.status === 'confirmed' && to !== 'new' ? ` ← «${STATUS[to]}»` : ''}${note ? ` — ${note}` : ''}`);
   })();
   return { order: get(id), negative: neg };
+}
+// أوردر عند مكتب الشحن والمتابعة رجّعته (لم يرد / تهرب / مغلق): خدمة العملاء بتكلمه تاني — المخزون مبيتحركش
+function csAction(user, o, { to, was, was_at, note }) {
+  if (!o.cs_back || o.settlement_id) throw new Error('الأوردر ده عند مكتب الشحن — موقفه بيتغير من «متابعة الشحن»');
+  if (was !== undefined && (was !== 'handed' || (was_at || null) !== (o.cs_at || null))) throw new Error('حد تاني غيّر الأوردر ده');
+  note = str(note, 300);
+  if (to === 'cancelled' && !note) throw new Error('اكتب سبب الإلغاء');
+  if (to === 'new') throw new Error('الحالة غلط');
+  const now = nowUtc();
+  db.transaction(() => {
+    if (to === 'confirmed' || to === 'cancelled') {
+      const ship = to === 'confirmed' ? 'contacted' : 'cancelled';
+      db.prepare('UPDATE op_orders SET cs_back=0, cs_state=NULL, cs_at=NULL, ship=?, ship_at=?, ship_by=?, ship_qty=NULL, ship_amount=NULL WHERE id=?').run(ship, now, user.id, o.id);
+    } else db.prepare('UPDATE op_orders SET cs_state=?, cs_at=?, tries=tries+1 WHERE id=?').run(to, now, o.id);
+    if (note && to !== 'cancelled') db.prepare('UPDATE op_orders SET staff_note=? WHERE id=?').run(note, o.id);
+    event(o.id, user.id, `خدمة العملاء (الأوردر عند المكتب): ${to === 'confirmed' ? 'العميل أكد تاني ← رجع للمتابعة' : `«${STATUS[to]}»`}${note ? ` — ${note}` : ''}`);
+  })();
+  return { order: get(o.id), negative: [] };
 }
 function addNote(user, id, note) {
   note = str(note, 300);
@@ -334,4 +353,4 @@ function importShopify() {
   return running;
 }
 
-module.exports = { GOVS, STATUS, OPEN, confirmList, setStatus, addNote, canUndo, code, customers, saveCustomer, create, update, cancel, canCancel, get, events, list, productsForInvoice, importShopify };
+module.exports = { govOf, event, like, phoneNeedle, itemsOf, viewOf, GOVS, STATUS, OPEN, confirmList, setStatus, addNote, canUndo, code, customers, saveCustomer, create, update, cancel, canCancel, get, events, list, productsForInvoice, importShopify };

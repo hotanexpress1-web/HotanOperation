@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS op_orders (
   total REAL NOT NULL DEFAULT 0,
   prepaid INTEGER NOT NULL DEFAULT 0,         -- مدفوع أونلاين على Shopify
   note TEXT,
-  status TEXT NOT NULL DEFAULT 'new',         -- new (لم يتم التأكيد) | no_answer (لا يرد) | closed (مغلق) | cancelled (لاغي) | confirmed (تم التأكيد)
+  status TEXT NOT NULL DEFAULT 'new',         -- new (لم يتم التأكيد) | no_answer (لا يرد) | closed (مغلق) | cancelled (لاغي) | confirmed (تم التأكيد) | handed (اتسلم لمكتب — الموقف في ship)
   source TEXT NOT NULL DEFAULT 'manual',      -- manual | shopify
   shopify_id TEXT UNIQUE, shopify_name TEXT,
   shopify_sig TEXT,                           -- بصمة أصناف وإجمالي Shopify (لو اتعدل هناك)
@@ -199,6 +199,57 @@ CREATE INDEX IF NOT EXISTS idx_op_events ON op_order_events (order_id, id);
     ['confirmed_by', 'INTEGER'], ['confirmed_at', 'TEXT'], ['shopify_cancelled', 'INTEGER NOT NULL DEFAULT 0']]) if (!have.has(c)) db.exec(`ALTER TABLE op_orders ADD COLUMN ${c} ${t}`);
 }
 
+// الطباعة + مكاتب الشحن + المتابعة + التقفيل
+db.exec(`
+CREATE TABLE IF NOT EXISTS op_offices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  refuse_pct REAL NOT NULL DEFAULT 50,        -- نسبة من سعر المحافظة على الرفض / لم يرد بعد الوصول
+  chat_id TEXT,                               -- جروب تليجرام المكتب (/office)
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS op_office_prices (office_id INTEGER NOT NULL, gov TEXT NOT NULL, price REAL NOT NULL, PRIMARY KEY (office_id, gov));
+-- شيت = تسليمة لمكتب شحن
+CREATE TABLE IF NOT EXISTS op_sheets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  office_id INTEGER NOT NULL,
+  govs TEXT, count INTEGER, total REAL,
+  sent_at TEXT, send_error TEXT,
+  created_by INTEGER, created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS op_settlements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sheet_id INTEGER NOT NULL, office_id INTEGER NOT NULL,
+  count INTEGER, expected REAL NOT NULL, received REAL NOT NULL,
+  note TEXT, day TEXT, ledger_id INTEGER,
+  created_by INTEGER, created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS op_ship_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL, user_id INTEGER, state TEXT NOT NULL,
+  via TEXT NOT NULL,                          -- follow | settle
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_op_ship_log ON op_ship_log (created_at);
+CREATE TABLE IF NOT EXISTS op_follow_govs (gov TEXT PRIMARY KEY, user_id INTEGER NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS op_follow_excuse (user_id INTEGER NOT NULL, day TEXT NOT NULL, by_user INTEGER, PRIMARY KEY (user_id, day));
+`);
+{
+  const add = (table, cols) => {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [c, t] of cols) if (!have.has(c)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`);
+  };
+  add('op_orders', [['printed_at', 'TEXT'], ['sheet_id', 'INTEGER'], ['office_id', 'INTEGER'], ['handed_at', 'TEXT'],
+    ['ship', 'TEXT'], ['ship_at', 'TEXT'], ['ship_by', 'INTEGER'], ['ship_qty', 'INTEGER'], ['ship_amount', 'REAL'], ['ship_note', 'TEXT'],
+    // رجع لخدمة العملاء من المتابعة (البضاعة عند المكتب والمخزون مخصوم): cs_state/cs_at = آخر محاولة اتصال
+    ['cs_back', 'INTEGER NOT NULL DEFAULT 0'], ['cs_state', 'TEXT'], ['cs_at', 'TEXT'],
+    ['settlement_id', 'INTEGER'], ['ship_fee', 'REAL'],
+    ['ret_expected', 'INTEGER NOT NULL DEFAULT 0'], ['ret_good', 'INTEGER'], ['ret_bad', 'INTEGER'], ['ret_at', 'TEXT'], ['ret_by', 'INTEGER'], ['ret_note', 'TEXT']]);
+  add('op_order_items', [['ret_good', 'INTEGER'], ['ret_bad', 'INTEGER']]);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_op_orders_sheet ON op_orders (sheet_id)');
+}
+
 // ───── الأقسام (الصلاحيات) ─────
 const SECTIONS = [
   { key: 'dashboard', t: 'الداشبورد', icon: '📊' },
@@ -215,7 +266,7 @@ const SECTIONS = [
   { key: 'accounts', t: 'الحسابات', icon: '💰' },
 ];
 // الأقسام اللي اتبنت لحد دلوقتي (الباقي بيظهر «قريبًا»)
-const BUILT = ['users', 'stock', 'bank', 'invoices', 'confirm'];
+const BUILT = SECTIONS.map((s) => s.key);
 
 // ───── الوقت ─────
 const nowUtc = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -233,6 +284,12 @@ function cairoToUtc(day, hm) {
   const off = cairoOffsetMs(new Date(guess));
   return new Date(guess - off).toISOString().slice(0, 19).replace('T', ' ');
 }
+// «2026-12-09T14:05:30» بتوقيت القاهرة ← UTC (بالثانية)
+function cairoDT(s, end = false) {
+  const m = String(s || '').match(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?::(\d\d))?/);
+  const u = m && cairoToUtc(m[1], m[2]);
+  return u ? u.slice(0, 17) + (m[3] || (end ? '59' : '00')) : null;
+}
 const cairoHM = (utc) => { const d = toDate(utc); return d ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d) : ''; };
 const monthOf = (day) => String(day || cairoDay()).slice(0, 7);
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -247,4 +304,4 @@ function ledgerAdd({ dir, amount, category, title, day, note, ref_type, ref_id, 
 }
 function ledgerDelete(id) { if (id) db.prepare('DELETE FROM op_ledger WHERE id=?').run(id); }
 
-module.exports = { db, log, SECTIONS, BUILT, nowUtc, cairoDay, toDate, cairoToUtc, cairoHM, monthOf, round2, ledgerAdd, ledgerDelete };
+module.exports = { db, log, SECTIONS, BUILT, nowUtc, cairoDay, toDate, cairoToUtc, cairoDT, cairoHM, monthOf, round2, ledgerAdd, ledgerDelete };

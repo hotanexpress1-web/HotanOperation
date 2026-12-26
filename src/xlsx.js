@@ -112,4 +112,13 @@ function build(sheets) {
   return zip(workbookFiles(sheets));
 }
 
-module.exports = { build };
+// شيت واحد بشكل خاص (XML جاهز للشيت والستايل) — definedNames اختياري
+function buildCustom({ name, sheet, styles, definedNames = '' }) {
+  const files = workbookFiles([{ name, columns: [{ header: '' }], rows: [] }]);
+  files['xl/worksheets/sheet1.xml'] = sheet;
+  files['xl/styles.xml'] = styles;
+  if (definedNames) files['xl/workbook.xml'] = files['xl/workbook.xml'].replace('</sheets>', `</sheets>\n<definedNames>${definedNames}</definedNames>`);
+  return zip(files);
+}
+
+module.exports = { build, buildCustom, xmlEsc, colName };

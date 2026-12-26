@@ -312,3 +312,22 @@ dialog.dlg:has(#ivLines) { width: min(860px, calc(100vw - 24px)); }
   .nav::-webkit-scrollbar { display: none; }
   .nav button { flex: 1 0 74px; }
 }
+
+/* الطباعة / التسليم / التقفيل / الداشبورد */
+.chips.wrap { flex-wrap: wrap; }
+.inl { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.perf input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.of-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 10px; }
+dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
+.set-bar { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 12px 16px; margin: 12px 0; }
+.set-bar b { font-size: 20px; }
+.rc-line { display: grid; grid-template-columns: 1fr 90px 90px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.rc-line label, .rc-line input { margin: 0; }
+.d-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.d-row { display: grid; grid-template-columns: minmax(110px, 38%) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }
+.d-bar { background: var(--bg2); border-radius: 6px; height: 10px; overflow: hidden; }
+.d-bar i { display: block; height: 100%; border-radius: 6px; background: var(--grey); }
+.d-bar .b-orange { background: var(--orange); } .d-bar .b-green { background: var(--green); } .d-bar .b-red { background: var(--red); } .d-bar .b-blue { background: var(--accent); } .d-bar .b-purple { background: var(--purple); }
+.nav { overflow-y: auto; }
+@media (max-width: 960px) { .nav { overflow-y: hidden; } }
+@media (max-width: 760px) { .d-two { grid-template-columns: 1fr; } .inl { flex: 1 1 100%; } .inl input { flex: 1; } }

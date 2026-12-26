@@ -73,11 +73,18 @@
   <nav id="nav" class="nav" aria-label="القايمة">
     <div class="nav-brand"><span class="logo-mark sm">H</span> الأوبريشن</div>
     <button data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>الرئيسية</span></button>
+    <button data-tab="dashboard" data-sec="dashboard"><svg class="ic"><use href="#s-dashboard"/></svg><span>الداشبورد</span></button>
     <button data-tab="users" data-sec="users"><svg class="ic"><use href="#i-team"/></svg><span>المستخدمين</span></button>
     <button data-tab="stock" data-sec="stock"><svg class="ic"><use href="#i-stock"/></svg><span>المخزون</span><i class="badge js-neg hidden"></i></button>
     <button data-tab="bank" data-sec="bank"><svg class="ic"><use href="#s-bank"/></svg><span>بنك المنتجات</span></button>
     <button data-tab="invoices" data-sec="invoices"><svg class="ic"><use href="#s-invoices"/></svg><span>تسجيل الأوردر</span></button>
     <button data-tab="confirm" data-sec="confirm"><svg class="ic"><use href="#s-confirm"/></svg><span>تأكيد الأوردرات</span></button>
+    <button data-tab="print" data-sec="print"><svg class="ic"><use href="#s-print"/></svg><span>طباعة الأوردرات</span></button>
+    <button data-tab="handover" data-sec="handover"><svg class="ic"><use href="#s-handover"/></svg><span>تسليم لمكتب الشحن</span></button>
+    <button data-tab="follow" data-sec="follow"><svg class="ic"><use href="#s-follow"/></svg><span>متابعة الشحن</span></button>
+    <button data-tab="returns" data-sec="returns"><svg class="ic"><use href="#s-returns"/></svg><span>استلام المرتجع</span></button>
+    <button data-tab="reports" data-sec="reports"><svg class="ic"><use href="#s-reports"/></svg><span>تقارير الموظفين</span></button>
+    <button data-tab="accounts" data-sec="accounts"><svg class="ic"><use href="#s-accounts"/></svg><span>الحسابات</span></button>
     <button data-tab="settings" data-admin class="nav-desk"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
     <button class="nav-desk nav-logout js-logout" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
   </nav>
@@ -157,7 +164,7 @@
         <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="iSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
           <input type="date" id="iFrom" class="w-auto" aria-label="من يوم" title="من يوم"><input type="date" id="iTo" class="w-auto" aria-label="لحد يوم" title="لحد يوم">
           <select id="iSource" class="w-auto" aria-label="المصدر"><option value="">كل المصادر</option><option value="manual">الموظفين</option><option value="shopify">السيستم (Shopify)</option></select>
-          <select id="iStatus" class="w-auto" aria-label="الحالة"><option value="">كل الحالات</option><option value="new">لم يتم التأكيد</option><option value="no_answer">لا يرد</option><option value="closed">مغلق</option><option value="confirmed">تم التأكيد</option><option value="cancelled">لاغي</option></select></div>
+          <select id="iStatus" class="w-auto" aria-label="الحالة"><option value="">كل الحالات</option><option value="new">لم يتم التأكيد</option><option value="no_answer">لا يرد</option><option value="closed">مغلق</option><option value="confirmed">تم التأكيد</option><option value="handed">اتسلم لمكتب</option><option value="cancelled">لاغي</option></select></div>
         <div class="olist" id="iList"></div>
         <div class="actions"><button class="btn ghost hidden" id="iMore">عرض المزيد</button></div>
       </div>
@@ -178,6 +185,48 @@
       <div class="actions"><button class="btn ghost hidden" id="kMore">عرض المزيد</button></div>
     </section>
 
+    <!-- الطباعة + التسليم (print.js) -->
+    <section data-page="print" class="hidden">
+      <div class="row-head"><div><h2>طباعة الأوردرات</h2><div class="muted">الأوردر بيفضل ظاهر بعد الطباعة وجنبه «اتطبع — قيد التحضير».</div></div></div>
+      <div class="o-tools"><div class="seg" id="pStatus"><button data-v="confirmed" class="on">تم التأكيد</button><button data-v="new">لم يتم التأكيد</button></div>
+        <label class="inl">من<input type="datetime-local" step="1" id="pFrom" class="w-auto"></label><label class="inl">لحد<input type="datetime-local" step="1" id="pTo" class="w-auto"></label></div>
+      <div class="chips wrap" id="pGovs"></div>
+      <div class="o-tools"><b id="pCount"></b><button class="btn primary" id="pLabel">🏷 بوليصة 10×15</button><button class="btn ghost" id="pA5">📄 ورق A5</button><select id="pOffice" class="w-auto" aria-label="مكتب الشحن"></select><button class="btn ghost" id="pExcel">📊 شيت Excel</button></div>
+      <div id="pList"></div>
+    </section>
+    <section data-page="handover" class="hidden">
+      <div class="seg sub-tabs" id="hTabs"><button data-v="new" class="on">📤 تسليم جديد</button><button data-v="sheets">🧾 الشيتات</button><button data-v="offices">🏢 المكاتب</button></div>
+      <div id="hNew"><div class="row-head"><div><h2>تسليم الشغل لمكتب الشحن</h2><div class="muted">أوردرات «تم التأكيد» اللي لسه ما اتسلمتش. الشيت بيتبعت على جروب تليجرام المكتب.</div></div></div>
+        <div class="chips wrap" id="hGovs"></div>
+        <div class="o-tools"><b id="hCount"></b><select id="hOffice" class="w-auto" aria-label="مكتب الشحن"></select><button class="btn primary" id="hSend">📤 سلّم للمكتب</button></div><div id="hList"></div></div>
+      <div id="hSheets" class="hidden"></div>
+      <div id="hOffices" class="hidden"><div class="row-head"><div><h2>مكاتب الشحن</h2><div class="muted">لكل مكتب سعر لكل محافظة ونسبة على الرفض. لربط جروب تليجرام: ضيف البوت في الجروب واكتب /office</div></div><button class="btn primary" id="ofAdd">+ مكتب جديد</button></div><div id="ofList"></div></div>
+    </section>
+
+    <!-- المتابعة + المرتجع (follow.js) -->
+    <section data-page="follow" class="hidden">
+      <div class="row-head"><div><h2>متابعة الشحن</h2><div class="muted">«لم يرد» و«تهرب» و«مغلق» بيرجعوا لخدمة العملاء في «تأكيد الأوردرات».</div></div><button class="btn ghost js-assign" id="fAssign">🗺 توزيع المحافظات</button></div>
+      <div class="chips" id="fViews"></div>
+      <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="fSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
+        <select id="fShip" class="w-auto" aria-label="الموقف"></select><select id="fOffice" class="w-auto" aria-label="مكتب الشحن"></select><select id="fGov" class="w-auto" aria-label="المحافظة"></select><select id="fEmp" class="w-auto js-assign" aria-label="الموظف"></select></div>
+      <div class="olist" id="fList"></div><div class="actions"><button class="btn ghost hidden" id="fMore">عرض المزيد</button></div>
+    </section>
+    <section data-page="returns" class="hidden"><div id="rSheets"></div><div id="rSheet" class="hidden"></div></section>
+
+    <!-- التقارير + الحسابات + الداشبورد (finance.js) -->
+    <section data-page="reports" class="hidden">
+      <div class="row-head"><h2>تقارير الموظفين</h2></div>
+      <div class="o-tools"><label class="inl">من<input type="datetime-local" step="1" id="tFrom" class="w-auto"></label><label class="inl">لحد<input type="datetime-local" step="1" id="tTo" class="w-auto"></label></div>
+      <div id="tList"></div>
+    </section>
+    <section data-page="accounts" class="hidden">
+      <div class="row-head"><h2>الحسابات</h2><div class="actions"><button class="btn primary" id="aAdd">+ وارد / صادر / نثرية</button><button class="btn ghost" id="aOpen">الرصيد الافتتاحي</button></div></div>
+      <div class="stats" id="aStats"></div>
+      <div class="o-tools"><input type="month" id="aMonth" class="w-auto" aria-label="الشهر"><select id="aDir" class="w-auto" aria-label="النوع"><option value="">وارد وصادر</option><option value="in">وارد</option><option value="out">صادر</option></select><select id="aCat" class="w-auto" aria-label="البند"></select></div>
+      <div id="aList"></div>
+    </section>
+    <section data-page="dashboard" class="hidden"><div class="o-tools"><input type="month" id="dMonth" class="w-auto" aria-label="الشهر"></div><div id="dBody"></div></section>
+
     <!-- الإعدادات -->
     <section data-page="settings" class="hidden">
       <form id="setForm" class="settings">
@@ -192,12 +241,18 @@
           <label>تنبيه تليجرام لما صنف يوصل لـ (قطعة)<input name="op_low_stock" type="number" min="0"></label>
         </fieldset>
         <fieldset>
+          <legend>🚚 الطباعة والمتابعة</legend>
+          <label>اسم الفرع فوق شيت الطباعة<input name="op_branch_name"></label>
+          <label>انصراف موظف المتابعة<select name="op_follow_block"><option value="all">ممنوع وعنده أي أوردر مفتوح</option><option value="today">ممنوع لو فيه مفتوح متحدّثش النهارده</option><option value="off">مسموح دايمًا</option></select></label>
+          <label>تنبيه تليجرام بالمفتوح الساعة <small class="muted">(فاضي = مقفول)</small><input name="op_follow_alert_time" type="time"></label>
+        </fieldset>
+        <fieldset>
           <legend>📞 تأكيد الأوردرات</legend>
           <label>«لا يرد» و«مغلق» يرجعوا في «لم يتم التأكيد» بعد (ساعة)<input name="op_recall_hours" type="number" min="0" step="0.5"></label>
         </fieldset>
         <div class="actions sticky"><button class="btn primary">حفظ</button></div>
       </form>
-      <p class="muted">الأوبريشن القديم لسه شغال على <a href="../ops-old/">/ops-old</a> لحد ما الجديد يخلص.</p>
+      <p class="muted">الأوبريشن القديم لسه موجود على <a href="../ops-old/">/ops-old</a>.</p>
     </section>
   </main>
 </div>
@@ -233,6 +288,9 @@
 <script src="op.js"></script>
 <script src="invoices.js"></script>
 <script src="confirm.js"></script>
+<script src="print.js"></script>
+<script src="follow.js"></script>
+<script src="finance.js"></script>
 <script src="bank.js"></script>
 </body>
 </html>

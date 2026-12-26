@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PUB = path.join(__dirname, '..', 'public');
-const ASSETS = /\b(app\.js|bank\.js|i18n\.js|style\.css|op\.js|invoices\.js|confirm\.js|op\.css)\b/;
+const ASSETS = /\b(app\.js|bank\.js|i18n\.js|style\.css|op\.js|invoices\.js|confirm\.js|print\.js|follow\.js|finance\.js|op\.css)\b/;
 const hashes = new Map();
 function hashOf(file) {
   if (!hashes.has(file)) {

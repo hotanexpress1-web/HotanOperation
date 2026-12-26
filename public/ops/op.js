@@ -119,6 +119,13 @@ const TABS = {
   bank: { t: 'بنك المنتجات', sec: 'bank', load: () => window.loadBank?.() },
   invoices: { t: 'تسجيل الأوردر', sec: 'invoices', load: () => loadInvoices() },
   confirm: { t: 'تأكيد الأوردرات', sec: 'confirm', load: () => loadConfirm() },
+  dashboard: { t: 'الداشبورد', sec: 'dashboard', load: () => loadDash() },
+  print: { t: 'طباعة الأوردرات', sec: 'print', load: () => loadPrint() },
+  handover: { t: 'تسليم لمكتب الشحن', sec: 'handover', load: () => loadHandover() },
+  follow: { t: 'متابعة الشحن', sec: 'follow', load: () => loadFollow() },
+  returns: { t: 'استلام المرتجع', sec: 'returns', load: () => loadReturns() },
+  reports: { t: 'تقارير الموظفين', sec: 'reports', load: () => loadReports() },
+  accounts: { t: 'الحسابات', sec: 'accounts', load: () => loadAccounts() },
   settings: { t: 'الإعدادات', admin: true, load: () => loadSettings() },
 };
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#meSheet').close(); openTab(b.dataset.tab); }));
@@ -228,10 +235,11 @@ function paintTeam() {
       <div class="info"><b>${esc(u.name)}</b><small dir="ltr" class="lt">@${esc(u.username)}</small>
         <small>${roles ? roles + ' · ' : ''}${u.is_admin ? 'كل الأقسام' : secNames(u.sections) || 'مفيش أقسام'}</small>
         <small>${u.active ? st : '<span class="st red">مقفول</span>'}</small></div>
-      <div class="acts">${isAdmin() ? `<button class="btn small ghost" data-edit="${u.id}">تعديل</button>` : ''}<button class="btn small ghost" data-att="${u.id}">الحضور</button></div>
+      <div class="acts">${isAdmin() ? `<button class="btn small ghost" data-edit="${u.id}">تعديل</button>` : ''}<button class="btn small ghost" data-att="${u.id}">الحضور</button>${isMoney() && u.follow_open ? (u.follow_ok ? '<span class="flag">مسموحله ينصرف</span>' : `<button class="btn small warn" data-exc="${u.id}">${num(u.follow_open)} مفتوح — اسمحله ينصرف</button>`) : ''}</div>
     </div>`;
   }).join('') || '<div class="empty">مفيش موظفين لسه</div>';
   $$('#users [data-edit]').forEach((b) => b.addEventListener('click', () => userForm(USERS.find((u) => u.id === Number(b.dataset.edit)))));
+  $$('#users [data-exc]').forEach((b) => b.addEventListener('click', () => act(b, () => api('/follow-excuse', { body: { user_id: Number(b.dataset.exc) } })).then((r) => r && loadUsers())));
   $$('#users [data-att]').forEach((b) => b.addEventListener('click', () => { $('#attUser').value = b.dataset.att; UTAB = 'att'; $$('#uTabs [data-v]').forEach((x) => x.classList.toggle('on', x.dataset.v === 'att')); loadUsers(); }));
 }
 $('#addUser').addEventListener('click', () => userForm(null));

@@ -81,9 +81,12 @@ async function sendVideo(videoUrl, caption, extra = {}) {
 // إرسال ملف (Excel مثلاً) للتشانل
 async function sendDocument(buffer, filename, caption, extra = {}) {
   if (blocked(extra)) return null;
-  const token = settings.get('telegram_token');
-  if (!token) throw new Error('توكن تليجرام مش متسجل');
-  return each(extra, async (chat_id) => {
+  return each(extra, (chat_id) => sendDocumentTo(chat_id, buffer, filename, caption));
+}
+// ملف لجروب معيّن (زي جروب مكتب الشحن)
+async function sendDocumentTo(chat_id, buffer, filename, caption) {
+    const token = settings.get('telegram_token');
+    if (!token) throw new Error('توكن تليجرام مش متسجل');
     const fd = new FormData();
     fd.append('chat_id', String(chat_id));
     if (caption) fd.append('caption', caption.slice(0, 1000));
@@ -92,7 +95,6 @@ async function sendDocument(buffer, filename, caption, extra = {}) {
     const data = await res.json();
     if (!data.ok) throw new Error('Telegram: ' + data.description);
     return data.result;
-  });
 }
 
-module.exports = { call, send, sendPhoto, sendDocument, sendVideo };
+module.exports = { call, send, sendPhoto, sendDocument, sendDocumentTo, sendVideo };

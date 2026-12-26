@@ -7,6 +7,9 @@ const { db, log, SECTIONS, BUILT, cairoDay, monthOf } = require('./db');
 const hr = require('./hr');
 const stock = require('./stock');
 const orders = require('./orders');
+const ship = require('./ship');
+const printer = require('./print');
+const finance = require('./finance');
 
 const router = express.Router();
 const PUB = path.join(__dirname, '..', '..', 'public');
@@ -71,8 +74,8 @@ const need = (req, sec) => { if (!hr.canSee(req.user, sec)) throw new Error('ا�
 const needAny = (req, ...secs) => { if (!secs.some((s) => hr.canSee(req.user, s))) throw new Error('القسم ده مش من صلاحياتك'); };
 const adminOnly = (req) => { if (!req.user.is_admin) throw new Error('ده للأدمن بس'); };
 const moneyOnly = (req) => { if (!hr.isMoneyUser(req.user)) throw new Error('ده للأدمن أو المحاسب بس'); };
-const sendXlsx = (res, name, sheets) => {
-  const buf = require('../xlsx').build(sheets);
+const sendXlsx = (res, name, sheets) => sendBuf(res, name, require('../xlsx').build(sheets));
+const sendBuf = (res, name, buf) => {
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="file.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
   res.end(buf);
@@ -85,7 +88,7 @@ router.get('/api/me', wrap((req) => {
   return {
     user: { id: u.id, username: u.username, name: u.name, emp_no: u.emp_no || null, is_admin: !!u.is_admin, is_accountant: !!u.is_accountant, bank_cost: !!(u.is_admin || u.bank_cost), main: !!u.main,
       sections: SECTIONS.map((s) => s.key).filter((k) => hr.canSee(u, k)) },
-    sections: SECTIONS, built: BUILT,
+    sections: SECTIONS, built: BUILT, ship: ship.SHIP,
     attendance: u.id ? { open: open ? { in_at: open.in_at } : null } : null,
     brand: settings.get('brand_name') || 'Hotan Express',
     today: cairoDay(),
@@ -107,7 +110,7 @@ router.get('/api/users', wrap((req) => {
   const rows = db.prepare('SELECT * FROM op_users ORDER BY active DESC, id').all().map(hr.pub);
   const att = db.prepare('SELECT user_id, MIN(in_at) first_in, MAX(COALESCE(out_at, \'\')) last_out, SUM(out_at IS NULL) open FROM op_attendance WHERE day=? GROUP BY user_id').all(today);
   const am = new Map(att.map((a) => [a.user_id, a]));
-  return { users: rows.map((u) => ({ ...u, today: am.get(u.id) || null })), can_edit: !!req.user.is_admin, can_money: hr.isMoneyUser(req.user) };
+  return { users: rows.map((u) => ({ ...u, today: am.get(u.id) || null, follow_open: ship.openOf(u.id).n, follow_ok: ship.excused(u.id) })), can_edit: !!req.user.is_admin, can_money: hr.isMoneyUser(req.user) };
 }));
 router.post('/api/users', wrap((req) => { adminOnly(req); const u = hr.createUser(req.body || {}); return { ok: true, user: u, message: `اتعمل يوزر «${u.name}» ✅` }; }));
 router.put('/api/users/:id', wrap((req) => { adminOnly(req); const u = hr.updateUser(Number(req.params.id), req.body || {}); return { ok: true, user: u, message: 'اتحفظ ✅' }; }));
@@ -210,6 +213,53 @@ router.post('/api/confirm/:id/status', wrap((req) => {
 }));
 router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); orders.addNote(req.user, Number(req.params.id), req.body?.note); return { ok: true, message: 'اتحفظ ✅' }; }));
 
+// ───── الطباعة ─────
+const names = (rows) => rows.map((o) => ({ ...o, confirmer: o.confirmed_by != null ? nameOf(o.confirmed_by) : null }));
+const pick = (req) => { const l = ship.byIds(ship.idList(req.query.ids)); if (!l.length) throw new Error('علّم على أوردر واحد على الأقل'); return l; };
+router.get('/api/print', wrap((req) => { need(req, 'print'); const r = printer.printList(req.query); return { ...r, rows: names(r.rows), offices: ship.offices().filter((o) => o.active).map((o) => ({ id: o.id, name: o.name })) }; }));
+router.post('/api/print/mark', wrap((req) => { need(req, 'print'); printer.mark(req.user, ship.idList(req.body?.ids)); return { ok: true }; }));
+router.get('/api/print-html', wrap((req, res) => { need(req, 'print'); res.type('html').send(printer.html(pick(req), req.query.size)); }));
+router.get('/api/print-excel', wrap((req, res) => {
+  need(req, 'print');
+  const of = ship.office(req.query.office);
+  sendBuf(res, `أوردرات ${of ? of.name + ' ' : ''}${cairoDay()}.xlsx`, printer.formExcel(pick(req), { office: of?.name || '' }));
+}));
+
+// ───── مكاتب الشحن + التسليم ─────
+router.get('/api/offices', wrap((req) => { needAny(req, 'handover', 'returns', 'follow'); return { offices: ship.offices(), govs: orders.GOVS, can_edit: hr.isMoneyUser(req.user) }; }));
+router.post('/api/offices', wrap((req) => { moneyOnly(req); const o = ship.saveOffice(req.body || {}); return { ok: true, message: `اتضاف مكتب «${o.name}» ✅` }; }));
+router.put('/api/offices/:id', wrap((req) => { moneyOnly(req); ship.saveOffice(req.body || {}, Number(req.params.id)); return { ok: true, message: 'اتحفظ ✅' }; }));
+router.get('/api/handover', wrap((req) => { need(req, 'handover'); const r = ship.handoverList(req.query); return { ...r, rows: names(r.rows) }; }));
+router.post('/api/handover', wrap(async (req) => { need(req, 'handover'); return { ok: true, ...(await ship.handover(req.user, req.body || {})) }; }));
+router.get('/api/sheets', wrap((req) => { needAny(req, 'handover', 'returns'); return ship.sheets({ office_id: req.query.office, open: req.query.open === '1' }).map((s) => ({ ...s, who: nameOf(s.created_by) })); }));
+router.get('/api/sheets/:id/excel', wrap((req, res) => { needAny(req, 'handover', 'returns'); const f = ship.sheetFile(Number(req.params.id)); sendBuf(res, f.name, f.buf); }));
+router.post('/api/sheets/:id/send', wrap(async (req) => { need(req, 'handover'); const r = await ship.sendSheet(Number(req.params.id)); if (!r.ok) throw new Error(r.error); return { ok: true, message: 'الشيت اتبعت ✅' }; }));
+router.post('/api/handover/:id/undo', wrap((req) => { need(req, 'handover'); const o = ship.unhand(req.user, Number(req.params.id)); return { ok: true, message: `${o.code} رجع «تم التأكيد» ✅` }; }));
+
+// ───── المتابعة ─────
+router.get('/api/follow', wrap((req) => { need(req, 'follow'); const r = ship.followList(req.user, req.query); const of = Object.fromEntries(ship.offices().map((o) => [o.id, o.name])); return { ...r, rows: r.rows.map((o) => ({ ...o, office: of[o.office_id], by: o.ship_at ? nameOf(o.ship_by) : null })), offices: ship.offices().map((o) => ({ id: o.id, name: o.name })) }; }));
+router.post('/api/follow/:id', wrap((req) => { need(req, 'follow'); const o = ship.setShip(req.user, Number(req.params.id), req.body || {}); return { ok: true, message: `${o.code} ← ${ship.SHIP[o.ship].t}${o.cs_back ? ' (راح لخدمة العملاء)' : ''}` }; }));
+router.get('/api/follow-assign', wrap((req) => { adminOnly(req); return ship.assignment(); }));
+router.post('/api/follow-assign', wrap((req) => { adminOnly(req); ship.assign(req.body?.map); return { ok: true, message: 'التوزيع اتحفظ ✅' }; }));
+router.post('/api/follow-excuse', wrap((req) => { moneyOnly(req); ship.excuse(req.user, req.body?.user_id); return { ok: true, message: 'اتسمحله ينصرف النهارده ✅' }; }));
+
+// ───── استلام المرتجع والتقفيل ─────
+router.get('/api/settle/:id', wrap((req) => { need(req, 'returns'); const r = ship.report(Number(req.params.id)); return { ...r, settlements: r.settlements.map((s) => ({ ...s, who: nameOf(s.created_by) })), goods: r.goods.map((o) => ({ ...o, ret_who: o.ret_at ? nameOf(o.ret_by) : null })) }; }));
+router.get('/api/settle/:id/excel', wrap((req, res) => { need(req, 'returns'); const f = ship.settleExcel(Number(req.params.id)); sendBuf(res, f.name, f.buf); }));
+router.post('/api/settle/:id/upload', express.raw({ type: '*/*', limit: '10mb' }), wrap((req) => { need(req, 'returns'); if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('الملف فاضي'); const r = ship.upload(req.user, Number(req.params.id), req.body); return { ok: true, ...r, message: `اتسجل ${r.done} موقف${r.same ? ` · ${r.same} زي ما هم` : ''}${r.errors.length ? ` · ${r.errors.length} فيهم مشكلة` : ' ✅'}` }; }));
+router.post('/api/settle/:id/line/:oid', wrap((req) => { need(req, 'returns'); const o = orders.get(Number(req.params.oid)); if (!o || o.sheet_id !== Number(req.params.id)) throw new Error('الأوردر مش في الشيت ده'); ship.setShip(req.user, o.id, req.body || {}, 'settle'); return { ok: true, message: 'اتحفظ ✅' }; }));
+router.post('/api/settle/:id', wrap((req) => { need(req, 'returns'); const r = ship.settle(req.user, Number(req.params.id), req.body || {}); return { ok: true, message: `التقفيل ${r.sid} اتسجل ✅ — ${r.got >= 0 ? 'وارد' : 'صادر'} ${Math.abs(r.got)} ج في الحسابات` }; }));
+router.delete('/api/settlements/:id', wrap((req) => { adminOnly(req); ship.unsettle(req.user, Number(req.params.id)); return { ok: true, message: 'التقفيل اتلغى' }; }));
+router.post('/api/receive/:id', wrap((req) => { need(req, 'returns'); const r = ship.receive(req.user, Number(req.params.id), req.body || {}); return { ok: true, message: `رجع المخزون ${r.good} قطعة ✅${r.bad ? ` · ${r.bad} بايظ` : ''}${r.missing ? ` · ${r.missing} ناقص` : ''}` }; }));
+
+// ───── التقارير + الحسابات + الداشبورد ─────
+router.get('/api/staff-report', wrap((req) => { need(req, 'reports'); return finance.staffReport(req.query); }));
+router.get('/api/accounts', wrap((req) => { need(req, 'accounts'); const r = finance.accounts(req.query); return { ...r, rows: r.rows.map((l) => ({ ...l, who: nameOf(l.created_by) })) }; }));
+router.post('/api/accounts', wrap((req) => { need(req, 'accounts'); finance.addEntry(req.user, req.body || {}); return { ok: true, message: 'اتسجل ✅' }; }));
+router.delete('/api/accounts/:id', wrap((req) => { need(req, 'accounts'); finance.deleteEntry(Number(req.params.id)); return { ok: true, message: 'اتمسح ✅' }; }));
+router.post('/api/accounts/opening', wrap((req) => { moneyOnly(req); finance.setOpening(req.body?.amount); return { ok: true, message: 'اتحفظ ✅' }; }));
+router.get('/api/dashboard', wrap((req) => { need(req, 'dashboard'); return finance.dashboard(req.query.month); }));
+
 // ───── بنك المنتجات (كتالوج المورد: الموظف يشوف الصور والفيديوهات ويكمّل البيانات) ─────
 const bank = require('../jobs/bank');
 bank.mountStaff(router, { wrap, need });
@@ -217,15 +267,17 @@ bank.mountStaff(router, { wrap, need });
 router.use('/media/bank', express.static(bank.DIR, { maxAge: '7d', index: false }), (req, res) => res.status(404).end());
 
 // ───── الإعدادات (الأدمن) ─────
-const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours'];
-router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k)])); }));
+const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours', 'op_branch_name', 'op_follow_block', 'op_follow_alert_time'];
+router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k) === '-' ? '' : settings.get(k)])); }));
 router.post('/api/settings', wrap((req) => {
   adminOnly(req);
   const b = req.body || {};
   if ('op_work_days' in b && !(Number(b.op_work_days) >= 1 && Number(b.op_work_days) <= 31)) throw new Error('أيام الشغل: من 1 لـ 31');
   if ('op_ot_rate' in b && !(Number(b.op_ot_rate) >= 0)) throw new Error('معامل الأوفر تايم: رقم');
   if ('op_recall_hours' in b && (String(b.op_recall_hours).trim() === '' || !(Number(b.op_recall_hours) >= 0))) throw new Error('ساعات الرجوع: رقم');
-  settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k))));
+  if ('op_follow_block' in b && !['all', 'today', 'off'].includes(b.op_follow_block)) throw new Error('اختار نظام انصراف المتابعة');
+  if (b.op_follow_alert_time && !/^\d\d:\d\d$/.test(b.op_follow_alert_time)) throw new Error('ميعاد التنبيه غلط');
+  settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k)).map(([k, v]) => [k, k === 'op_follow_alert_time' && !v ? '-' : v])));
   return { ok: true, message: 'اتحفظ ✅' };
 }));
 

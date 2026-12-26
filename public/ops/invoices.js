@@ -1,6 +1,8 @@
 // ═══════════ تسجيل الأوردر: الفواتير + العملاء ═══════════
 let ITAB = 'inv', IMETA = null, IROWS = [];
-const IST = { new: ['لم يتم التأكيد', 'orange'], no_answer: ['لا يرد', 'purple'], closed: ['مغلق', 'red'], cancelled: ['لاغي', 'grey'], confirmed: ['تم التأكيد', 'green'] };
+const IST = { new: ['لم يتم التأكيد', 'orange'], no_answer: ['لا يرد', 'purple'], closed: ['مغلق', 'red'], cancelled: ['لاغي', 'grey'], confirmed: ['تم التأكيد', 'green'], handed: ['اتسلم لمكتب', 'blue'] };
+// حالة الأوردر للعرض: موقف الشحن لو عند المكتب، و«اتطبع» لو قيد التحضير
+const stOf = (o) => (o.status === 'handed' && o.ship ? [META.ship[o.ship].t, META.ship[o.ship].c] : o.status === 'confirmed' && o.printed_at ? ['🖨 اتطبع — قيد التحضير', 'blue'] : IST[o.status] || [o.status, 'grey']);
 const reloadTab = () => Promise.resolve(TABS[curTab].load()).catch((e) => toast(e.message, true));
 const waLink = (p) => 'https://wa.me/2' + p;
 const whenTxt = (s) => `${new Date(toDate(s)).toLocaleDateString(HX_LOCALE, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' })} ${hm(s)}`;
@@ -34,7 +36,7 @@ async function loadInvList(more = false) {
     <div class="stat"><div class="k">إجمالي القيمة</div><div class="v">${money(T.total)}</div></div>
     <div class="stat"><div class="k">السيستم (Shopify)</div><div class="v">${num(T.shopify)}</div></div>`;
   $('#iList').innerHTML = IROWS.map((o) => {
-    const [t, c] = IST[o.status] || [o.status, 'grey'];
+    const [t, c] = stOf(o);
     return `<div class="oc ${o.status === 'new' ? 'res' : 'c-' + c}" data-inv="${o.id}" role="button" tabindex="0">
       <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}<span class="ago">${whenTxt(o.created_at)}</span></div>
       <div class="oc-cust"><span class="nm" translate="no">${esc(o.name)}</span><span class="amt">${money(o.total)}</span></div>
@@ -51,7 +53,7 @@ $('#iList').addEventListener('keydown', (e) => { if (e.key === 'Enter') openInv(
 
 async function invoiceView(id) {
   const o = await api('/invoices/' + id);
-  const [t, c] = IST[o.status] || [o.status, 'grey'];
+  const [t, c] = stOf(o);
   const row = (k, v) => (v ? `<div class="od-item"><span>${k}</span><b>${v}</b></div>` : '');
   view(`فاتورة ${o.code}`, `
     <div class="od-sec"><h4><span>العميل</span><span class="st ${c}">${t}</span></h4>

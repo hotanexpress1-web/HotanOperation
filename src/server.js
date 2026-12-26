@@ -840,6 +840,17 @@ async function handleTelegram(u) {
       await telegram.send(`👥 جروب «${q.message.chat.title || q.message.chat.id}» اتسجل جروب ${nm}`);
       return;
     }
+    // جروب مكتب شحن (/office) — نفس شرط الفروع
+    if (String(q.data).startsWith('of:')) {
+      const mem = await telegram.call('getChatMember', { chat_id: allowed, user_id: q.from.id }).catch(() => null);
+      if (!mem || ['left', 'kicked'].includes(mem.status)) { await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'للأدمن بس', show_alert: true }).catch(() => {}); return; }
+      const o = require('./op/ship').linkChat(Number(String(q.data).slice(3)), q.message.chat.id);
+      await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: o ? '✅' : 'المكتب مش موجود' }).catch(() => {});
+      if (!o) return;
+      await telegram.call('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: `✅ الجروب ده بقى جروب مكتب «${o.name}».\nشيت الأوردرات هيتبعت هنا مع كل تسليمة.\n\nلوقف الإرسال: /stopgroup` });
+      await telegram.send(`🚚 جروب «${q.message.chat.title || q.message.chat.id}» اتسجل جروب مكتب الشحن ${o.name}`);
+      return;
+    }
     if (q.data === 'demo') { await telegram.call('answerCallbackQuery', { callback_query_id: q.id, text: 'ده مثال بس 🧪' }).catch(() => {}); return; }
     // أزرار الموافقة بتشتغل من التشانل الرئيسي أو أي قناة من قنوات الأنواع (الإعلانات، الأوردرات…)
     if (!require('./notify').allChats().includes(String(q.message?.chat?.id))) return;
@@ -912,12 +923,17 @@ async function handleTelegram(u) {
     return;
   }
   // جروبات الفروع: /branch (يختار الفرع بأزرار) · /allorders (مجمّع) · /stopgroup
-  if (['/branch', '/allorders', '/stopgroup', 'فرع', 'مجمع'].includes(cmd)) {
+  if (['/branch', '/allorders', '/stopgroup', '/office', 'فرع', 'مجمع'].includes(cmd)) {
     if (String(m.chat.id) === allowed) { await telegram.send('ابعت الأمر ده في جروب الفرع نفسه (مش هنا)'); return; }
     const mem = m.from ? await telegram.call('getChatMember', { chat_id: allowed, user_id: m.from.id }).catch(() => null) : null;
     if (!mem || ['left', 'kicked'].includes(mem.status)) { await telegram.call('sendMessage', { chat_id: m.chat.id, text: 'الأمر ده لأدمن البراند بس' }); return; }
     const bg = require('./jobs/branchGroups');
-    if (cmd === '/stopgroup') { bg.removeChat(m.chat.id); await telegram.call('sendMessage', { chat_id: m.chat.id, text: '⏹ الأوردرات مش هتتبعت هنا تاني' }); return; }
+    if (cmd === '/office') {
+      const list = require('./op/ship').offices().filter((o) => o.active);
+      await telegram.call('sendMessage', { chat_id: m.chat.id, text: list.length ? 'الجروب ده لأنهي مكتب شحن؟' : 'مفيش مكاتب شحن لسه — ضيفها من الأوبريشن ← تسليم لمكتب الشحن ← المكاتب', ...(list.length ? { reply_markup: { inline_keyboard: list.map((o) => [{ text: o.name, callback_data: 'of:' + o.id }]) } } : {}) });
+      return;
+    }
+    if (cmd === '/stopgroup') { require('./op/ship').unlinkChat(m.chat.id); bg.removeChat(m.chat.id); await telegram.call('sendMessage', { chat_id: m.chat.id, text: '⏹ الأوردرات مش هتتبعت هنا تاني' }); return; }
     if (cmd === '/allorders' || cmd === 'مجمع') {
       bg.addAllChat(m.chat.id);
       await telegram.call('sendMessage', { chat_id: m.chat.id, text: '✅ الجروب ده بقى جروب مجمّع — كل الأوردرات من كل الفروع هتتبعت هنا.\n\nلوقف الإرسال: /stopgroup' });

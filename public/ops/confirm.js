@@ -23,11 +23,12 @@ async function loadConfirm(more = false) {
   $('#kMore').classList.toggle('hidden', KROWS.length >= r.counts[KV]);
 }
 function confirmCard(o) {
-  const [t, c] = IST[o.status];
-  const open = ['new', 'no_answer', 'closed'].includes(o.status);
+  const [t, c] = stOf(o);
+  const open = ['new', 'no_answer', 'closed'].includes(o.status) || !!o.cs_back;
   const b = (a, txt, cls = 'ghost') => `<button class="btn small ${cls}" data-act="${a}">${txt}</button>`;
   return `<div class="oc kc ${open ? 'res' : 'c-' + c}" data-id="${o.id}">
     <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.tries ? `<span class="flag warn">${num(o.tries)} محاولة</span>` : ''}${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}<span class="ago">${whenTxt(o.created_at)}</span></div>
+    ${o.cs_back ? `<div class="oc-report">🚚 الأوردر عند مكتب الشحن والعميل «${t}» — كلّمه تاني${o.cs_state ? ` · آخر محاولة «${IST[o.cs_state][0]}» ${whenTxt(o.cs_at)}` : ''}</div>` : ''}
     ${o.shopify_cancelled && o.status === 'confirmed' ? '<div class="oc-report bad">⚠️ اتلغى على Shopify بعد التأكيد</div>' : ''}
     <div class="oc-cust"><span class="nm" translate="no">${esc(o.name)}</span><span class="amt">${money(o.total)}${o.prepaid ? ' <small>💳 مدفوع</small>' : ''}</span></div>
     <div class="kc-addr"><b>${esc(o.gov || '⚠️ المحافظة ناقصة')}</b> · <span translate="no">${esc(o.address || 'مفيش عنوان')}</span></div>
@@ -36,12 +37,12 @@ function confirmCard(o) {
     ${o.note ? `<div class="oc-report" translate="no">${esc(o.note)}</div>` : ''}${o.staff_note ? `<div class="oc-report bosta">📝 <span translate="no">${esc(o.staff_note)}</span></div>` : ''}
     ${o.by ? `<div class="oc-sub">«${t}» · <span translate="no">${esc(o.by)}</span> · ${whenTxt(o.status_at)}</div>` : ''}
     <div class="oc-acts">${open ? b('confirmed', '✅ تم التأكيد', 'ok') + b('no_answer', '📵 لا يرد', 'warn') + b('closed', '🔒 مغلق') + b('cancelled', '🚫 لاغي', 'ghost danger-txt') : ''}${o.can_undo ? b('new', '↩️ ارجع في التأكيد', 'warn') : ''}${o.status === 'cancelled' ? b('new', '↩️ رجّع الأوردر', 'warn') : ''}</div>
-    <div class="oc-acts">${open ? b('edit', '✏️ تعديل') : ''}${b('note', '📝 ملاحظة')}${b('view', '🧾 التفاصيل')}</div></div>`;
+    <div class="oc-acts">${open && !o.cs_back ? b('edit', '✏️ تعديل') : ''}${b('note', '📝 ملاحظة')}${b('view', '🧾 التفاصيل')}</div></div>`;
 }
 $('#kList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const o = KROWS.find((x) => x.id === Number(b.closest('[data-id]').dataset.id)), a = b.dataset.act;
-  const send = (body = {}) => api(`/confirm/${o.id}/status`, { body: { to: a, was: o.status, was_at: o.status_at, ...body } });
+  const send = (body = {}) => api(`/confirm/${o.id}/status`, { body: { to: a, was: o.status, was_at: o.cs_back ? o.cs_at : o.status_at, ...body } });
   // حتى لو اترفض (حد تاني سبقه) القايمة بتتحدث
   const done = () => loadConfirm().catch((er) => toast(er.message, true));
   if (a === 'edit') return void editInvoice(o.id, b);

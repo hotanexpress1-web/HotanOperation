@@ -93,6 +93,8 @@ function start() {
       }
     }
 
+    if (hmNow === settings.get('op_follow_alert_time')) once('op_follow_alert', () => require('./op/ship').dailyAlert());
+
     // الرصيد كل ربع ساعة (حتى لو الأتمتة مقفولة)
     if (m % 15 === 0 && settings.get('meta_token')) {
       require('./jobs/balance').check().catch(() => {});
