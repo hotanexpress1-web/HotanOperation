@@ -104,16 +104,18 @@ function html(list, size, { office = '' } = {}) {
 ${notes.length ? `<div class="no"><b>ملاحظات:</b>${notes.map((x) => `<p>${h(x)}</p>`).join('')}</div>` : ''}
 <footer>شكرًا لتعاملكم معنا!<br>تم الإنشاء في <bdi dir="ltr">${stamp()}</bdi></footer></section>`;
   };
+  // من غير size: لو حددناه والورقة أكبر، Chrome بيطبع اللينك والتاريخ في الفاضي. margin:0 بيمنعهم على أي ورق
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طباعة ${list.length} أوردر</title><style>
-@page{size:${a5 ? 'A5 portrait' : '100mm 150mm'};margin:0}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Tahoma,"Segoe UI",sans-serif;color:#000;background:#fff}
-section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '209.5mm' : '149.5mm'};padding:${a5 ? '5mm 5mm' : '2.5mm 3mm'};overflow:hidden;break-after:page;font-size:${a5 ? '12.5pt' : '8.6pt'};line-height:1.35}section:last-child{break-after:auto}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:.6em;padding-bottom:.6em;border-bottom:.25mm dashed #000}.co{flex:0 0 40%;text-align:center;align-self:center}.co .lg{display:block;max-height:5em;max-width:100%;object-fit:contain;margin:0 auto .25em}.co b{display:block;font-size:1.5em;line-height:1.15;overflow-wrap:anywhere}.co span{display:block;font-size:.9em}
-.iv{flex:1;min-width:0}h1{font-size:1.6em;text-align:center;margin-bottom:.15em}dl{border:.35mm solid #000;padding:.35em .6em;display:grid;grid-template-columns:auto 1fr;gap:.1em .8em}dt{font-weight:700;white-space:nowrap}dd{text-align:left;overflow-wrap:anywhere}
+@page{margin:0}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Tahoma,"Segoe UI",sans-serif;color:#000;background:#fff}
+section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '207mm' : '147mm'};padding:${a5 ? '5mm 5mm' : '2.5mm 3mm'};overflow:hidden;break-after:page;font-size:${a5 ? '12.5pt' : '8.6pt'};line-height:1.35}section:last-child{break-after:auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:.6em;padding-bottom:.6em;border-bottom:.25mm dashed #000}.co{flex:0 0 37%;text-align:center;align-self:center}.co .lg{display:block;max-height:5em;max-width:100%;object-fit:contain;margin:0 auto .25em}.co b{display:block;font-size:1.5em;line-height:1.15;overflow-wrap:anywhere}.co span{display:block;font-size:.9em}
+.iv{flex:1;min-width:0}h1{font-size:1.6em;text-align:center;margin-bottom:.15em}dl{border:.35mm solid #000;padding:.35em .6em;display:grid;grid-template-columns:auto 1fr;gap:.1em .5em}dt{font-weight:700;white-space:nowrap}dd{text-align:left;overflow-wrap:anywhere}dd bdi{white-space:nowrap}
 .ok{border:.35mm solid #000;background:#eee;padding:.4em .7em;margin:.55em 0}
 .two{display:grid;grid-template-columns:1fr 1fr}h2{font-size:1.05em;border-bottom:.2mm solid #000;padding-bottom:.15em;margin-bottom:.3em}.nm{display:block;font-size:1.15em;overflow-wrap:anywhere}.ad{overflow-wrap:anywhere;margin:.1em 0 .55em}
 table{width:100%;border-collapse:collapse}.it th{border:.35mm solid #000;padding:.3em .5em;text-align:right}.it td{border-bottom:.35mm solid #000;padding:.3em .5em;vertical-align:top;overflow-wrap:anywhere}.it th:not(:first-child),.it td:not(:first-child){width:1%;white-space:nowrap}.it th:nth-child(n+3),.it td:nth-child(n+3){min-width:7.2em}.it small{display:block;font-size:.95em}
 .su{margin-top:.6em}.su td{border:.35mm solid #000;padding:.3em .6em;font-weight:700}.su td:last-child{width:40%;white-space:nowrap}.su .tot td{font-size:1.25em}
 .no{border:.35mm solid #000;padding:.45em .6em;margin-top:.6em}.no p{margin-top:.25em;overflow-wrap:anywhere}footer{border-top:.2mm dashed #777;margin-top:.6em;padding-top:.4em;text-align:center;font-size:.9em}
+@media print{section{height:auto;max-height:${a5 ? '207mm' : '147mm'};margin:0 auto;break-inside:avoid}}
 @media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}
 <script>var L='${logoUri()}';document.querySelectorAll('.lg').forEach(function(i){i.src=L});
 /* أوردر كبير: الخط يصغر لحد ما كله يدخل في الورقة */document.querySelectorAll('section').forEach(function(s){var f=parseFloat(getComputedStyle(s).fontSize),m=f*.45;while(s.scrollHeight>s.clientHeight+1&&f>m){f-=.3;s.style.fontSize=f+'px'}})</script></body></html>`;
