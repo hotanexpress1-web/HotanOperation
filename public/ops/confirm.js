@@ -5,7 +5,7 @@ $('#kViews').addEventListener('click', (e) => { const b = e.target.closest('[dat
 $('#kSearch').addEventListener('input', () => { clearTimeout(kTimer); kTimer = setTimeout(() => loadConfirm().catch((e) => toast(e.message, true)), 250); });
 $('#kMore').addEventListener('click', (e) => act(e.currentTarget, () => loadConfirm(true)));
 // الأوردرات الجديدة واللي ميعادها جه تظهر لوحدها (لو الموظف مش فاتح نافذة ومش نازل تحت)
-setInterval(() => { if (curTab === 'confirm' && ME && !document.hidden && !$('dialog[open]') && KROWS.length <= 60) loadConfirm().catch(() => {}); }, 60000);
+setInterval(() => { if (curTab === 'confirm' && ME && !document.hidden && !$('dialog[open]') && !document.activeElement?.matches('.gov-add') && KROWS.length <= 60) loadConfirm().catch(() => {}); }, 60000);
 
 async function loadConfirm(more = false) {
   const seq = ++kSeq, gov = [...KG].join(',');

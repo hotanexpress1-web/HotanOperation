@@ -339,3 +339,6 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 #printFrame { position: fixed; inset-inline-start: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 .logo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .logo-row img { width: 84px; height: 84px; object-fit: contain; background: #fff; border-radius: 12px; padding: 6px; }
+.gov-add { width: auto; flex: none; margin: 0; min-height: 35px; padding-block: 4px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.gov-bar { align-items: center; } .gov-bar > span { padding-top: 0; } .gov-bar .chips { padding: 2px 0; align-items: center; }
+@media (max-width: 640px) { .gov-bar { align-items: stretch; } }

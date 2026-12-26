@@ -88,7 +88,7 @@ router.get('/api/me', wrap((req) => {
   return {
     user: { id: u.id, username: u.username, name: u.name, emp_no: u.emp_no || null, is_admin: !!u.is_admin, is_accountant: !!u.is_accountant, bank_cost: !!(u.is_admin || u.bank_cost), main: !!u.main,
       sections: SECTIONS.map((s) => s.key).filter((k) => hr.canSee(u, k)) },
-    sections: SECTIONS, built: BUILT, ship: ship.SHIP,
+    sections: SECTIONS, built: BUILT, ship: ship.SHIP, govs: orders.GOVS,
     attendance: u.id ? { open: open ? { in_at: open.in_at } : null } : null,
     brand: settings.get('brand_name') || 'Hotan Express',
     today: cairoDay(),

@@ -21,7 +21,12 @@ function govChips(box, govs, set, reload) {
   // محافظة متعلّم عليها وخلصت أوردراتها بتفضل ظاهرة بصفر
   govs = [...govs, ...[...set].filter((g) => !govs.some((x) => (x.gov || '-') === g)).map((g) => ({ gov: g === '-' ? '' : g, n: 0 }))];
   box.innerHTML = `<button data-g="" class="${set.size ? '' : 'on'}">كل المحافظات</button>` + govs.map((g) => `<button data-g="${esc(g.gov || '-')}" class="${set.has(g.gov || '-') ? 'on' : ''}">${esc(g.gov || 'المحافظة ناقصة')} <i>${num(g.n)}</i></button>`).join('');
-  box.onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; if (!g) set.clear(); else if (!set.delete(g)) set.add(g); reload().catch((er) => toast(er.message, true)); };
+  // كل المحافظات موجودة دايمًا في القايمة، حتى اللي مالهاش أوردرات دلوقتي
+  const rest = META.govs.filter((g) => !govs.some((x) => x.gov === g));
+  if (rest.length) box.insertAdjacentHTML('beforeend', `<select class="gov-add" aria-label="اختار محافظة"><option value="">اختار محافظة…</option>${rest.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select>`);
+  const go = () => reload().catch((er) => toast(er.message, true));
+  box.onchange = (e) => { if (e.target.value) { set.add(e.target.value); go(); } };
+  box.onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; if (!g) set.clear(); else if (!set.delete(g)) set.add(g); go(); };
 }
 const officeOpts = (l, first) => `<option value="">${first}</option>` + l.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('');
 const keepSel = (el, html) => { const v = el.value; el.innerHTML = html; if ([...el.options].some((o) => o.value === v)) el.value = v; };
