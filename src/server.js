@@ -325,19 +325,6 @@ function setSystem(p, system) {
   db.prepare('UPDATE products SET order_system=?, order_system_at=? WHERE id=?').run(to, new Date().toISOString(), p.id);
   log('info', `«${p.name}»: أوردراته الجديدة هتتسجل في ${to === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'}`);
 }
-app.post('/api/products/:id/system', wrap((req) => {
-  const p = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
-  if (!p) throw new Error('المنتج مش موجود');
-  if (!['empire', 'hotan'].includes(req.body.system)) throw new Error('اختيار سيستم الأوردرات غلط');
-  const br = req.body.branch;
-  if (br !== undefined) {
-    if (req.body.system !== 'hotan' || !HOTAN_BRANCHES.includes(br)) throw new Error('اختار فرع HOTAN OPERATION');
-    db.prepare('UPDATE products SET hotan_branch=? WHERE id=?').run(br, p.id);
-  }
-  setSystem(p, req.body.system);
-  if (br !== undefined && p.order_system === 'hotan') return { ok: true, message: 'اتحفظ ✅' };
-  return { ok: true, message: `أوردرات «${p.name}» الجديدة هتتسجل في ${req.body.system === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'} ✅` };
-}));
 app.post('/api/products/:id/mode', wrap((req) => {
   const mode = req.body.mode;
   if (!['active', 'analyze_only', 'off'].includes(mode)) throw new Error('وضع غير معروف');

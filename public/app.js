@@ -393,7 +393,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
-      <div class="sys-pick"><span>🧾 أوردراته تتسجل في</span><div class="modes two">${[['empire', 'Stores Empire'], ['hotan', 'HOTAN OPERATION']].map(([k, t]) => `<button data-system="${k}" class="${(p.order_system === 'hotan' ? 'hotan' : 'empire') === k ? 'on' : ''}" translate="no">${t}</button>`).join('')}</div>${p.order_system === 'hotan' ? `<div class="modes sys-br">${Object.entries(HB).map(([k, [i, t]]) => `<button data-hbranch="${k}" class="${p.hotan_branch === k ? 'on' : ''}">${i} ${t}</button>`).join('')}</div>${p.hotan_branch ? '' : '<div class="mode-hint warn-txt">⚠️ اختار فرع HOTAN OPERATION</div>'}` : ''}</div>
+      <div class="mode-hint sys-line"><span>🧾 أوردراته تتسجل في</span>: <b translate="no">${p.order_system === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'}</b>${p.order_system === 'hotan' && HB[p.hotan_branch] ? ` · <b>${HB[p.hotan_branch].join(' ')}</b>` : ''}</div>${p.order_system === 'hotan' && !HB[p.hotan_branch] ? '<div class="mode-hint warn-txt">⚠️ اختار فرع HOTAN OPERATION من «تعديل»</div>' : ''}
       ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint warn-txt">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
@@ -677,16 +677,6 @@ $('#products').addEventListener('click', async (e) => {
   const p = products.find((x) => String(x.id) === id);
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.system) {
-    if (b.classList.contains('on')) return;
-    await act(null, () => api(`/products/${id}/system`, { body: { system: b.dataset.system } }));
-    return loadHome();
-  }
-  if (b.dataset.hbranch) {
-    if (b.classList.contains('on')) return;
-    await act(null, () => api(`/products/${id}/system`, { body: { system: 'hotan', branch: b.dataset.hbranch } }));
-    loadBranchBar(); return loadHome();
-  }
   if (b.dataset.mode) {
     await act(null, () => api(`/products/${id}/mode`, { body: { mode: b.dataset.mode } }), MODES[b.dataset.mode].label);
     loadHome();

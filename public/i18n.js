@@ -774,6 +774,7 @@
     'البضاعة بتاعته والصادر بتاعه في الحسابات هيتمسحوا': 'its stock and its expense in accounts will be deleted',
     'ولو ليها صادر في الحسابات هيتمسح معاها': 'and its expense in accounts will be deleted too',
     'ولو إعلانها شغال هيتوقف كمان': 'and its live ad will be paused too',
+    'اختار فرع HOTAN OPERATION من': 'Choose a HOTAN OPERATION branch from',
     'خيارات الكود وتعليمات Codex': 'Code options and Codex instructions', 'خيارات الكود': 'Code options', 'اسألني': 'Ask me', 'يختار هو': 'AI chooses', 'من الملفات': 'From files', 'المقترح': 'Recommended',
     'اختار لكل خانة': 'Choose for each field', 'وبعدين انسخ التعليمات وابعتها لـ Codex أو Claude مع صور وملفات المنتجات': 'then copy the instructions and send them to Codex or Claude with the product images and files',
     'مطلوبة منك': 'required from you', 'على حسب فهمه للمنتج': 'based on its understanding of the product', 'من صفحة': 'from the page', 'شوف التعليمات': 'View instructions', 'احفظ وانسخ التعليمات': 'Save and copy instructions',
