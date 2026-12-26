@@ -347,6 +347,49 @@ async function pushNew() {
   return running;
 }
 
+// ───── أوردرات اتسجلت في HOTAN OPERATION قبل اختيار السيستم لكل منتج، وصاحب المشروع عايزها هنا كمان (مرة واحدة) ─────
+const ALSO_HERE = ['#3249', '#3250', '#3251', '#3252'];
+async function ensureAlso() {
+  const left = ALSO_HERE.filter((n) => !getState('se_also_' + n));
+  if (!left.length || settings.get('se_enabled') !== '1' || !settings.get('se_username') || !settings.get('se_password')) return null;
+  if (running) await running.catch(() => {});
+  if (running) return null; // لفة تانية بدأت — المرة الجاية
+  running = (async () => {
+    const lines = [];
+    for (const name of left) {
+      const row = db.prepare('SELECT * FROM shopify_orders WHERE name=?').get(name);
+      if (!row) continue;
+      try {
+        const e = db.prepare('SELECT * FROM empire_orders WHERE order_id=?').get(row.order_id);
+        if (row.cancelled) lines.push(`${name}: ملغي على Shopify — متسجلش`);
+        else if (e && ['done', 'found'].includes(e.status)) lines.push(`${name}: كان متسجل بالفعل${e.invoice_id ? ` — فاتورة ${e.invoice_id}` : ''}`);
+        else {
+          // ممكن الفاتورة اتعملت والسيرفر قفل قبل ما يسجل: ندوّر على «Shopify #رقم» الأول علشان متتكررش
+          const tr = require('./tracking');
+          const f = await tr.findInvoice(row);
+          if (f && new RegExp(`Shopify\\s*${name}(?!\\d)`).test(f.inv.personal_note || '')) {
+            tr.save(row.order_id, f.inv, f.branch);
+            db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, updated_at) VALUES (?,?,'done',?,?,datetime('now'))
+              ON CONFLICT(order_id) DO UPDATE SET status='done', invoice_id=excluded.invoice_id, error=NULL, updated_at=excluded.updated_at`).run(row.order_id, name, String(f.inv.serial_number || f.inv.id), row.amount);
+            lines.push(`${name}: كان متسجل بالفعل — فاتورة ${f.inv.serial_number || f.inv.id}`);
+          } else {
+            const ok = await one(row, {});
+            const now = db.prepare('SELECT invoice_id, error FROM empire_orders WHERE order_id=?').get(row.order_id);
+            lines.push(ok ? `${name}: اتسجل دلوقتي ✅${now.invoice_id ? ` — فاتورة ${now.invoice_id}` : ''}` : `${name}: ⚠️ متسجلش — ${now.error}`);
+          }
+        }
+        setState('se_also_' + name, '1');
+      } catch (er) { log('warn', `Stores Empire ${name}: ${er.message} — هجرب تاني`); }
+    }
+    if (lines.length) {
+      log('info', 'مراجعة أوردرات HOTAN OPERATION في Stores Empire: ' + lines.join(' · '));
+      await require('../clients/telegram').send(`🧾 أوردرات HOTAN OPERATION في Stores Empire:\n${lines.map((l) => '• ' + l).join('\n')}`, { cat: 'empire' }).catch(() => {});
+    }
+    return lines;
+  })().finally(() => { running = null; });
+  return running;
+}
+
 async function one(row, cache) {
   const tg = require('../clients/telegram');
   const up = db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, error, tries, updated_at) VALUES (?,?,?,?,?,?,?,datetime('now'))
@@ -495,4 +538,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { systemOf, onlyHotan, checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
+module.exports = { ensureAlso, systemOf, onlyHotan, checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };

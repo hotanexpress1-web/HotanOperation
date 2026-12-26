@@ -1,24 +1,20 @@
 // ═══════════ تأكيد الأوردرات ═══════════
-let KV = 'queue', KROWS = [], kSeq = 0, kTimer = null;
+let KV = 'queue', KROWS = [], kSeq = 0, kTimer = null; const KG = new Set();
 const KVIEWS = [['queue', 'لم يتم التأكيد'], ['no_answer', 'لا يرد'], ['closed', 'مغلق'], ['cancelled', 'لاغي'], ['confirmed', 'تم التأكيد']];
-$('#kViews').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { KV = b.dataset.v; $('#kGov').value = ''; loadConfirm().catch((er) => toast(er.message, true)); } });
-$('#kGov').addEventListener('change', () => loadConfirm().catch((e) => toast(e.message, true)));
+$('#kViews').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { KV = b.dataset.v; loadConfirm().catch((er) => toast(er.message, true)); } });
 $('#kSearch').addEventListener('input', () => { clearTimeout(kTimer); kTimer = setTimeout(() => loadConfirm().catch((e) => toast(e.message, true)), 250); });
 $('#kMore').addEventListener('click', (e) => act(e.currentTarget, () => loadConfirm(true)));
 // الأوردرات الجديدة واللي ميعادها جه تظهر لوحدها (لو الموظف مش فاتح نافذة ومش نازل تحت)
 setInterval(() => { if (curTab === 'confirm' && ME && !document.hidden && !$('dialog[open]') && KROWS.length <= 60) loadConfirm().catch(() => {}); }, 60000);
 
 async function loadConfirm(more = false) {
-  const seq = ++kSeq, gov = $('#kGov').value;
+  const seq = ++kSeq, gov = [...KG].join(',');
   const r = await api('/confirm?' + new URLSearchParams({ view: KV, gov, q: $('#kSearch').value.trim(), offset: more ? KROWS.length : 0 }));
   if (seq !== kSeq) return;
   KROWS = more ? [...KROWS, ...r.rows.filter((x) => !KROWS.some((y) => y.id === x.id))] : r.rows;
   $('#kHint').textContent = `«لا يرد» و«مغلق» بيرجعوا هنا بعد ${num(r.recall_hours, 1)} ساعة`;
   $('#kViews').innerHTML = KVIEWS.map(([k, t]) => `<button data-v="${k}" class="${k === KV ? 'on' : ''}">${t} <i>${num(r.counts[k])}</i></button>`).join('');
-  const opts = r.govs.map((g) => ({ v: g.gov || '-', t: g.gov || 'المحافظة ناقصة', n: g.n }));
-  if (gov && !opts.some((o) => o.v === gov)) opts.push({ v: gov, t: gov === '-' ? 'المحافظة ناقصة' : gov, n: 0 });
-  $('#kGov').innerHTML = '<option value="">كل المحافظات</option>' + opts.map((o) => `<option value="${esc(o.v)}">${esc(o.t)} (${num(o.n)})</option>`).join('');
-  $('#kGov').value = gov;
+  govChips($('#kGovs'), r.govs, KG, loadConfirm);
   $('#kList').innerHTML = KROWS.map(confirmCard).join('') || '<div class="empty">مفيش أوردرات هنا</div>';
   $('#kMore').classList.toggle('hidden', KROWS.length >= r.counts[KV]);
 }

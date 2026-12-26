@@ -18,7 +18,8 @@ function pickTable(box, rows, { count, warn } = {}) {
 }
 // فلتر أكتر من محافظة
 function govChips(box, govs, set, reload) {
-  for (const g of [...set]) if (!govs.some((x) => (x.gov || '-') === g)) set.delete(g);
+  // محافظة متعلّم عليها وخلصت أوردراتها بتفضل ظاهرة بصفر
+  govs = [...govs, ...[...set].filter((g) => !govs.some((x) => (x.gov || '-') === g)).map((g) => ({ gov: g === '-' ? '' : g, n: 0 }))];
   box.innerHTML = `<button data-g="" class="${set.size ? '' : 'on'}">كل المحافظات</button>` + govs.map((g) => `<button data-g="${esc(g.gov || '-')}" class="${set.has(g.gov || '-') ? 'on' : ''}">${esc(g.gov || 'المحافظة ناقصة')} <i>${num(g.n)}</i></button>`).join('');
   box.onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; if (!g) set.clear(); else if (!set.delete(g)) set.add(g); reload().catch((er) => toast(er.message, true)); };
 }

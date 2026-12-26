@@ -407,7 +407,7 @@ async function pollShopify() {
     const r = require('../jobs/analyze').saveOrders(orders);
     setState('ops_poll_at', startedAt);
     require('../op/orders').importShopify().catch((e) => require('../db').log('warn', 'فواتير Shopify: ' + e.message));
-    require('../jobs/empire').pushNew().catch((e) => require('../db').log('warn', 'Stores Empire: ' + e.message));
+    require('../jobs/empire').ensureAlso().catch((e) => require('../db').log('warn', 'Stores Empire: ' + e.message)).then(() => require('../jobs/empire').pushNew()).catch((e) => require('../db').log('warn', 'Stores Empire: ' + e.message));
     return r;
   })().finally(() => { polling = null; });
   return polling;

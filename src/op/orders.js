@@ -261,8 +261,10 @@ function confirmList({ view = 'queue', gov = '', q = '', offset = 0 } = {}) {
   }
   const base = s.length ? ' AND ' + s.join(' AND ') : '';
   const govs = db.prepare(`SELECT COALESCE(o.gov,'') gov, COUNT(*) n FROM op_orders o WHERE ${VIEWS[view]}${base} GROUP BY 1 ORDER BY n DESC`).all(view === 'queue' ? a : drop(a));
-  const g = gov ? " AND COALESCE(o.gov,'')=@gov" : '';
-  if (gov) a.gov = gov === '-' ? '' : String(gov);
+  // محافظة أو أكتر (بفاصلة) — «-» = المحافظة ناقصة
+  const want = String(gov || '').split(',').filter(Boolean).slice(0, 40);
+  const g = want.length ? ` AND COALESCE(o.gov,'') IN (${want.map((_, i) => '@gv' + i).join(',')})` : '';
+  want.forEach((x, i) => { a['gv' + i] = x === '-' ? '' : x; });
   const counts = db.prepare(`SELECT ${Object.entries(VIEWS).map(([k, w]) => `COALESCE(SUM(${w}),0) ${k}`).join(', ')} FROM op_orders o WHERE 1=1${base}${g}`).get(a);
   const p = view === 'queue' ? a : drop(a);
   // الأقدم الأول في الطابور، والأحدث الأول في الباقي

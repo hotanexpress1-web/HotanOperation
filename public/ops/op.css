@@ -331,3 +331,8 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 .nav { overflow-y: auto; }
 @media (max-width: 960px) { .nav { overflow-y: hidden; } }
 @media (max-width: 760px) { .d-two { grid-template-columns: 1fr; } .inl { flex: 1 1 100%; } .inl input { flex: 1; } }
+
+.gov-bar { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 2px; }
+.gov-bar > span { flex: none; font-weight: 700; font-size: 13.5px; padding-top: 8px; }
+.gov-bar .chips button.on { border-color: var(--accent); }
+@media (max-width: 640px) { .gov-bar { flex-direction: column; gap: 0; } .gov-bar .chips.wrap { flex-wrap: nowrap; max-width: 100%; } }
