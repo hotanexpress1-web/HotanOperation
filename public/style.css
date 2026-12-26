@@ -1027,6 +1027,62 @@ dialog.bk-dlg { width: min(760px, 100%); }
 
 /* اختيار سيستم الأوردرات في كارت المنتج */
 .sys-pick { margin-top: 10px; }
+.sys-br { margin-top: 6px; }
+.modes button.on[data-hbranch] { background: var(--accent-soft); color: var(--accent-text); }
+.def-geo { margin-bottom: 14px; }
+.def-geo summary { cursor: pointer; }
 .sys-pick > span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
 .modes.two { grid-template-columns: 1fr 1fr; }
 .modes button.on[data-system] { background: var(--accent); color: var(--on-color); }
+
+/* ───── لوحة الرفع: صورة كل ملف وبروجريس بار (public/upload.js) ───── */
+.up-box {
+  position: fixed; inset: auto auto 20px 20px; margin: 0; z-index: 90; width: min(360px, calc(100vw - 32px)); max-height: min(60vh, 460px); overflow: auto;
+  padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); text-align: start;
+}
+html[dir=ltr] .up-box { inset: auto 20px 20px auto; }
+.up-job + .up-job { border-top: 1px solid var(--line); }
+.up-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-md); }
+.up-head b { flex: 1; min-width: 0; }
+.up-pct { font-weight: var(--fw-bold); color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.up-job.ok .up-pct { color: var(--green); }
+.up-job.bad .up-head b { color: var(--red); }
+.up-list { padding: 6px 14px 10px; }
+.up-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.up-pic { position: relative; flex: none; width: 56px; height: 56px; border-radius: var(--radius-sm); overflow: hidden; background: var(--panel3); display: grid; place-items: center; }
+.up-pic img, .up-pic video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.up-pic .vbadge { position: absolute; bottom: 3px; inset-inline-start: 3px; background: rgba(0,0,0,.65); color: #fff; border-radius: 6px; font-size: 9px; padding: 1px 5px; }
+.up-main { flex: 1; min-width: 0; }
+.up-name { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-bar { height: 7px; margin: 6px 0 4px; border-radius: var(--radius-pill); background: var(--panel3); overflow: hidden; }
+.up-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .2s linear; }
+.up-job.ok .up-bar i { background: var(--green); }
+.up-job.bad .up-bar i { background: var(--red); }
+.up-job.saving .up-bar i { animation: up-pulse 1s ease-in-out infinite alternate; }
+@keyframes up-pulse { to { opacity: .45; } }
+.up-info { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.up-row.on .up-info span:first-child { color: var(--accent-text); font-weight: var(--fw-semibold); }
+@media (max-width: 960px) {
+  .up-box, html[dir=ltr] .up-box { inset: auto 16px calc(var(--bnav-h) + var(--safe-b) + 12px); width: auto; max-height: 45vh; }
+}
+@media (prefers-reduced-motion: reduce) { .up-bar i { transition: none; } .up-job.saving .up-bar i { animation: none; } }
+
+/* ───── صفحة افتراضيات المنتج + خيارات الكود ───── */
+#defaultsForm { display: block; columns: 2 340px; column-gap: 14px; }
+#defaultsForm fieldset { break-inside: avoid; margin-bottom: 22px; }
+#defaultsForm .actions { column-span: all; }
+.def-top { margin-top: 12px; }
+.co-all { align-items: center; margin-bottom: 8px; font-size: var(--fs-sm); }
+.co-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+.co-row .modes button { font-size: var(--fs-xs); min-height: 34px; padding: 6px 2px; }
+.modes button.on[data-co] { background: var(--accent); color: #fff; }
+.co-prev { margin: 14px 0; }
+.co-prev summary { cursor: pointer; margin-bottom: 8px; }
+.code-notes { display: grid; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); font-size: var(--fs-sm); line-height: 2.1; }
+.cn-need b { color: var(--orange); }
+.cn-chip { display: inline-flex; margin: 0 3px; border-radius: var(--radius-pill); background: var(--panel3); overflow: hidden; line-height: 1.6; }
+.cn-chip button { border: 0; background: none; color: var(--text); font: inherit; padding: 3px 10px; cursor: pointer; }
+.cn-chip button + button { padding-inline: 4px 10px; color: var(--muted); }
+.need { outline: 2px solid var(--orange) !important; outline-offset: 1px; }
+.guess { outline: 2px solid var(--purple); outline-offset: 1px; }
+@media (max-width: 560px) { .co-row { grid-template-columns: 1fr; gap: 5px; } }

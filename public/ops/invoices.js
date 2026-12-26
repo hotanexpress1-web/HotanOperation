@@ -3,6 +3,9 @@ let ITAB = 'inv', IMETA = null, IROWS = [];
 const IST = { new: ['لم يتم التأكيد', 'orange'], no_answer: ['لا يرد', 'purple'], closed: ['مغلق', 'red'], cancelled: ['لاغي', 'grey'], confirmed: ['تم التأكيد', 'green'], handed: ['اتسلم لمكتب', 'blue'] };
 // حالة الأوردر للعرض: موقف الشحن لو عند المكتب، و«اتطبع» لو قيد التحضير
 const stOf = (o) => (o.status === 'handed' && o.ship ? [META.ship[o.ship].t, META.ship[o.ship].c] : o.status === 'confirmed' && o.printed_at ? ['🖨 اتطبع — قيد التحضير', 'blue'] : IST[o.status] || [o.status, 'grey']);
+// فرع الأوردر (من منتجاته في لوحة الإعلانات)
+const HB = { products: '📦 المنتجات', furniture: '🛋 الأثاث', clothes: '👕 الملابس' };
+const brFlags = (o) => (o.branches || []).map((b) => `<span class="flag">${HB[b] || esc(b)}</span>`).join('');
 const reloadTab = () => Promise.resolve(TABS[curTab].load()).catch((e) => toast(e.message, true));
 const waLink = (p) => 'https://wa.me/2' + p;
 const whenTxt = (s) => `${new Date(toDate(s)).toLocaleDateString(HX_LOCALE, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' })} ${hm(s)}`;
@@ -13,7 +16,7 @@ let iTimer = null, iSeq = 0;
 const later = (fn) => () => { clearTimeout(iTimer); iTimer = setTimeout(() => fn().catch((e) => toast(e.message, true)), 250); };
 $('#iSearch').addEventListener('input', later(() => loadInvList()));
 $('#cSearch').addEventListener('input', later(() => loadCustomers()));
-['#iFrom', '#iTo', '#iSource', '#iStatus'].forEach((s) => $(s).addEventListener('change', later(() => loadInvList())));
+['#iFrom', '#iTo', '#iBranch', '#iSource', '#iStatus'].forEach((s) => $(s).addEventListener('change', later(() => loadInvList())));
 $('#iMore').addEventListener('click', (e) => act(e.currentTarget, () => loadInvList(true)));
 $('#iAdd').addEventListener('click', (e) => act(e.currentTarget, async () => { IMETA = await api('/invoice-meta'); invoiceForm(); }));
 $('#cAdd').addEventListener('click', () => customerForm());
@@ -26,7 +29,7 @@ async function loadInvoices() {
 }
 async function loadInvList(more = false) {
   const seq = ++iSeq;
-  const p = new URLSearchParams({ q: $('#iSearch').value.trim(), from: $('#iFrom').value, to: $('#iTo').value, source: $('#iSource').value, status: $('#iStatus').value, offset: more ? IROWS.length : 0 });
+  const p = new URLSearchParams({ q: $('#iSearch').value.trim(), from: $('#iFrom').value, to: $('#iTo').value, branch: $('#iBranch').value, source: $('#iSource').value, status: $('#iStatus').value, offset: more ? IROWS.length : 0 });
   const r = await api('/invoices?' + p);
   if (seq !== iSeq) return; // بحث أحدث سبقه
   IROWS = more ? [...IROWS, ...r.rows] : r.rows;
@@ -38,7 +41,7 @@ async function loadInvList(more = false) {
   $('#iList').innerHTML = IROWS.map((o) => {
     const [t, c] = stOf(o);
     return `<div class="oc ${o.status === 'new' ? 'res' : 'c-' + c}" data-inv="${o.id}" role="button" tabindex="0">
-      <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}<span class="ago">${whenTxt(o.created_at)}</span></div>
+      <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}${brFlags(o)}<span class="ago">${whenTxt(o.created_at)}</span></div>
       <div class="oc-cust"><span class="nm" translate="no">${esc(o.name)}</span><span class="amt">${money(o.total)}</span></div>
       <div class="oc-sub"><span dir="ltr">${esc(o.phone || '—')}</span> · ${esc(o.gov || '⚠️ المحافظة ناقصة')} · <span translate="no">${esc(o.address || '')}</span></div>
       <div class="oc-items" translate="no">${o.items.map((l) => `<span>${esc(itemTxt(l))} × ${num(l.qty)}</span>`).join('')}</div>

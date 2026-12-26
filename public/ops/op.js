@@ -39,6 +39,7 @@ async function api(path, opts = {}) {
   // السيرفر بيعيد التشغيل مع كل تحديث (ثواني): القراية بتستنى وتجرّب لوحدها، والحفظ مبيتكررش
   for (let i = 0; ; i++) {
     const last = init.method !== 'GET' || i >= 15;
+    if (opts.files) { res = await hxUpload('api' + path, opts.body, opts.files); break; } // رفع ببروجريس بار (upload.js)
     res = await fetch('api' + path, init).catch((e) => { if (last) throw new Error('السيرفر مردش — اتأكد من النت وجرّب تاني'); return null; });
     if (res && (last || ![502, 503, 504].includes(res.status))) break;
     await new Promise((ok) => setTimeout(ok, 1500));

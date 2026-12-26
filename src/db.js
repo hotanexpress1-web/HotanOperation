@@ -148,6 +148,7 @@ function CREATE_EXTRA() {
   add('products', 'unit_cost', 'REAL');
   add('products', 'se_branch', 'TEXT');                             // فرع Stores Empire اللي أوردراته بتتسجل فيه (فاضي = الافتراضي)
   add('products', 'order_system', 'TEXT');                          // أوردراته بتتسجل فين: فاضي/empire = Stores Empire · hotan = HOTAN OPERATION (/ops)
+  add('products', 'hotan_branch', 'TEXT');                          // فرع HOTAN OPERATION: products | furniture | clothes (لو order_system = hotan)
   add('products', 'order_system_at', 'TEXT');                       // وقت آخر اختيار (الأوردرات اللي قبله مبتتنقلش)
   add('products', 'deleted_at', 'TEXT');                            // السلة: وقت المسح (UTC) — بيتمسح نهائي بعد 30 يوم
   add('products', 'trash_shopify', 'TEXT');                         // 'active' لو صفحة Shopify اتحولت مسودة مع المسح (ترجع منشورة مع الاسترجاع)

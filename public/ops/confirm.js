@@ -3,13 +3,14 @@ let KV = 'queue', KROWS = [], kSeq = 0, kTimer = null; const KG = new Set();
 const KVIEWS = [['queue', 'لم يتم التأكيد'], ['no_answer', 'لا يرد'], ['closed', 'مغلق'], ['cancelled', 'لاغي'], ['confirmed', 'تم التأكيد']];
 $('#kViews').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { KV = b.dataset.v; loadConfirm().catch((er) => toast(er.message, true)); } });
 $('#kSearch').addEventListener('input', () => { clearTimeout(kTimer); kTimer = setTimeout(() => loadConfirm().catch((e) => toast(e.message, true)), 250); });
+$('#kBranch').addEventListener('change', () => loadConfirm().catch((e) => toast(e.message, true)));
 $('#kMore').addEventListener('click', (e) => act(e.currentTarget, () => loadConfirm(true)));
 // الأوردرات الجديدة واللي ميعادها جه تظهر لوحدها (لو الموظف مش فاتح نافذة ومش نازل تحت)
 setInterval(() => { if (curTab === 'confirm' && ME && !document.hidden && !$('dialog[open]') && !document.activeElement?.matches('.gov-add') && KROWS.length <= 60) loadConfirm().catch(() => {}); }, 60000);
 
 async function loadConfirm(more = false) {
   const seq = ++kSeq, gov = [...KG].join(',');
-  const r = await api('/confirm?' + new URLSearchParams({ view: KV, gov, q: $('#kSearch').value.trim(), offset: more ? KROWS.length : 0 }));
+  const r = await api('/confirm?' + new URLSearchParams({ view: KV, branch: $('#kBranch').value, gov, q: $('#kSearch').value.trim(), offset: more ? KROWS.length : 0 }));
   if (seq !== kSeq) return;
   KROWS = more ? [...KROWS, ...r.rows.filter((x) => !KROWS.some((y) => y.id === x.id))] : r.rows;
   $('#kHint').textContent = `«لا يرد» و«مغلق» بيرجعوا هنا بعد ${num(r.recall_hours, 1)} ساعة`;
@@ -23,7 +24,7 @@ function confirmCard(o) {
   const open = ['new', 'no_answer', 'closed'].includes(o.status) || !!o.cs_back;
   const b = (a, txt, cls = 'ghost') => `<button class="btn small ${cls}" data-act="${a}">${txt}</button>`;
   return `<div class="oc kc ${open ? 'res' : 'c-' + c}" data-id="${o.id}">
-    <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.tries ? `<span class="flag warn">${num(o.tries)} محاولة</span>` : ''}${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}<span class="ago">${whenTxt(o.created_at)}</span></div>
+    <div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${t}</span>${o.tries ? `<span class="flag warn">${num(o.tries)} محاولة</span>` : ''}${o.source === 'shopify' ? `<span class="flag" dir="ltr">🛒 ${esc(o.shopify_name)}</span>` : ''}${brFlags(o)}<span class="ago">${whenTxt(o.created_at)}</span></div>
     ${o.cs_back ? `<div class="oc-report">🚚 الأوردر عند مكتب الشحن والعميل «${t}» — كلّمه تاني${o.cs_state ? ` · آخر محاولة «${IST[o.cs_state][0]}» ${whenTxt(o.cs_at)}` : ''}</div>` : ''}
     ${o.shopify_cancelled && o.status === 'confirmed' ? '<div class="oc-report bad">⚠️ اتلغى على Shopify بعد التأكيد</div>' : ''}
     <div class="oc-cust"><span class="nm" translate="no">${esc(o.name)}</span><span class="amt">${money(o.total)}${o.prepaid ? ' <small>💳 مدفوع</small>' : ''}</span></div>

@@ -75,6 +75,7 @@
     <button data-tab="store" class="nav-sec"><svg class="ic"><use href="#i-store"/></svg><span>منتجات الموقع</span></button>
     <button data-tab="creatives" class="nav-sec"><svg class="ic"><use href="#i-creatives"/></svg><span>الكريتفات</span></button>
     <button data-tab="reports" class="nav-sec"><svg class="ic"><use href="#i-reports"/></svg><span>التقارير</span><i class="badge js-pending hidden"></i></button>
+    <button data-tab="defaults" class="nav-sec"><svg class="ic"><use href="#i-bank"/></svg><span>افتراضيات المنتج</span></button>
     <button data-tab="settings" class="nav-sec"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
     <button data-tab="logs" class="nav-sec"><svg class="ic"><use href="#i-logs"/></svg><span>السجل</span></button>
     <button id="moreBtn" class="nav-more" type="button"><svg class="ic"><use href="#i-more"/></svg><span>المزيد</span><i class="dot js-pending-dot hidden"></i></button>
@@ -269,6 +270,13 @@
       <div id="reports"></div>
     </section>
 
+    <!-- افتراضيات المنتج الجديد (الخانات نفسها بتتنسخ من نافذة المنتج — app.js) -->
+    <section data-page="defaults" class="hidden">
+      <div class="row-head"><div><h2>افتراضيات المنتج الجديد</h2><div class="muted">اللي تختاره هنا بيبقى متعبّي لوحده لما تعمل منتج جديد، وتقدر تغيّره في أي منتج. المنتجات الموجودة مبتتغيرش.</div></div></div>
+      <div class="actions def-top"><button type="button" class="btn" id="codeOptsBtn2">⚙️ خيارات الكود وتعليمات Codex</button></div>
+      <form id="defaultsForm" class="settings" novalidate></form>
+    </section>
+
     <!-- الإعدادات -->
     <section data-page="settings" class="hidden">
       <form id="settingsForm" class="settings">
@@ -401,12 +409,14 @@
     <div class="paste-box">
       <button type="button" class="btn small primary" id="pasteBtn">📋 لصق من Claude</button>
       <span>ابعت صور المنتج لـ Claude واطلب «كود المنتج»، انسخه ودوس هنا — كل الخانات هتتملى وتقدر تعدّل قبل الحفظ</span>
+      <button type="button" class="btn small" id="codeOptsBtn">⚙️ خيارات الكود وتعليمات Codex</button>
       <textarea id="pasteArea" class="hidden" placeholder="لو المتصفح مسمحش باللصق الأوتوماتيك: الصق الكود هنا (اضغط مطوّل ← لصق)"></textarea>
     </div>
+    <div id="codeNotes" class="code-notes hidden" role="status"></div>
     <label>اسم المنتج<input name="name" required></label>
     <div class="two">
       <label>الإعلان يودّي على
-        <select name="ad_goal"><option value="messages">💬 رسايل (ماسنجر/واتساب)</option><option value="website">🛒 موقع Shopify</option></select>
+        <select name="ad_goal"><option value="website">🛒 موقع Shopify</option><option value="messages">💬 رسايل (ماسنجر/واتساب)</option></select>
       </label>
       <label>لينك المنتج على Shopify<input name="shop_url" type="url" dir="ltr" placeholder="سيبه فاضي والسيستم هيعمل الصفحة على Shopify"></label>
     </div>
@@ -415,7 +425,8 @@
       <label>السعر قبل الخصم<input name="old_price"></label>
     </div>
     <label>تكلفة القطعة (ج) — للربح المتوقع في التقارير<input name="unit_cost" type="number" min="0" step="0.01" placeholder="مثلاً 120"></label>
-    <label>🧾 أوردراته تتسجل في سيستم<select name="order_system"><option value="empire">Stores Empire</option><option value="hotan">HOTAN OPERATION</option></select></label>
+    <label>🧾 أوردراته تتسجل في سيستم<select name="order_system" required><option value="" selected disabled hidden>— اختار السيستم —</option><option value="empire">Stores Empire</option><option value="hotan">HOTAN OPERATION</option></select></label>
+    <label>🏬 فرع HOTAN OPERATION<select name="hotan_branch" required><option value="" selected disabled hidden>— اختار الفرع —</option><option value="products">📦 المنتجات</option><option value="furniture">🛋 الأثاث</option><option value="clothes">👕 الملابس</option></select></label>
     <label>🧾 أوردراته تتسجل في فرع (Stores Empire)<select name="se_branch" required><option value="" selected disabled hidden>— اختار الفرع —</option><option value="0">الفرع الافتراضي (من الإعدادات)</option></select></label>
     <label>📣 الحساب الإعلاني والبيكسل<select name="meta_acc"><option value="">تلقائي (فيه مقاسات أو بيسأل عن الوزن ← ملابس، غير كده ← منتجات)</option><option value="1">👕 الملابس — الحساب والبيكسل القديم</option><option value="2">📦 المنتجات — Hotan Ads Products 1</option><option value="3">🛋 الأثاث (Furniture) — حساب وبيكسل لوحدهم</option></select></label>
     <label>الوصف (الخامة، المميزات)<textarea name="description" rows="2"></textarea></label>
@@ -495,6 +506,19 @@
 </dialog>
 
 <!-- بوب أب «!» في إعدادات الإشعارات: شرح النوع + مثال لشكل الرسالة على تليجرام -->
+<!-- خيارات الكود: كل خانة تتسأل عنها ولا Codex / Claude يختارها — والتعليمات الجاهزة للنسخ -->
+<dialog id="codeDialog" class="dlg">
+  <div class="dlg-form">
+    <div class="dlg-head"><h3>⚙️ خيارات الكود</h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <p class="hint">اختار لكل خانة، وبعدين انسخ التعليمات وابعتها لـ Codex أو Claude مع صور وملفات المنتجات.<br>🙋 اسألني: مطلوبة منك · 🤖 يختار هو: على حسب فهمه للمنتج · ⚙️ الافتراضي: من صفحة «افتراضيات المنتج»</p>
+      <div class="actions co-all"><span>الكل:</span><button type="button" class="btn small" data-coall="ask">🙋 اسألني</button><button type="button" class="btn small" data-coall="ai">🤖 يختار هو</button><button type="button" class="btn small ghost" data-coall="rec">↩️ المقترح</button></div>
+      <div id="codeOptsList"></div>
+      <details class="co-prev"><summary>شوف التعليمات</summary><textarea id="codePrompt" rows="12" readonly translate="no" dir="rtl"></textarea></details>
+    </div>
+    <div class="dlg-foot"><div class="actions"><button type="button" class="btn primary" id="codeCopy">📋 احفظ وانسخ التعليمات</button></div></div>
+  </div>
+</dialog>
 <dialog id="notifyDialog" class="dlg nd">
   <div class="dlg-form">
     <div class="dlg-head">
@@ -537,6 +561,7 @@
       <button data-tab="store"><svg class="ic"><use href="#i-store"/></svg><span>منتجات الموقع</span></button>
       <button data-tab="creatives"><svg class="ic"><use href="#i-creatives"/></svg><span>الكريتفات</span></button>
       <button data-tab="reports"><svg class="ic"><use href="#i-reports"/></svg><span>التقارير</span><i class="badge js-pending hidden"></i></button>
+      <button data-tab="defaults"><svg class="ic"><use href="#i-bank"/></svg><span>افتراضيات المنتج</span></button>
       <button data-tab="settings"><svg class="ic"><use href="#i-settings"/></svg><span>الإعدادات</span></button>
       <button data-tab="logs"><svg class="ic"><use href="#i-logs"/></svg><span>السجل</span></button>
       <button class="js-logout danger-txt" type="button"><svg class="ic"><use href="#i-logout"/></svg><span>خروج</span></button>
@@ -554,6 +579,7 @@
 </dialog>
 
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<script src="/upload.js"></script>
 <script src="/app.js"></script>
 <template id="bankSrc" data-src="/bank.js"></template>
 </body>

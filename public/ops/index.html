@@ -163,6 +163,7 @@
         <div class="stats" id="iTotals"></div>
         <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="iSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
           <input type="date" id="iFrom" class="w-auto" aria-label="من يوم" title="من يوم"><input type="date" id="iTo" class="w-auto" aria-label="لحد يوم" title="لحد يوم">
+          <select id="iBranch" class="w-auto" aria-label="الفرع"><option value="">كل الفروع</option><option value="products">📦 المنتجات</option><option value="furniture">🛋 الأثاث</option><option value="clothes">👕 الملابس</option></select>
           <select id="iSource" class="w-auto" aria-label="المصدر"><option value="">كل المصادر</option><option value="manual">الموظفين</option><option value="shopify">السيستم (Shopify)</option></select>
           <select id="iStatus" class="w-auto" aria-label="الحالة"><option value="">كل الحالات</option><option value="new">لم يتم التأكيد</option><option value="no_answer">لا يرد</option><option value="closed">مغلق</option><option value="confirmed">تم التأكيد</option><option value="handed">اتسلم لمكتب</option><option value="cancelled">لاغي</option></select></div>
         <div class="olist" id="iList"></div>
@@ -180,7 +181,8 @@
       <div class="row-head"><div><h2>تأكيد الأوردرات</h2><div class="muted" id="kHint"></div></div></div>
       <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="kGovs"></div></div>
       <div class="chips" id="kViews"></div>
-      <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="kSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div></div>
+      <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="kSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
+          <select id="kBranch" class="w-auto" aria-label="الفرع"><option value="">كل الفروع</option><option value="products">📦 المنتجات</option><option value="furniture">🛋 الأثاث</option><option value="clothes">👕 الملابس</option></select></div>
       <div class="olist" id="kList"><div class="empty">⏳ بيحمّل…</div></div>
       <div class="actions"><button class="btn ghost hidden" id="kMore">عرض المزيد</button></div>
     </section>
@@ -297,6 +299,7 @@
 </dialog>
 
 <div id="toast" popover="manual"></div>
+<script src="upload.js"></script>
 <script src="op.js"></script>
 <script src="invoices.js"></script>
 <script src="confirm.js"></script>

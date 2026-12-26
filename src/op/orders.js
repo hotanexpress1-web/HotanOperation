@@ -142,11 +142,15 @@ function cancel(user, id, reason) {
   return o;
 }
 const itemsOf = (id) => db.prepare('SELECT * FROM op_order_items WHERE order_id=? ORDER BY id').all(id);
-const viewOf = (o) => (o ? { ...o, code: code(o.no), items: itemsOf(o.id) } : null);
+// فرع الأوردر = فرع منتجاته في لوحة الإعلانات (ممكن أكتر من فرع لو الأصناف مختلفة)
+const BRANCHES = ['products', 'furniture', 'clothes'];
+const BR_SQL = `FROM op_order_items i JOIN op_products op ON op.id=i.product_id JOIN products p ON p.shopify_product_id=op.shopify_id WHERE p.hotan_branch IS NOT NULL AND p.order_system='hotan'`;
+const branchesOf = (id) => db.prepare(`SELECT DISTINCT p.hotan_branch b ${BR_SQL} AND i.order_id=?`).all(id).map((x) => x.b);
+const viewOf = (o) => (o ? { ...o, code: code(o.no), items: itemsOf(o.id), branches: branchesOf(o.id) } : null);
 const get = (id) => viewOf(db.prepare('SELECT * FROM op_orders WHERE id=?').get(id));
 const events = (id) => db.prepare('SELECT * FROM op_order_events WHERE order_id=? ORDER BY id DESC').all(id);
 
-function list({ q = '', source = '', status = '', from = '', to = '', offset = 0 } = {}) {
+function list({ q = '', source = '', branch = '', status = '', from = '', to = '', offset = 0 } = {}) {
   const where = [], a = {};
   q = str(q, 80);
   if (q) {
@@ -155,6 +159,7 @@ function list({ q = '', source = '', status = '', from = '', to = '', offset = 0
     else { where.push("(name LIKE @l ESCAPE '\\' OR shopify_name LIKE @l ESCAPE '\\' OR (@p IS NOT NULL AND (phone LIKE @p OR phone2 LIKE @p)))"); a.l = like(q); a.p = p && `%${p}%`; }
   }
   if (['manual', 'shopify'].includes(source)) { where.push('source=@source'); a.source = source; }
+  if (BRANCHES.includes(branch)) { where.push(`id IN (SELECT i.order_id ${BR_SQL} AND p.hotan_branch=@branch)`); a.branch = branch; }
   if (STATUS[status]) { where.push('status=@status'); a.status = status; }
   // الأيام بتوقيت القاهرة
   const f = cairoToUtc(from, '00:00'), t = cairoToUtc(to, '23:59');
@@ -248,7 +253,7 @@ function refreshShopify() {
 const recallHours = () => { const h = Number(settings.get('op_recall_hours')); return h >= 0 ? h : 2; };
 // طابور «لم يتم التأكيد» = الجديد + «لا يرد/مغلق» اللي عدّى عليهم المدة
 const QUEUE = "(o.status='new' OR (o.status IN ('no_answer','closed') AND o.status_at <= @cut) OR (o.cs_back=1 AND (o.cs_at IS NULL OR o.cs_at <= @cut)))";
-function confirmList({ view = 'queue', gov = '', q = '', offset = 0 } = {}) {
+function confirmList({ view = 'queue', branch = '', gov = '', q = '', offset = 0 } = {}) {
   const a = { cut: new Date(Date.now() - recallHours() * 3600000).toISOString().slice(0, 19).replace('T', ' ') };
   const VIEWS = { queue: QUEUE, no_answer: "(o.status='no_answer' OR (o.cs_back=1 AND o.cs_state='no_answer'))", closed: "(o.status='closed' OR (o.cs_back=1 AND o.cs_state='closed'))", cancelled: "o.status='cancelled'", confirmed: "o.status='confirmed'" };
   if (!VIEWS[view]) view = 'queue';
@@ -259,6 +264,7 @@ function confirmList({ view = 'queue', gov = '', q = '', offset = 0 } = {}) {
     if (m) { s.push('o.no=@no'); a.no = Number(m[1]); }
     else { s.push("(o.name LIKE @l ESCAPE '\\' OR o.shopify_name LIKE @l ESCAPE '\\' OR (@p IS NOT NULL AND (o.phone LIKE @p OR o.phone2 LIKE @p)))"); a.l = like(q); a.p = p && `%${p}%`; }
   }
+  if (BRANCHES.includes(branch)) { s.push(`o.id IN (SELECT i.order_id ${BR_SQL} AND p.hotan_branch=@branch)`); a.branch = branch; }
   const base = s.length ? ' AND ' + s.join(' AND ') : '';
   const govs = db.prepare(`SELECT COALESCE(o.gov,'') gov, COUNT(*) n FROM op_orders o WHERE ${VIEWS[view]}${base} GROUP BY 1 ORDER BY n DESC`).all(view === 'queue' ? a : drop(a));
   // محافظة أو أكتر (بفاصلة) — «-» = المحافظة ناقصة

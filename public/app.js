@@ -71,20 +71,23 @@ let seBranches = null; // فروع Stores Empire (id + الاسم)
 // ───── فلتر الفرع — مشترك بين الرئيسية والإعلانات، وبيتفتكر ─────
 // «all» = كل الفروع. الأزرار: كل الفروع + الفروع اللي فيها إعلانات شغالة (والفرع المختار حتى لو وقفت إعلاناته)
 let BRANCH = (() => { try { return localStorage.getItem('branch') || 'all'; } catch { return 'all'; } })();
+// فروع HOTAN OPERATION (ثابتة) — بتظهر جنب فروع Stores Empire
+const HB = { products: ['📦', 'المنتجات'], furniture: ['🛋', 'الأثاث'], clothes: ['👕', 'الملابس'] };
+const brName = (id) => (HB[id] ? `HOTAN · ${HX_T(HB[id][1])}` : id === 'hotan' ? 'HOTAN' : (seBranches || []).find((b) => String(b.id) === String(id))?.name || HX_T(`فرع ${id}`));
 const branchQ = () => (BRANCH === 'all' ? '' : '&branch=' + encodeURIComponent(BRANCH));
 async function loadBranchBar() {
   const list = await api('/ad-branches').catch(() => []);
   // أسماء الفروع من Stores Empire — مش بنستناها: الأزرار بتظهر بالأرقام وتتحدث لما الأسماء توصل
   if (!seBranches && !loadBranchBar.busy) loadBranchBar.busy = api('/empire/branches').then((r) => { seBranches = r; loadBranchBar(); renderBranchCamps(); }).catch(() => {});
-  const name = (id) => (seBranches || []).find((b) => String(b.id) === String(id))?.name || `فرع ${id}`;
   // كل الفروع: فروع Stores Empire كلها + أي فرع ليه منتجات (حتى لو مفيهوش إعلانات شغالة)
   const shown = [...list];
   for (const b of seBranches || []) if (!shown.some((x) => String(x.id) === String(b.id))) shown.push({ id: b.id, live: 0, products: 0 });
+  for (const id of Object.keys(HB)) if (!shown.some((x) => x.id === id)) shown.push({ id, live: 0, products: 0 });
   if (BRANCH !== 'all' && seBranches && !shown.some((b) => String(b.id) === BRANCH)) { BRANCH = 'all'; try { localStorage.setItem('branch', BRANCH); } catch {} }
   const total = list.reduce((n, b) => n + b.live, 0);
   const html = `<span class="range-lbl">🏬 الفرع:</span>
     <button data-branch="all" class="${BRANCH === 'all' ? 'on' : ''}">كل الفروع <small>${num(total)}</small></button>
-    ${shown.map((b) => `<button data-branch="${b.id}" class="${String(b.id) === BRANCH ? 'on' : ''}" title="${num(b.live)} إعلان شغال"><span translate="no">${esc(name(b.id))}</span> <small>${num(b.live)}</small></button>`).join('')}`;
+    ${shown.map((b) => `<button data-branch="${b.id}" class="${String(b.id) === BRANCH ? 'on' : ''}" title="${num(b.live)} إعلان شغال"><span translate="no">${esc(brName(b.id))}</span> <small>${num(b.live)}</small></button>`).join('')}`;
   $$('.js-branch').forEach((bar) => { bar.innerHTML = html; });
 }
 $$('.js-branch').forEach((bar) => bar.addEventListener('click', (e) => {
@@ -110,7 +113,7 @@ async function loadBranchCamps() {
 }
 function renderBranchCamps() {
   const d = BC.data; if (!d) return;
-  const name = (seBranches || []).find((b) => String(b.id) === BRANCH)?.name || `فرع ${BRANCH}`;
+  const name = brName(BRANCH);
   $('#bcName').textContent = name;
   const all = d.products.flatMap((p) => p.campaigns.map((c) => ({ p, c })));
   const nLive = all.filter((x) => bcLive(x.c)).length;
@@ -222,7 +225,7 @@ async function api(path, opts = {}) {
   const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {} };
   if (opts.body instanceof FormData) init.body = opts.body;
   else if (opts.body) { init.body = JSON.stringify(opts.body); init.headers['content-type'] = 'application/json'; }
-  const res = await fetch('/api' + path, init);
+  const res = await (opts.files ? hxUpload('/api' + path, opts.body, opts.files) : fetch('/api' + path, init)); // files = رفع ببروجريس بار (upload.js)
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/login') { showLogin(); throw new Error('سجّل دخول'); }
   if (!res.ok) throw new Error(data.error || 'حصل خطأ');
@@ -258,6 +261,7 @@ const TABS = {
   store: { t: 'منتجات الموقع', load: () => loadStoreProducts() },
   creatives: { t: 'الكريتفات', load: () => loadCreatives() },
   reports: { t: 'التقارير', load: () => loadReports() },
+  defaults: { t: 'افتراضيات المنتج', load: () => loadDefaults() },
   settings: { t: 'الإعدادات', load: () => loadSettings() },
   logs: { t: 'السجل', load: () => loadLogs() },
 };
@@ -271,7 +275,7 @@ function loadBankJs() {
     document.body.appendChild(s);
   });
 }
-const SECONDARY = ['bank', 'store', 'creatives', 'reports', 'settings', 'logs'];
+const SECONDARY = ['bank', 'store', 'creatives', 'reports', 'defaults', 'settings', 'logs'];
 let curTab = null;
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => { $('#moreSheet').close(); openTab(b.dataset.tab); }));
 $('#moreBtn').addEventListener('click', () => $('#moreSheet').showModal());
@@ -389,7 +393,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
-      <div class="sys-pick"><span>🧾 أوردراته تتسجل في</span><div class="modes two">${[['empire', 'Stores Empire'], ['hotan', 'HOTAN OPERATION']].map(([k, t]) => `<button data-system="${k}" class="${(p.order_system === 'hotan' ? 'hotan' : 'empire') === k ? 'on' : ''}" translate="no">${t}</button>`).join('')}</div></div>
+      <div class="sys-pick"><span>🧾 أوردراته تتسجل في</span><div class="modes two">${[['empire', 'Stores Empire'], ['hotan', 'HOTAN OPERATION']].map(([k, t]) => `<button data-system="${k}" class="${(p.order_system === 'hotan' ? 'hotan' : 'empire') === k ? 'on' : ''}" translate="no">${t}</button>`).join('')}</div>${p.order_system === 'hotan' ? `<div class="modes sys-br">${Object.entries(HB).map(([k, [i, t]]) => `<button data-hbranch="${k}" class="${p.hotan_branch === k ? 'on' : ''}">${i} ${t}</button>`).join('')}</div>${p.hotan_branch ? '' : '<div class="mode-hint warn-txt">⚠️ اختار فرع HOTAN OPERATION</div>'}` : ''}</div>
       ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint warn-txt">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
@@ -440,9 +444,8 @@ function ownCreative(p) {
     files.forEach((f) => fd.append('images', f));
     fd.append('headline', headline); fd.append('post_text', post);
     try {
-      const r = await fetch(`/api/products/${p.id}/own-creative`, { method: 'POST', body: fd });
-      const j = await r.json();
-      toast(j.message || j.error, !r.ok);
+      const j = await api(`/products/${p.id}/own-creative`, { body: fd, files });
+      toast(j.message);
     } catch (e) { toast(e.message, true); }
   };
   inp.click();
@@ -679,6 +682,11 @@ $('#products').addEventListener('click', async (e) => {
     await act(null, () => api(`/products/${id}/system`, { body: { system: b.dataset.system } }));
     return loadHome();
   }
+  if (b.dataset.hbranch) {
+    if (b.classList.contains('on')) return;
+    await act(null, () => api(`/products/${id}/system`, { body: { system: 'hotan', branch: b.dataset.hbranch } }));
+    loadBranchBar(); return loadHome();
+  }
   if (b.dataset.mode) {
     await act(null, () => api(`/products/${id}/mode`, { body: { mode: b.dataset.mode } }), MODES[b.dataset.mode].label);
     loadHome();
@@ -815,13 +823,11 @@ async function uploadMedia(id, files) {
   const out = [];
   if (imgs.length) {
     const fd = new FormData(); imgs.forEach((f) => fd.append('images', f));
-    toast('بيرفع الصور...');
-    try { const r = await api(`/products/${id}/images`, { body: fd }); out.push(`${r.uploaded} صورة`); } catch (x) { toast('الصور مترفعتش: ' + x.message, true); }
+    try { const r = await api(`/products/${id}/images`, { body: fd, files: imgs }); out.push(`${r.uploaded} صورة`); } catch (x) { if (x.cancelled) { toast(x.message, true); return out; } toast('الصور مترفعتش: ' + x.message, true); }
   }
   if (vids.length) {
     const fd = new FormData(); vids.forEach((f) => fd.append('videos', f));
-    toast(`بيرفع ${vids.length} فيديو... (ممكن ياخد دقايق — متقفلش الصفحة)`);
-    try { const r = await api(`/products/${id}/videos`, { body: fd }); out.push(`${r.uploaded} فيديو`); } catch (x) { toast('الفيديو مترفعش: ' + x.message + ' (mp4 أو mov، أقل من 500 ميجا)', true); }
+    try { const r = await api(`/products/${id}/videos`, { body: fd, files: vids }); out.push(`${r.uploaded} فيديو`); } catch (x) { if (x.cancelled) { toast(x.message, true); return out; } toast('الفيديو مترفعش: ' + x.message + ' (mp4 أو mov، أقل من 500 ميجا)', true); }
   }
   if (out.length) toast(`اترفع ${out.join(' و')} ✅`);
   return out;
@@ -833,9 +839,8 @@ async function uploadShop(id, files) {
   if (!imgs.length) { toast('المكان ده للصور بس (jpg / png / webp)', true); return []; }
   if (imgs.length > 15) { toast('15 صورة بالكتير في المرة الواحدة', true); return []; }
   const fd = new FormData(); imgs.forEach((f) => fd.append('images', f));
-  toast('بيرفع صور Shopify...');
   try {
-    const r = await api(`/products/${id}/shop-images`, { body: fd });
+    const r = await api(`/products/${id}/shop-images`, { body: fd, files: imgs });
     if (r.warn) toast('الصور اتحفظت بس متضافتش للصفحة، وهتتجرب تاني مع النشر: ' + r.warn, true);
     else toast(r.added ? 'اترفعت واتضافت لصفحة Shopify ✅' : 'اترفعت ✅ وهتنزل على الصفحة مع النشر');
     return [`${r.uploaded} صورة لـ Shopify`];
@@ -865,44 +870,104 @@ document.addEventListener('click', (e) => {
   $$('#geoList input').forEach((c) => { c.checked = b.dataset.geo === 'all'; }); geoSync();
 });
 
-// HOTAN OPERATION مالوش فروع: خانة فرع Stores Empire بتختفي ومبتبقاش مطلوبة (الفرع القديم بيفضل محفوظ لو رجعت)
+// خانة الفرع على حسب السيستم: فرع Stores Empire أو فرع HOTAN OPERATION (ولو السيستم لسه متختارش مفيش خانة فرع)
 function syncSystem(f) {
-  const hot = f.order_system.value === 'hotan', b = f.se_branch;
-  b.closest('label').classList.toggle('hidden', hot); b.disabled = hot; b.required = !hot;
+  for (const [n, k] of [['se_branch', 'empire'], ['hotan_branch', 'hotan']]) {
+    const on = f.order_system.value === k, b = f[n];
+    b.closest('label').classList.toggle('hidden', !on); b.disabled = !on; b.required = on;
+  }
 }
 $('#productForm').order_system.addEventListener('change', (e) => syncSystem(e.target.form));
 // فروع Stores Empire (اختيار فرع المنتج)
 async function loadSeBranches() {
   if (!seBranches) seBranches = await api('/empire/branches').catch(() => []);
   const sel = $('#productForm').se_branch;
-  if (sel.options.length > 2) return; // «اختار الفرع» + «الافتراضي» موجودين من الأول
-  for (const b of seBranches) sel.add(new Option(`${b.name} (${b.id})`, String(b.id)));
+  for (const x of [sel, $('#defaultsForm').se_branch]) {
+    if (!x || x.options.length > 2) continue; // «اختار الفرع» + «الافتراضي» موجودين من الأول
+    for (const b of seBranches) x.add(new Option(`${b.name} (${b.id})`, String(b.id)));
+  }
 }
 
 // ───── product dialog ─────
 const dlg = $('#productDialog');
-function openProduct(p) {
+// d = افتراضيات المنتج الجديد (صفحة «افتراضيات المنتج»)
+function openProduct(p, d = {}) {
   const f = $('#productForm');
   f.reset();
   $('#productErr').textContent = '';
   $('#productDialogTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
-  if (!f.order_system.value) f.order_system.value = 'empire';
+  if (!p) for (const [k, v] of Object.entries(d)) if (f.elements[k] && k !== 'geo_regions') f.elements[k].value = v;
+  if (p && !f.order_system.value) f.order_system.value = 'empire'; // القديم اللي متختارلوش = Stores Empire، والجديد لازم تختار
   syncSystem(f);
-  loadSeBranches().then(() => { f.se_branch.value = p?.se_branch || ''; });
+  loadSeBranches().then(() => { f.se_branch.value = (p || d).se_branch || ''; });
   loadGovs().then(() => {
-    let sel = []; try { sel = JSON.parse(p?.geo_regions || '[]'); } catch {}
+    let sel = []; try { sel = p ? JSON.parse(p.geo_regions || '[]') : d.geo_regions || []; } catch {}
     $$('#geoList input').forEach((c) => { c.checked = sel.includes(c.value); });
     f.querySelector(`[name=geo_mode][value=${sel.length ? 'some' : 'all'}]`).checked = true;
     geoSync();
   });
-  f.video_mode.value = p ? vMode(p) : 'generate';
+  f.video_mode.value = p ? vMode(p) : d.video_mode || 'generate';
   if (p) { try { f.qty_offers.value = JSON.parse(p.qty_offers || '[]').map((o) => `${o.qty} = ${o.total}`).join('\n'); } catch { f.qty_offers.value = ''; } }
   $('#pasteArea').classList.add('hidden'); $('#pasteArea').value = '';
   $('#newImgs').value = ''; $('#newVids').value = ''; $('#newShop').value = ''; picks.img = []; picks.vid = []; picks.shop = []; renderPicks();
-  $$('.filled', f).forEach((el) => el.classList.remove('filled'));
+  $$('.filled, .need, .guess', f).forEach((el) => el.classList.remove('filled', 'need', 'guess'));
+  CODE.def = p ? null : d; CODE.need = []; CODE.last = []; codeNotes();
   dlg.showModal();
+}
+
+// ───── صفحة «افتراضيات المنتج»: نفس خانات نافذة المنتج (منسوخة منها علشان أي اختيار جديد يظهر هنا كمان) ─────
+const DEF_GROUPS = [
+  ['📣 الإعلان', ['ad_goal', 'media_source', 'image_ad_mode', 'video_mode', 'creatives_per_day', 'budget_per_creative', 'meta_acc']],
+  ['💰 السعر والعروض', ['price', 'old_price', 'unit_cost', 'offer', 'qty_offers']],
+  ['🧾 الأوردرات', ['order_system', 'hotan_branch', 'se_branch']],
+  ['🎯 الاستهداف', ['age_min', 'age_max', 'genders', 'advantage_audience', 'interest_keywords']],
+  ['📏 بيانات المنتج', ['sizes', 'colors', 'ask_weight', 'description', 'creative_notes']],
+];
+function buildDefaults() {
+  const form = $('#defaultsForm'), src = $('#productForm');
+  if (form.children.length) return form;
+  for (const [title, names] of DEF_GROUPS) {
+    const fs = document.createElement('fieldset');
+    fs.innerHTML = `<legend>${title}</legend>`;
+    for (const n of names) {
+      const lab = src.elements[n].closest('label').cloneNode(true), el = lab.querySelector('[name]');
+      lab.classList.remove('hidden'); el.required = false; el.disabled = false; el.classList.remove('filled');
+      const ph = el.tagName === 'SELECT' && el.querySelector('option[disabled]');
+      if (ph) { ph.disabled = false; ph.hidden = false; ph.textContent = '— اختار كل مرة —'; }
+      fs.append(lab);
+    }
+    if (names.includes('genders')) fs.insertAdjacentHTML('beforeend', `<details class="def-geo"><summary>📍 المحافظات: <b id="defGeoN"></b></summary><div class="geo-list">${GOVS_LOCAL.map((g) => `<label><input type="checkbox" name="geo" value="${g.id}"> ${esc(g.ar)}</label>`).join('')}</div></details>`);
+    form.append(fs);
+  }
+  form.insertAdjacentHTML('beforeend', '<div class="actions sticky"><button class="btn primary">حفظ</button><button type="button" class="btn ghost" id="defReset">↩️ رجّع الأصلي</button></div>');
+  form.addEventListener('change', () => defSync(form));
+  $('#defReset').addEventListener('click', async (e) => {
+    if (!await uiConfirm('ترجّع كل الافتراضيات زي الأول؟', { ok: 'رجّعها' })) return;
+    if (await act(e.target, () => api('/product-defaults', { body: {} }))) loadDefaults();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(form)); delete body.geo;
+    body.geo_regions = $$('[name=geo]:checked', form).map((x) => x.value);
+    if (await act(e.submitter, () => api('/product-defaults', { body }))) loadDefaults();
+  });
+  return form;
+}
+function defSync(form) {
+  for (const [n, k] of [['se_branch', 'empire'], ['hotan_branch', 'hotan']]) form[n].closest('label').classList.toggle('hidden', form.order_system.value !== k);
+  const n = $$('[name=geo]:checked', form).length;
+  $('#defGeoN').textContent = n ? `${n} محافظة` : 'مصر كلها';
+}
+async function loadDefaults() {
+  const d = await api('/product-defaults'), form = buildDefaults();
+  form.reset();
+  const put = () => { for (const [k, v] of Object.entries(d)) if (form.elements[k] && k !== 'geo_regions') form.elements[k].value = v; };
+  put();
+  $$('[name=geo]', form).forEach((x) => { x.checked = (d.geo_regions || []).includes(x.value); });
+  defSync(form);
+  loadSeBranches().then(() => { if (d.se_branch) form.se_branch.value = d.se_branch; });
 }
 
 // ───── 📋 لصق كود المنتج من Claude: بيملى كل الخانات، وإنت تراجع وتعدّل قبل «حفظ» ─────
@@ -921,17 +986,28 @@ function fillProduct(j) {
   const ALIAS = { title: 'name', notes: 'creative_notes', interests: 'interest_keywords', cost: 'unit_cost', compare_at_price: 'old_price', gender: 'genders', video: 'video_enabled', media: 'media_source', image_ads: 'image_ad_mode', video_source: 'video_mode' };
   const list = (v, sep) => (Array.isArray(v) ? v.join(sep) : v);
   let n = 0;
+  const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+  // منتج جديد واتلصق كود تاني فوق الأول: خانات الكود القديم ترجع للافتراضي علشان المنتجين ميتلخبطوش
+  if (CODE.def) for (const k of CODE.last) {
+    if (k === 'geo_regions') { j = { geo_regions: CODE.def.geo_regions || [], ...j }; continue; }
+    const el = f.elements[k], base = CODE.def[k];
+    el.value = base ?? (el.tagName === 'SELECT' ? ([...el.options].find((o) => o.defaultSelected) || el.options[0]).value : el.defaultValue);
+  }
+  $$('.filled, .need, .guess', f).forEach((el) => el.classList.remove('filled', 'need', 'guess'));
+  CODE.last = [];
   for (let [k, v] of Object.entries(j)) {
     k = ALIAS[k] || k;
-    if (v === null || v === undefined || k === 'id') continue;
+    if (k === 'id' || k === 'ask' || k === 'guessed') continue;
+    if (blank(v) && !(k === 'geo_regions' && CODE.def)) continue; // الفاضي بيسيب الافتراضي (أو اللي مكتوب) زي ما هو
     if (k === 'geo_regions') {
-      const arr = Array.isArray(v) ? v : [];
+      const arr = blank(v) ? CODE.def.geo_regions || [] : Array.isArray(v) ? v : [];
       const ids = arr.map((x) => (GOVS_LOCAL.find((g) => g.id === x || g.ar === x) || {}).id).filter(Boolean);
       loadGovs().then(() => {
         $$('#geoList input').forEach((c) => { c.checked = ids.includes(c.value); });
         f.querySelector(`[name=geo_mode][value=${ids.length ? 'some' : 'all'}]`).checked = true;
         geoSync();
       });
+      CODE.last.push(k);
       n++; continue;
     }
     // الكود القديم: video_enabled → اختيار «الفيديو» (لو الكود مفيهوش video_mode)
@@ -945,10 +1021,21 @@ function fillProduct(j) {
     if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === String(v))) continue;
     el.value = String(v);
     el.classList.add('filled');
+    CODE.last.push(k);
     n++;
   }
   // لو فيه لينك Shopify أو الهدف موقع
+  syncSystem(f);
   if (!n) throw new Error('الكود مفيهوش ولا خانة أعرفها');
+  // ask = محتاج منك · guessed = اختيار الذكاء. الكود القديم من غير ask: السعر والتكلفة لو جم فاضيين
+  const arrOf = (v) => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 30).map((x) => ALIAS[x] || x);
+  const ask = new Set(arrOf(j.ask));
+  for (const k of ['price', 'unit_cost']) if (k in j && blank(j[k])) ask.add(k);
+  const isField = (k) => CODE_FIELDS.some((c) => c[0] === k);
+  // اللي اتملى خلاص مش محتاج سؤال. الكلام اللي مش اسم خانة (زي «مدة الضمان») بيتعرض تنبيه بس
+  CODE.need = [...ask].filter((k) => !isField(k) || (k !== 'geo_regions' && !f.elements[k].value.trim()));
+  CODE.guess = arrOf(j.guessed).filter((k) => isField(k) && CODE.last.includes(k));
+  codeNotes();
   return n;
 }
 async function doPaste(text) {
@@ -956,8 +1043,123 @@ async function doPaste(text) {
   $('#pasteArea').classList.add('hidden');
   $('#productErr').textContent = '';
   toast(`📋 اتملى ${n} خانة (متعلّمين بالأخضر) — راجع وعدّل اللي محتاجه وبعدين دوس «حفظ»`);
-  $('#productForm [name=name]').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  (CODE.need.length || CODE.guess.length ? $('#codeNotes') : $('#productForm [name=name]')).scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
+
+// ───── خيارات الكود: كل خانة «اسألني» أو «يختار هو» أو «الافتراضي» ─────
+// [الخانة، اسمها، المقترح، حقيقة؟ (مينفعش تتخمن — يا من الملفات يا سؤال)، شكلها في الكود، الشرح]
+const CODE_FIELDS = [
+  ['name', 'اسم المنتج', 'ai', 0, '', 'اسم واضح فيه نوع المنتج وأهم ميزة.'],
+  ['price', 'السعر', 'ask', 0, '', 'سعر البيع للزبون بالجنيه، رقم بس.'],
+  ['old_price', 'السعر قبل الخصم', 'ai', 1, '', 'السعر قبل الخصم، لو فيه خصم حقيقي بس.'],
+  ['unit_cost', 'تكلفة القطعة', 'ask', 1, '', 'السعر اللي القطعة بتقف علينا بيه، رقم من غير علامات تنصيص.'],
+  ['description', 'الوصف', 'ai', 0, '', 'الخامة، الأبعاد أو المقاس، عدد القطع واللي داخل في السعر، المميزات. وللأثاث كمان: نوع الخشب والقماش والسفنج، الأبعاد بالسم (طول × عرض × ارتفاع)، أقصى حمولة، التركيب، الضمان، مدة التصنيع والتوصيل.'],
+  ['creative_notes', 'تعليمات الكريتف', 'ai', 0, '', 'أهم خانة. المنتج بيتستخدم أو بيتلبس أو بيتحط فين، لمين، بيحل مشكلة إيه، حجمه الحقيقي جنب الحاجات اللي حواليه، وإيه اللي لازم يبان في الصورة أو مايتغيرش (الشكل، اللون، عدد الأجزاء).'],
+  ['offer', 'العرض الحالي', 'ai', 1, '', 'عرض حقيقي موجود دلوقتي بس.'],
+  ['qty_offers', 'عروض الكمية', 'ai', 1, [], 'لو فيه سعر للكمية، بالشكل ده: [{"qty": 2, "total": 850}]'],
+  ['sizes', 'المقاسات', 'ai', 1, [], 'لو فيه أكتر من مقاس للاختيار بس. المقاس الواحد يتكتب في description.'],
+  ['colors', 'الألوان', 'ai', 0, [], 'الألوان المتاحة بنفس ترتيب الصور.'],
+  ['ask_weight', 'سؤال الوزن', 'ai', 0, '0', '"1" لو هدوم والمقاس بيتحدد بالوزن، "0" لأي حاجة تانية.'],
+  ['age_min', 'السن من', 'ai', 0, 18, 'أصغر سن للجمهور، من 18 لـ 65.'],
+  ['age_max', 'السن لحد', 'ai', 0, 45, 'أكبر سن للجمهور، من 18 لـ 65.'],
+  ['genders', 'النوع', 'ai', 0, 'all', '"all" الكل، "male" رجالة، "female" ستات.'],
+  ['geo_regions', 'المحافظات', 'def', 0, [], '[] لو التوصيل لمصر كلها، أو أسماء المحافظات بالعربي.'],
+  ['interest_keywords', 'الاهتمامات', 'ai', 0, [], 'من 4 لـ 8 اهتمامات فيسبوك بالإنجليزي مناسبة للمنتج.'],
+  ['advantage_audience', 'نوع الاستهداف', 'def', 0, '0', '"0" استهداف دقيق، "1" فيسبوك يوسّع الجمهور (Advantage+).'],
+  ['ad_goal', 'الإعلان يودّي على', 'def', 0, 'website', '"website" موقع Shopify، "messages" رسايل ماسنجر أو واتساب.'],
+  ['order_system', 'سيستم الأوردرات', 'ask', 1, '', '"empire" يعني Stores Empire، "hotan" يعني HOTAN OPERATION.'],
+  ['hotan_branch', 'فرع HOTAN', 'ai', 0, '', 'لو السيستم hotan بس: "products" منتجات، "furniture" أثاث، "clothes" ملابس.'],
+  ['meta_acc', 'الحساب الإعلاني', 'ai', 0, '', '"1" ملابس، "2" منتجات، "3" أثاث.'],
+  ['media_source', 'صور الإعلانات', 'def', 0, 'generate', '"generate" Gemini يعمل صور جديدة، "own" صورنا زي ما هي (لو جاهزة للإعلان).'],
+  ['image_ad_mode', 'إعلانات الصور', 'def', 0, 'each', '"each" كل صورة إعلان، "carousel" كل الصور في إعلان واحد.'],
+  ['video_mode', 'الفيديو', 'def', 0, 'generate', '"generate" فيديو من الصور، "own" فيديوهاتنا، "both" الاتنين، "none" من غير فيديو.'],
+  ['creatives_per_day', 'كريتف في اليوم', 'def', 0, 5, 'رقم من 1 لـ 10.'],
+  ['budget_per_creative', 'ميزانية الإعلان', 'def', 0, 300, 'ميزانية كل إعلان بالجنيه في اليوم، رقم من 50 لفوق.'],
+];
+const CODE = { opts: {}, need: [], guess: [], last: [], def: null };
+const codeMode = (c) => CODE.opts[c[0]] || c[2];
+const codeLabel = (k) => CODE_FIELDS.find((c) => c[0] === k)?.[1];
+
+// التعليمات اللي بتتبعت لـ Codex / Claude — على حسب الاختيارات
+function codePrompt() {
+  const used = CODE_FIELDS.filter((c) => codeMode(c) !== 'def');
+  const shape = Object.fromEntries(used.map((c) => [c[0], c[4]]));
+  const line = (c) => `* ${c[0]}: ${c[5]}`;
+  const ask = used.filter((c) => codeMode(c) === 'ask'), ai = used.filter((c) => codeMode(c) === 'ai');
+  const fact = ai.filter((c) => c[3]), free = ai.filter((c) => !c[3]);
+  return `عندي منتجات، وعايزك تجهّز تفاصيل كل منتج عشان أعمل بيها إعلانات فيسبوك وصفحات بيع على Shopify في مصر.
+اقرا كل الصور والملفات والتفاصيل اللي معاك عن كل منتج، وطلّع لكل منتج عنوان برقمه واسمه، وتحته بلوك كود JSON لوحده بالشكل ده بالظبط:
+\`\`\`json
+${JSON.stringify({ ...shape, ask: [], guessed: [] }, null, 2)}
+\`\`\`
+القيم اللي في الشكل ده مثال للنوع بس، مش اختيار.
+${ask.length ? `
+🙋 خانات لازم تسألني عنها (لو إجابتها مكتوبة في الملفات خدها، غير كده سيبها فاضية وحط اسمها في "ask"):
+${ask.map(line).join('\n')}
+` : ''}${free.length ? `
+🤖 خانات اختارها إنت على حسب فهمك للمنتج، ومتسألنيش عنها (وحط اسم أي خانة خمّنتها في "guessed"):
+${free.map(line).join('\n')}
+` : ''}${fact.length ? `
+📄 خانات خدها من الملفات والصور بس، ولو مش موجودة سيبها فاضية ومتخمنش:
+${fact.map(line).join('\n')}
+` : ''}
+خانتين ثابتين:
+* ask: أسماء الخانات الفاضية اللي محتاجة إجابة مني، وممكن تزوّد معلومة ناقصة بالعربي زي "مدة الضمان". لو مفيش: [].
+* guessed: أسماء الخانات اللي اخترتها بفهمك من غير ما تكون مكتوبة. لو مفيش: [].
+
+القواعد:
+1. اكتب بالعامية المصرية، من غير مبالغة أو وعود مش حقيقية.
+2. ماتخترعش حقايق عن المنتج: الخامة والأبعاد والضمان والتكلفة والخصم. اللي مش عارفه منها سيبه بره الوصف وحطه في "ask".
+3. ماتغيرش أسماء الخانات وماتضيفش خانات جديدة. القيم اللي بين علامات تنصيص في الشرح تتكتب زي ما هي بالإنجليزي.
+4. تحت كل كود اكتب: «ناقص: …» بالمعلومات الناقصة، و«الصور: …» بأسماء صور المنتج بالترتيب.
+5. لو المنتجات كتير، طلّع 5 في كل رد وكمّل لما أقولك.
+6. في الآخر اسألني عن كل النواقص مرة واحدة، ولما أرد طلّع الأكواد المتعدلة كاملة.`;
+}
+function renderCodeOpts() {
+  $('#codeOptsList').innerHTML = CODE_FIELDS.map((c) => `<div class="co-row"><b>${c[1]}</b><div class="modes" role="group" aria-label="${c[1]}">${[['ask', '🙋 اسألني'], ['ai', c[3] ? '🤖 من الملفات' : '🤖 يختار هو'], ['def', '⚙️ الافتراضي']].map(([m, t]) => `<button type="button" data-co="${c[0]}:${m}" class="${codeMode(c) === m ? 'on' : ''}" aria-pressed="${codeMode(c) === m}">${t}</button>`).join('')}</div></div>`).join('');
+  $('#codePrompt').value = codePrompt();
+}
+for (const s of ['#codeOptsBtn', '#codeOptsBtn2']) $(s).addEventListener('click', (e) => act(e.currentTarget, async () => {
+  try { CODE.opts = JSON.parse((await api('/settings')).code_opts) || {}; } catch (x) { if (!(x instanceof SyntaxError)) throw x; }
+  renderCodeOpts(); $('#codeDialog').showModal();
+}));
+$('#codeDialog').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-co]'), all = e.target.closest('[data-coall]');
+  if (b) { const [k, m] = b.dataset.co.split(':'); CODE.opts[k] = m; }
+  else if (all) CODE.opts = all.dataset.coall === 'rec' ? {} : Object.fromEntries(CODE_FIELDS.map((c) => [c[0], all.dataset.coall]));
+  else return;
+  const top = $('#codeDialog .dlg-body').scrollTop; renderCodeOpts(); $('#codeDialog .dlg-body').scrollTop = top;
+});
+$('#codeCopy').addEventListener('click', async (e) => {
+  const btn = e.currentTarget, text = codePrompt();
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { // المتصفح مسمحش: نفتح النص متعلّم عليه
+    ok = false; $('.co-prev').open = true; $('#codePrompt').focus(); $('#codePrompt').select();
+  }
+  await act(btn, () => api('/settings', { body: { code_opts: JSON.stringify(CODE.opts) } }), ok ? 'اتنسخت ✅ — ابعتها لـ Codex مع صور وملفات المنتجات' : 'اتحفظت — انسخ النص المتعلّم عليه بإيدك');
+});
+
+// بعد اللصق: «محتاج منك» بالبرتقالي (مطلوبة قبل الحفظ، أو ✕ لو مش محتاجها) و«اختيار الذكاء» للمراجعة
+function codeNotes() {
+  const f = $('#productForm'), box = $('#codeNotes');
+  $$('.need, .guess', f).forEach((el) => el.classList.remove('need', 'guess'));
+  const field = (k) => (codeLabel(k) && f.elements[k]?.classList ? f.elements[k] : null);
+  CODE.need.forEach((k) => field(k)?.classList.add('need'));
+  CODE.guess.forEach((k) => field(k)?.classList.add('guess'));
+  const chip = (k, x) => `<span class="cn-chip"><button type="button" data-cngo="${esc(k)}">${esc(codeLabel(k) || k)}</button>${x ? `<button type="button" data-cnx="${esc(k)}" aria-label="مش محتاجها" title="مش محتاجها">✕</button>` : ''}</span>`;
+  box.innerHTML = (CODE.need.length ? `<div class="cn-need"><b>🙋 محتاج منك:</b> ${CODE.need.map((k) => chip(k, true)).join('')}</div>` : '')
+    + (CODE.guess.length ? `<div><b>🤖 اختيار الذكاء، راجعه:</b> ${CODE.guess.map((k) => chip(k)).join('')}</div>` : '');
+  box.classList.toggle('hidden', !box.innerHTML);
+}
+$('#codeNotes').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-cnx]'), go = e.target.closest('[data-cngo]');
+  if (x) { CODE.need = CODE.need.filter((k) => k !== x.dataset.cnx); codeNotes(); }
+  else if (go) { const el = $('#productForm').elements[go.dataset.cngo]; if (el?.focus) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }
+});
+$('#productForm').addEventListener('change', (e) => {
+  const k = e.target.name;
+  if (CODE.need.includes(k) && e.target.value.trim()) { CODE.need = CODE.need.filter((x) => x !== k); codeNotes(); }
+});
 $('#pasteBtn').addEventListener('click', async () => {
   let text = '';
   try { text = await navigator.clipboard.readText(); } catch {}
@@ -974,7 +1176,7 @@ $('#pasteArea').addEventListener('input', async (e) => {
   try { await doPaste(t); } catch (x) { $('#productErr').textContent = '⚠️ ' + x.message; }
 });
 $('#productForm').addEventListener('input', (e) => e.target.classList?.remove('filled'));
-$('#addProductBtn').addEventListener('click', () => openProduct(null));
+$('#addProductBtn').addEventListener('click', (e) => act(e.currentTarget, async () => { openProduct(null, await api('/product-defaults')); }));
 $('#productForm').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'save') return;
   e.preventDefault();
@@ -985,8 +1187,13 @@ $('#productForm').addEventListener('submit', async (e) => {
   const geoSome = body.geo_mode === 'some';
   const geoSel = $$('#geoList input:checked').map((c) => c.value);
   delete body.geo_mode; delete body.geo;
+  if (!body.order_system) { $('#productErr').textContent = '⚠️ اختار السيستم اللي أوردراته هتتسجل فيه'; f.order_system.focus(); return; }
+  if (body.order_system === 'hotan' && !body.hotan_branch) { $('#productErr').textContent = '⚠️ اختار فرع HOTAN OPERATION'; f.hotan_branch.focus(); return; }
   if (body.order_system !== 'hotan' && !body.se_branch) { $('#productErr').textContent = '⚠️ اختار فرع Stores Empire قبل الحفظ'; f.se_branch.focus(); return; }
   if (geoSome && !geoSel.length) { $('#productErr').textContent = '⚠️ اختار محافظة واحدة على الأقل، أو اختار «مصر كلها»'; return; }
+  // خانات الكود قال إنها محتاجاك ولسه فاضية (الفرع اللي مش ظاهر مش محسوب)
+  const miss = CODE.need.filter((k) => codeLabel(k) && f.elements[k]?.classList && !f.elements[k].disabled && !f.elements[k].value.trim());
+  if (miss.length) { $('#productErr').textContent = `⚠️ لسه محتاج منك: ${miss.map(codeLabel).join('، ')} — املاها، أو دوس ✕ جنبها فوق لو مش محتاجها`; f.elements[miss[0]].focus(); return; }
   body.geo_regions = geoSome ? geoSel : [];
   for (const k of ['creatives_per_day', 'budget_per_creative', 'age_min', 'age_max']) body[k] = Number(body[k]);
   body.unit_cost = body.unit_cost === '' ? null : Number(body.unit_cost);

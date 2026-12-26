@@ -97,24 +97,25 @@ const background = (name, fn) => (req, res) => {
   res.json({ ok: true, message: 'بدأ الشغل — النتيجة هتوصلك على تليجرام وفي السجل' });
 };
 
-// ───── فلتر الفرع (فرع Stores Empire بتاع المنتج — فاضي = الفرع الافتراضي) ─────
-const prodBranch = (p) => Number(p.se_branch) || Number(settings.get('se_branch')) || 0;
+// ───── فلتر الفرع: فرع Stores Empire (رقم، وفاضي = الافتراضي) أو فرع HOTAN OPERATION (products / furniture / clothes، و«hotan» = لسه متحددش) ─────
+const HOTAN_BRANCHES = ['products', 'furniture', 'clothes'];
+const prodBranch = (p) => (p.order_system === 'hotan' ? p.hotan_branch || 'hotan' : Number(p.se_branch) || Number(settings.get('se_branch')) || 0);
 // ?branch=3 ← شرط SQL على الكريتفات (عمود product_id) لمنتجات الفرع ده بس. «all» أو فاضي = من غير فلتر
 function branchSql(req, col = 'product_id') {
-  const b = Number(req.query.branch);
-  if (!b) return '';
-  const ids = db.prepare('SELECT id, se_branch FROM products').all().filter((p) => prodBranch(p) === b).map((p) => p.id);
+  const b = String(req.query.branch || '');
+  if (!b || b === 'all') return '';
+  const ids = db.prepare('SELECT id, se_branch, order_system, hotan_branch FROM products').all().filter((p) => String(prodBranch(p)) === b).map((p) => p.id);
   return ` AND ${col} IN (${ids.length ? ids.join(',') : '-1'})`;
 }
 // الفروع اللي ليها منتجات + عدد الإعلانات الشغالة في كل فرع
 app.get('/api/ad-branches', wrap(() => {
   const m = new Map();
-  for (const p of db.prepare("SELECT p.id, p.se_branch, (SELECT COUNT(*) FROM creatives c WHERE c.product_id=p.id AND c.status='live') live FROM products p WHERE p.deleted_at IS NULL").all()) {
+  for (const p of db.prepare("SELECT p.id, p.se_branch, p.order_system, p.hotan_branch, (SELECT COUNT(*) FROM creatives c WHERE c.product_id=p.id AND c.status='live') live FROM products p WHERE p.deleted_at IS NULL").all()) {
     const b = prodBranch(p); if (!b) continue;
     const x = m.get(b) || { id: b, live: 0, products: 0 };
     x.live += p.live; x.products++; m.set(b, x);
   }
-  return [...m.values()].sort((a, b) => b.live - a.live || a.id - b.id);
+  return [...m.values()].sort((a, b) => b.live - a.live || String(a.id).localeCompare(String(b.id)));
 }));
 
 // ───── نظرة عامة ─────
@@ -160,7 +161,7 @@ app.get('/api/overview', wrap((req) => {
 }));
 
 // ───── المنتجات ─────
-const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'order_system', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
+const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creatives_per_day', 'budget_per_creative', 'video_enabled', 'age_min', 'age_max', 'genders', 'ad_goal', 'shop_url', 'interest_keywords', 'advantage_audience', 'ask_weight', 'qty_offers', 'geo_regions', 'unit_cost', 'creative_notes', 'se_branch', 'order_system', 'hotan_branch', 'meta_acc', 'media_source', 'image_ad_mode', 'video_mode'];
 
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
@@ -217,6 +218,8 @@ function checkGoal(o) {
   }
   if ('ask_weight' in o && !['', '0', '1', null].includes(o.ask_weight)) throw new Error('قيمة الوزن غلط');
   if ('order_system' in o && !['', 'empire', 'hotan', null].includes(o.order_system)) throw new Error('اختيار سيستم الأوردرات غلط');
+  if ('hotan_branch' in o && !HOTAN_BRANCHES.includes(o.hotan_branch)) throw new Error('اختار فرع HOTAN OPERATION');
+  if (o.order_system === 'hotan' && !o.hotan_branch) throw new Error('اختار فرع HOTAN OPERATION');
   if ('meta_acc' in o && !['', '1', '2', '3'].includes(String(o.meta_acc ?? ''))) throw new Error('الحساب الإعلاني غلط');
   if ('media_source' in o && !['generate', 'own'].includes(o.media_source)) throw new Error('اختيار «صور الإعلانات» غلط');
   if ('image_ad_mode' in o && !['each', 'carousel'].includes(o.image_ad_mode)) throw new Error('اختيار «إعلانات الصور» غلط');
@@ -230,9 +233,37 @@ function checkGoal(o) {
   if (o.ad_goal === 'website' && !o.shop_url && !settings.get('shopify_client_id')) throw new Error('حط لينك المنتج على Shopify، أو وصّل Shopify من الإعدادات والسيستم هيعمل الصفحة لوحده');
 }
 
+// ───── افتراضيات المنتج الجديد: بتتملي في نافذة «منتج جديد»، وبتكمّل اللي بنك المنتجات مبيبعتوش ─────
+const NOT_DEFAULT = ['name', 'shop_url', 'video_enabled'];
+function productDefaults() { try { return JSON.parse(settings.get('product_defaults')) || {}; } catch { return {}; } }
+function saveDefaults(body) {
+  const o = {};
+  for (const [k, v] of Object.entries(pick(body))) {
+    if (NOT_DEFAULT.includes(k) || v == null) continue;
+    const x = k === 'geo_regions' ? (Array.isArray(v) ? v : []) : String(v).trim();
+    if (x.length) o[k] = x;
+  }
+  const range = (k, t, min, max) => { if (k in o && !(Number(o[k]) >= min && Number(o[k]) <= max)) throw new Error(`${t}: من ${min} لـ ${max}`); };
+  range('creatives_per_day', 'كريتف في اليوم', 1, 10); range('budget_per_creative', 'ميزانية الإعلان', 50, 100000);
+  range('age_min', 'السن من', 18, 65); range('age_max', 'السن لحد', 18, 65); range('unit_cost', 'تكلفة القطعة', 0, 1e7);
+  if (Number(o.age_min || 18) > Number(o.age_max || 65)) throw new Error('السن «من» أكبر من «لحد»');
+  if (o.order_system !== 'hotan') delete o.hotan_branch;
+  if (o.order_system !== 'empire') delete o.se_branch;
+  // نفس مراجعة المنتج، بس الفرع ممكن يفضل «اختار كل مرة»
+  const { order_system, ...check } = o;
+  if (order_system && !['empire', 'hotan'].includes(order_system)) throw new Error('اختيار سيستم الأوردرات غلط');
+  checkGoal(check);
+  settings.setMany({ product_defaults: JSON.stringify(o) });
+}
+app.get('/api/product-defaults', wrap(() => productDefaults()));
+app.post('/api/product-defaults', wrap((req) => { saveDefaults(req.body || {}); return { ok: true, message: 'الافتراضيات اتحفظت ✅ — هتظهر في أي منتج جديد' }; }));
+
 function createProduct(body) {
-  const o = pick(body);
+  // السيستم والفرع لازم ييجوا من الاختيار نفسه، مش من الافتراضي
+  const { order_system: _s, hotan_branch: _h, se_branch: _b, ...def } = productDefaults();
+  const o = { ...def, ...pick(body) };
   if (!o.name) throw new Error('اكتب اسم المنتج');
+  if (!o.order_system) throw new Error('اختار السيستم اللي أوردراته هتتسجل فيه');
   checkGoal(o);
   const warn = o._warn || []; delete o._warn;
   const keys = Object.keys(o);
@@ -298,7 +329,13 @@ app.post('/api/products/:id/system', wrap((req) => {
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
   if (!p) throw new Error('المنتج مش موجود');
   if (!['empire', 'hotan'].includes(req.body.system)) throw new Error('اختيار سيستم الأوردرات غلط');
+  const br = req.body.branch;
+  if (br !== undefined) {
+    if (req.body.system !== 'hotan' || !HOTAN_BRANCHES.includes(br)) throw new Error('اختار فرع HOTAN OPERATION');
+    db.prepare('UPDATE products SET hotan_branch=? WHERE id=?').run(br, p.id);
+  }
   setSystem(p, req.body.system);
+  if (br !== undefined && p.order_system === 'hotan') return { ok: true, message: 'اتحفظ ✅' };
   return { ok: true, message: `أوردرات «${p.name}» الجديدة هتتسجل في ${req.body.system === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'} ✅` };
 }));
 app.post('/api/products/:id/mode', wrap((req) => {

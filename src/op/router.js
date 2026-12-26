@@ -298,7 +298,7 @@ const assets = require('../assets');
 const OPS_HTML = path.join(PUB, 'ops', 'index.html');
 // أيقونة التاب (favicon) — نفس أيقونة المنصة من public/
 for (const f of ['favicon.svg', 'favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png']) router.get('/' + f, (req, res) => { res.setHeader('Cache-Control', 'public, max-age=604800'); res.sendFile(path.join(PUB, f)); });
-for (const f of ['style.css', 'bank.js', 'i18n.js']) router.get('/' + f, (req, res) => assets.sendAsset(req, res, path.join(PUB, f)));
+for (const f of ['style.css', 'bank.js', 'upload.js', 'i18n.js']) router.get('/' + f, (req, res) => assets.sendAsset(req, res, path.join(PUB, f)));
 router.get('/sw.js', (req, res) => assets.sendSw(res, req.baseUrl ? req.baseUrl + '/' : '/'));
 router.get(['/', '/index.html'], (req, res) => assets.sendPage(res, OPS_HTML));
 router.use(express.static(path.join(PUB, 'ops'), { index: false, setHeaders: assets.cacheHeaders }));
