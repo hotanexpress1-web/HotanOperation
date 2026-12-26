@@ -267,7 +267,7 @@ bank.mountStaff(router, { wrap, need });
 router.use('/media/bank', express.static(bank.DIR, { maxAge: '7d', index: false }), (req, res) => res.status(404).end());
 
 // ───── الإعدادات (الأدمن) ─────
-const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours', 'op_branch_name', 'op_follow_block', 'op_follow_alert_time'];
+const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours', 'op_branch_name', 'op_inv_address', 'op_inv_phone', 'op_follow_block', 'op_follow_alert_time'];
 router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k) === '-' ? '' : settings.get(k)])); }));
 router.post('/api/settings', wrap((req) => {
   adminOnly(req);
@@ -280,6 +280,11 @@ router.post('/api/settings', wrap((req) => {
   settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k)).map(([k, v]) => [k, k === 'op_follow_alert_time' && !v ? '-' : v])));
   return { ok: true, message: 'اتحفظ ✅' };
 }));
+
+// لوجو البوليصة والفاتورة
+router.get('/api/logo', wrap((req) => { adminOnly(req); return { uri: printer.logoUri(), custom: printer.hasLogo() }; }));
+router.post('/api/logo', express.raw({ type: '*/*', limit: '2mb' }), wrap((req) => { adminOnly(req); printer.saveLogo(req.body); return { ok: true, message: 'اللوجو اتحفظ ✅' }; }));
+router.delete('/api/logo', wrap((req) => { adminOnly(req); printer.removeLogo(); return { ok: true, message: 'رجع اللوجو الافتراضي' }; }));
 
 // ───── الصفحة ─────
 // السكريبت والتصميم عليهم ?v=<بصمة> فبيتحفظوا على الجهاز، والصفحة نفسها المتصفح بيسأل عليها كل مرة (src/assets.js)

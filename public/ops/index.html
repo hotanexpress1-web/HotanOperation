@@ -241,8 +241,14 @@
           <label>تنبيه تليجرام لما صنف يوصل لـ (قطعة)<input name="op_low_stock" type="number" min="0"></label>
         </fieldset>
         <fieldset>
-          <legend>🚚 الطباعة والمتابعة</legend>
-          <label>اسم الفرع فوق شيت الطباعة<input name="op_branch_name"></label>
+          <legend>🧾 البوليصة والفاتورة</legend>
+          <div class="logo-row"><img id="logoImg" alt="اللوجو"><button type="button" class="btn ghost" id="logoUp">⬆️ غيّر اللوجو</button><button type="button" class="btn ghost danger-txt hidden" id="logoDel">رجّع الافتراضي</button><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></div>
+          <label>الاسم على البوليصة وشيت Excel<input name="op_branch_name" placeholder="Hotan Express"></label>
+          <label>العنوان <small class="muted">(اختياري)</small><input name="op_inv_address"></label>
+          <label>رقم التليفون <small class="muted">(اختياري)</small><input name="op_inv_phone" dir="ltr"></label>
+        </fieldset>
+        <fieldset>
+          <legend>🚚 متابعة الشحن</legend>
           <label>انصراف موظف المتابعة<select name="op_follow_block"><option value="all">ممنوع وعنده أي أوردر مفتوح</option><option value="today">ممنوع لو فيه مفتوح متحدّثش النهارده</option><option value="off">مسموح دايمًا</option></select></label>
           <label>تنبيه تليجرام بالمفتوح الساعة <small class="muted">(فاضي = مقفول)</small><input name="op_follow_alert_time" type="time"></label>
         </fieldset>

@@ -500,7 +500,24 @@ async function loadBatches() {
 }
 
 // ═══════════ الإعدادات ═══════════
+async function loadLogo() { const r = await api('/logo'); $('#logoImg').src = r.uri; $('#logoDel').classList.toggle('hidden', !r.custom); }
+$('#logoUp').addEventListener('click', () => $('#logoFile').click());
+$('#logoDel').addEventListener('click', (e) => act(e.currentTarget, () => api('/logo', { method: 'DELETE' })).then((r) => r && loadLogo()));
+$('#logoFile').addEventListener('change', (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) act($('#logoUp'), async () => {
+    // بنصغّره لـ 600 بكسل علشان الطباعة تبقى سريعة
+    const img = await createImageBitmap(f).catch(() => { throw new Error('الملف مش صورة'); });
+    const k = Math.min(1, 600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    const res = await fetch('api/logo', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: blob }), j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'حصل خطأ');
+    return j;
+  }).then((r) => r && loadLogo());
+});
 async function loadSettings() {
+  loadLogo().catch((e) => toast(e.message, true));
   const s = await api('/settings');
   for (const [k, v] of Object.entries(s)) { const el = $(`#setForm [name="${k}"]`); if (el) el.value = v; }
 }

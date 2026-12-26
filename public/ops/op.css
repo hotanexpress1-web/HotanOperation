@@ -337,3 +337,5 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 .gov-bar .chips button.on { border-color: var(--accent); }
 @media (max-width: 640px) { .gov-bar { flex-direction: column; gap: 0; } .gov-bar .chips.wrap { flex-wrap: nowrap; max-width: 100%; } }
 #printFrame { position: fixed; inset-inline-start: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.logo-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.logo-row img { width: 84px; height: 84px; object-fit: contain; background: #fff; border-radius: 12px; padding: 6px; }

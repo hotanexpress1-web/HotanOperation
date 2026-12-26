@@ -56,36 +56,67 @@ function formExcel(list, { office = '', at = null } = {}) {
 
 // ───── البوليصة والورق ─────
 const h = (s) => xmlEsc(s ?? '').replace(/'/g, '&#39;');
-const at12 = (utc) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(toDate(utc)).replace(/[،,]\s*/, ' · ');
+const pad = (n) => String(n).padStart(2, '0');
+// 26/12/2026 - 10:44 AM بتوقيت القاهرة
+function stamp(utc) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(utc ? toDate(utc) : new Date()).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} - ${pad(p.hour)}:${p.minute} ${p.dayPeriod}`;
+}
 const who = (id) => (id == null ? 'السيستم (Shopify)' : id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
-const n2 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-function html(list, size, { office = '' } = {}) {
-  const a5 = size === 'a5';
-  const page = (o) => {
-    const no = empNo(o);
-    const sums = [['إجمالي المنتجات', o.subtotal], ['سعر التوصيل', o.shipping], ...(o.extra ? [['مصاريف إضافية', o.extra]] : []), ...(o.discount ? [['خصم', -o.discount]] : [])];
-    return `<section><div class="in">
-<header><div><b class="br">${h(branch())}</b>${o.shopify_name ? `<small>Shopify <bdi>${h(o.shopify_name)}</bdi></small>` : ''}</div><strong dir="ltr">${o.code}</strong></header>
-<div class="to"><div class="r1"><span class="nm">${h(o.name)}</span><span class="gov">${h(o.gov)}</span></div><div class="ph" dir="ltr">${h([o.phone, o.phone2].filter(Boolean).join('  /  '))}</div><div class="ad">${h(o.address)}</div></div>
-<table><thead><tr><th>الصنف</th><th>العدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${o.items.map((l) => `<tr><td>${h(itemTxt(l))}</td><td><b>${l.qty}</b></td><td>${n2(l.price)}</td><td>${n2(l.qty * l.price)}</td></tr>`).join('')}</tbody></table>
-<div class="sum">${sums.map(([k, v]) => `<div><span>${k}</span><b><bdi>${n2(v)}</bdi> ج</b></div>`).join('')}<div class="tot"><span>${o.prepaid ? 'الإجمالي (مدفوع أونلاين)' : 'الإجمالي المطلوب'}</span><b>${n2(o.total)} ج</b></div>${o.prepaid ? '<div class="paid">المطلوب من العميل: 0 ج</div>' : ''}</div>
-${o.note ? `<div class="note"><b>ملاحظة:</b> ${h(o.note)}</div>` : ''}
-<div class="inf"><div><span>سجّل الأوردر</span><b>${h(who(o.created_by))}</b><small>${h(at12(o.created_at))}</small></div><div><span>أكّد الأوردر</span><b>${o.confirmed_at ? h(who(o.confirmed_by)) + (no ? ` (${h(no)})` : '') : 'لسه متأكدش'}</b><small>${o.confirmed_at ? h(at12(o.confirmed_at)) : '—'}</small></div></div>
-<footer><span>عدد القطع: <b>${pieces(o)}</b></span>${office ? `<span>شركة الشحن: <b>${h(office)}</b></span>` : ''}</footer></div></section>`;
-  };
-  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طباعة ${list.length} أوردر</title><style>
-@page{size:${a5 ? 'A5 portrait' : '100mm 150mm'};margin:0}*{box-sizing:border-box}body{margin:0;font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#000;background:#fff}
-section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '209.5mm' : '149.5mm'};padding:${a5 ? '8mm' : '4mm'};overflow:hidden;break-after:page;font-size:${a5 ? '13pt' : '10pt'}}section:last-child{break-after:auto}
-.in{display:flex;flex-direction:column;gap:.75em;min-height:100%}small{font-size:.8em}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:.7mm solid #000;padding-bottom:.4em}header .br{display:block;font-size:1.25em}header small{display:block}header strong{font-size:2.1em;line-height:1.1}
-.to{border:.6mm solid #000;border-radius:2mm;padding:.5em .8em;line-height:1.5}.r1{display:flex;justify-content:space-between;gap:1em;align-items:baseline}.nm{font-weight:700;font-size:1.3em;overflow-wrap:anywhere}.gov{font-weight:700;font-size:1.3em;white-space:nowrap}.ph{font-weight:700;font-size:1.4em;text-align:right}.ad{overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse}th,td{border:.3mm solid #000;padding:.3em .4em;text-align:center}th{font-size:.85em}td:first-child{text-align:right;font-weight:600;overflow-wrap:anywhere}td:not(:first-child){white-space:nowrap}
-.sum{border:.3mm solid #000;border-radius:2mm;overflow:hidden}.sum>div{display:flex;justify-content:space-between;align-items:center;padding:.25em .8em}.sum .tot{border-top:.6mm solid #000;padding:.4em .8em}.tot span{font-weight:700;font-size:1.15em}.tot b{font-size:1.9em;line-height:1.1}.sum .paid{font-weight:700;justify-content:center;border-top:.3mm solid #000}
-.note{border-right:1mm solid #000;padding-right:.6em;overflow-wrap:anywhere}
-.inf{display:grid;grid-template-columns:1fr 1fr;border:.3mm solid #000;border-radius:2mm;margin-top:auto}.inf div{padding:.35em .8em;line-height:1.45}.inf div+div{border-right:.3mm solid #000}.inf span{display:block;font-size:.8em}.inf b{display:block;overflow-wrap:anywhere}
-footer{display:flex;justify-content:space-between;gap:1em}
-@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}
-<script>/* أوردر كبير: الخط يصغر لحد ما كله يدخل في الورقة */document.querySelectorAll('section').forEach(function(s){var f=parseFloat(getComputedStyle(s).fontSize),m=f*.5;while(s.scrollHeight>s.clientHeight+1&&f>m){f-=.4;s.style.fontSize=f+'px'}})</script></body></html>`;
+const egp = (n) => `<bdi dir="ltr">${(Number(n) || 0).toFixed(2)}</bdi> جنيه`;
+
+// ───── اللوجو (من الإعدادات — الافتراضي لوجو Hotan Express أسود للطباعة) ─────
+const fs = require('fs'), path = require('path');
+const { DATA_DIR } = require('../db');
+const LOGO = path.join(DATA_DIR, 'op-logo');
+const kindOf = (b) => (b.length > 12 && b.readUInt32BE(0) === 0x89504e47 ? 'image/png' : b.length > 12 && b.readUInt16BE(0) === 0xffd8 ? 'image/jpeg' : null);
+function saveLogo(buf) {
+  if (!Buffer.isBuffer(buf) || !kindOf(buf)) throw new Error('اللوجو لازم صورة PNG أو JPG');
+  if (buf.length > 1024 * 1024) throw new Error('اللوجو أكبر من 1 ميجا');
+  fs.writeFileSync(LOGO, buf);
+}
+const removeLogo = () => fs.rmSync(LOGO, { force: true });
+const hasLogo = () => fs.existsSync(LOGO);
+function logoUri() {
+  try { const b = fs.readFileSync(LOGO), k = kindOf(b); if (k) return `data:${k};base64,${b.toString('base64')}`; } catch {}
+  return 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'ops', 'logo-print.png')).toString('base64');
 }
 
-module.exports = { printList, mark, formExcel, html, branch };
+// نفس فورم فاتورة Stores Empire (طلب صاحب المشروع) باسمنا ولوجونا — بوليصة 10×15 و A5 نفس الشكل
+function html(list, size, { office = '' } = {}) {
+  const a5 = size === 'a5';
+  const addr = settings.get('op_inv_address'), tel = settings.get('op_inv_phone');
+  const wa = (p) => (/^0\d{10}$/.test(p) ? '2' + p : p);
+  // اللوجو الافتراضي مكتوب فيه الاسم، فمبنكررهوش تحته
+  const name = hasLogo() || settings.get('op_branch_name') ? branch() : '';
+  const page = (o) => {
+    const no = empNo(o), notes = [o.shopify_name ? `Shopify ${o.shopify_name}` : '', o.note || ''].filter(Boolean);
+    const sums = [['المجموع الفرعي', o.subtotal], ...(o.discount ? [['الخصم', -o.discount]] : []), ['تكلفة التوصيل', o.shipping], ...(o.extra ? [['مصاريف إضافية', o.extra]] : [])];
+    return `<section>
+<header><div class="co"><img class="lg" alt="">${name ? `<b>${h(name)}</b>` : ''}${addr ? `<span>${h(addr)}</span>` : ''}${tel ? `<span dir="ltr">Phone: ${h(tel)}</span>` : ''}</div>
+<div class="iv"><h1>فاتورة</h1><dl><dt>رقم الفاتورة:</dt><dd><bdi>${o.code}</bdi></dd><dt>التاريخ:</dt><dd><bdi dir="ltr">${stamp(o.created_at)}</bdi></dd><dt>المنطقة:</dt><dd>${h(o.gov)}</dd><dt>أنشئت بواسطة:</dt><dd>${h(who(o.created_by))}</dd></dl></div></header>
+<div class="ok">${o.confirmed_at ? `<b>✓ تم التأكيد:</b> بواسطة ${h(who(o.confirmed_by))}${no ? ` (${h(no)})` : ''} في <bdi dir="ltr">${stamp(o.confirmed_at)}</bdi>` : '<b>لم يتم التأكيد</b>'}</div>
+<div class="two"><div><h2>الفاتورة إلى</h2><b class="nm">${h(o.name)}</b>${o.phone ? `<p>واتساب: <bdi dir="ltr">${h(wa(o.phone))}</bdi></p><p>هاتف 1: <bdi dir="ltr">${h(o.phone)}</bdi></p>` : ''}${o.phone2 ? `<p>هاتف 2: <bdi dir="ltr">${h(o.phone2)}</bdi></p>` : ''}</div>
+<div><h2>معلومات التوصيل</h2><p>المنطقة: ${h(o.gov)}</p><p>تكلفة التوصيل: ${egp(o.shipping)}</p>${office ? `<p>شركة الشحن: ${h(office)}</p>` : ''}<p>عدد القطع: ${pieces(o)}</p></div></div>
+<p class="ad">${h(o.address)}</p>
+<table class="it"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${o.items.map((l) => `<tr><td><b>${h(l.title)}</b>${l.color || l.size ? `<small>${h([l.size, l.color].filter(Boolean).join('، '))}</small>` : ''}</td><td>${l.qty}</td><td><b>${egp(l.price)}</b></td><td><b>${egp(l.qty * l.price)}</b></td></tr>`).join('')}</tbody></table>
+<table class="su"><tbody>${sums.map(([k, v]) => `<tr><td>${k}:</td><td>${egp(v)}</td></tr>`).join('')}<tr class="tot"><td>الإجمالي:</td><td>${egp(o.total)}</td></tr>${o.prepaid ? `<tr><td>مدفوع أونلاين — المطلوب:</td><td>${egp(0)}</td></tr>` : ''}</tbody></table>
+${notes.length ? `<div class="no"><b>ملاحظات:</b>${notes.map((x) => `<p>${h(x)}</p>`).join('')}</div>` : ''}
+<footer>شكرًا لتعاملكم معنا!<br>تم الإنشاء في <bdi dir="ltr">${stamp()}</bdi></footer></section>`;
+  };
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طباعة ${list.length} أوردر</title><style>
+@page{size:${a5 ? 'A5 portrait' : '100mm 150mm'};margin:0}*{box-sizing:border-box;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Tahoma,"Segoe UI",sans-serif;color:#000;background:#fff}
+section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '209.5mm' : '149.5mm'};padding:${a5 ? '5mm 5mm' : '2.5mm 3mm'};overflow:hidden;break-after:page;font-size:${a5 ? '12.5pt' : '8.6pt'};line-height:1.35}section:last-child{break-after:auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:.6em;padding-bottom:.6em;border-bottom:.25mm dashed #000}.co{flex:0 0 40%;text-align:center;align-self:center}.co .lg{display:block;max-height:5em;max-width:100%;object-fit:contain;margin:0 auto .25em}.co b{display:block;font-size:1.5em;line-height:1.15;overflow-wrap:anywhere}.co span{display:block;font-size:.9em}
+.iv{flex:1;min-width:0}h1{font-size:1.6em;text-align:center;margin-bottom:.15em}dl{border:.35mm solid #000;padding:.35em .6em;display:grid;grid-template-columns:auto 1fr;gap:.1em .8em}dt{font-weight:700;white-space:nowrap}dd{text-align:left;overflow-wrap:anywhere}
+.ok{border:.35mm solid #000;background:#eee;padding:.4em .7em;margin:.55em 0}
+.two{display:grid;grid-template-columns:1fr 1fr}h2{font-size:1.05em;border-bottom:.2mm solid #000;padding-bottom:.15em;margin-bottom:.3em}.nm{display:block;font-size:1.15em;overflow-wrap:anywhere}.ad{overflow-wrap:anywhere;margin:.1em 0 .55em}
+table{width:100%;border-collapse:collapse}.it th{border:.35mm solid #000;padding:.3em .5em;text-align:right}.it td{border-bottom:.35mm solid #000;padding:.3em .5em;vertical-align:top;overflow-wrap:anywhere}.it th:not(:first-child),.it td:not(:first-child){width:1%;white-space:nowrap}.it th:nth-child(n+3),.it td:nth-child(n+3){min-width:7.2em}.it small{display:block;font-size:.95em}
+.su{margin-top:.6em}.su td{border:.35mm solid #000;padding:.3em .6em;font-weight:700}.su td:last-child{width:40%;white-space:nowrap}.su .tot td{font-size:1.25em}
+.no{border:.35mm solid #000;padding:.45em .6em;margin-top:.6em}.no p{margin-top:.25em;overflow-wrap:anywhere}footer{border-top:.2mm dashed #777;margin-top:.6em;padding-top:.4em;text-align:center;font-size:.9em}
+@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}
+<script>var L='${logoUri()}';document.querySelectorAll('.lg').forEach(function(i){i.src=L});
+/* أوردر كبير: الخط يصغر لحد ما كله يدخل في الورقة */document.querySelectorAll('section').forEach(function(s){var f=parseFloat(getComputedStyle(s).fontSize),m=f*.45;while(s.scrollHeight>s.clientHeight+1&&f>m){f-=.3;s.style.fontSize=f+'px'}})</script></body></html>`;
+}
+
+module.exports = { saveLogo, removeLogo, hasLogo, logoUri, printList, mark, formExcel, html, branch };
