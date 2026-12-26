@@ -117,3 +117,9 @@
     xhr.send(body);
   });
 })();
+
+// ───── بكرة الماوس متغيّرش أي رقم (أو قايمة) متعلّم عليه: الخانة بتسيب التركيز والصفحة بتتحرك عادي — في أي مكان في الموقع ─────
+document.addEventListener('wheel', () => {
+  const el = document.activeElement;
+  if (el?.matches?.('input[type=number], select')) el.blur();
+}, { capture: true, passive: true });
