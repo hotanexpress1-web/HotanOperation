@@ -209,7 +209,7 @@ router.get('/api/confirm', wrap((req) => {
 router.post('/api/confirm/:id/status', wrap((req) => {
   need(req, 'confirm');
   const r = orders.setStatus(req.user, Number(req.params.id), req.body || {});
-  return { ok: true, message: `${r.order.code} ← ${orders.STATUS[r.order.status]}${r.negative.length ? ` — ⚠️ المخزون بقى بالسالب: ${r.negative.join('، ')}` : ''}` };
+  return { ok: true, message: `${r.order.code} ← ${r.order.status === 'handed' ? (r.order.cs_back ? `«${orders.STATUS[r.order.cs_state]}»` : r.order.ship === 'cancelled' ? 'لاغي' : 'العميل أكد — رجع للمتابعة') : orders.STATUS[r.order.status]}${r.negative.length ? ` — ⚠️ المخزون بقى بالسالب: ${r.negative.join('، ')}` : ''}` };
 }));
 router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); orders.addNote(req.user, Number(req.params.id), req.body?.note); return { ok: true, message: 'اتحفظ ✅' }; }));
 

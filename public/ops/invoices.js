@@ -107,6 +107,15 @@ function wireInvLine(el, changed) {
   $('.il-x', el).addEventListener('click', () => { if ($$('.iv-line').length > 1) { el.remove(); changed(); } });
 }
 function invoiceForm(o = null) {
+  // أزرار الحالة جوه التعديل: بتحفظ التعديل (لو فيه) وبعدين تغيّر الحالة
+  const acts = !!o && can('confirm') && ['new', 'no_answer', 'closed'].includes(o.status);
+  let pend = null, start = '';
+  const collect = (f) => ({
+    customer: { id: cust?.id, ...Object.fromEntries(['name', 'phone', 'phone2', 'gov', 'address'].map((k) => [k, f.elements[k].value])) },
+    items: $$('.iv-line', f).map((l) => ({ product_id: $('.il-p', l).value, keep: l.dataset.keep, color: $('.il-c', l).value, size: $('.il-s', l).value, qty: $('.il-q', l).value, price: $('.il-pr', l).value })),
+  });
+  const snap = (f) => JSON.stringify([collect(f), ...['shipping', 'discount', 'extra', 'note'].map((k) => f.elements[k].value)]);
+  const setTo = (to, note) => api(`/confirm/${o.id}/status`, { body: { to, note, was: o.status, was_at: o.status_at } });
   let cust = o ? { id: o.customer_id } : null;
   return formLoop({
     title: o ? `تعديل فاتورة ${o.code}` : 'فاتورة جديدة', ok: o ? 'حفظ' : 'سجّل الفاتورة',
@@ -115,7 +124,9 @@ function invoiceForm(o = null) {
       <h4 class="iv-h">الأصناف</h4><div id="ivLines">${(o?.items || [{}]).map(invLine).join('')}</div>
       <button type="button" class="btn small ghost" id="ivMore">+ صنف كمان</button>
       <div class="iv-money"><label>مصاريف الشحن<input name="shipping" type="number" min="0" step="any" value="${o?.shipping || ''}" placeholder="0"></label><label>خصم<input name="discount" type="number" min="0" step="any" value="${o?.discount || ''}" placeholder="0"></label><label>مصاريف إضافية<input name="extra" type="number" min="0" step="any" value="${o?.extra || ''}" placeholder="0"></label></div>
-      <div class="b-total" id="ivTotal"></div><label>ملاحظة<input name="note" value="${esc(o?.note || '')}"></label>`,
+      <div class="b-total" id="ivTotal"></div><label>ملاحظة<input name="note" value="${esc(o?.note || '')}"></label>
+      ${acts ? `<div class="od-sec iv-acts"><h4>حالة الأوردر <span class="st ${stOf(o)[1]}">${stOf(o)[0]}</span></h4><label>ملاحظة المتابعة / سبب الإلغاء<input name="staff" maxlength="300" placeholder="${esc(o.staff_note || '')}"></label>
+        <div class="oc-acts">${[['confirmed', '✅ تم التأكيد', 'ok'], ['no_answer', '📵 لا يرد', 'warn'], ['closed', '🔒 مغلق', 'ghost'], ['cancelled', '🚫 لاغي', 'ghost danger-txt']].map(([k, t, c]) => `<button type="button" class="btn ${c}" data-ivact="${k}">${t}</button>`).join('')}</div></div>` : ''}`,
     onOpen: (f) => {
       const total = () => {
         const sub = $$('.iv-line', f).reduce((a, l) => a + (Number($('.il-q', l).value) || 0) * (Number($('.il-pr', l).value) || 0), 0);
@@ -125,6 +136,19 @@ function invoiceForm(o = null) {
       $$('.iv-line', f).forEach((l) => wireInvLine(l, total));
       f.oninput = total; total();
       $('#ivMore').addEventListener('click', () => { $('#ivLines').insertAdjacentHTML('beforeend', invLine()); wireInvLine($$('.iv-line', f).pop(), total); });
+      start = snap(f);
+      if (acts) $('.iv-acts', f).addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-ivact]'); if (!b) return;
+        const to = b.dataset.ivact, note = f.elements.staff.value.trim();
+        $('#dlgErr').textContent = '';
+        if (to === 'cancelled' && !note) { $('#dlgErr').textContent = 'اكتب سبب الإلغاء'; f.elements.staff.focus(); return; }
+        if (snap(f) !== start) { pend = to; f.requestSubmit($('#dlgOk')); return; }
+        $$('[data-ivact]', f).forEach((x) => { x.disabled = true; });
+        try { const r = await setTo(to, note); $('#dlg').close(); toast(r.message); reloadTab(); }
+        catch (er) { $('#dlgErr').textContent = er.message; $$('[data-ivact]', f).forEach((x) => { x.disabled = false; }); }
+      });
+      // «حفظ» العادي = من غير تغيير حالة
+      $('#dlgOk').addEventListener('click', () => { pend = null; }, { signal: closing() });
       if (o) return;
       const pick = (c) => {
         cust = c.id ? { id: c.id } : {};
@@ -151,11 +175,16 @@ function invoiceForm(o = null) {
       // الحقول مخفية = required بيوقف الحفظ من غير رسالة
       $('#dlgOk').addEventListener('click', (e) => { if (!cust && $('#ivCust')) { e.preventDefault(); $('#dlgErr').textContent = 'اختار العميل أو دوس «إضافة عميل»'; } }, { signal: closing() });
     },
-    collect: (f) => ({
-      customer: { id: cust?.id, ...Object.fromEntries(['name', 'phone', 'phone2', 'gov', 'address'].map((k) => [k, f.elements[k].value])) },
-      items: $$('.iv-line', f).map((l) => ({ product_id: $('.il-p', l).value, keep: l.dataset.keep, color: $('.il-c', l).value, size: $('.il-s', l).value, qty: $('.il-q', l).value, price: $('.il-pr', l).value })),
-    }),
-  }, (v) => (o ? api('/invoices/' + o.id, { method: 'PUT', body: v }) : api('/invoices', { body: v }))).then((r) => r && reloadTab());
+    collect,
+  }, async (v) => {
+    if (!o) return api('/invoices', { body: v });
+    const f = $('#dlgForm'), now = snap(f), note = (v.staff || '').trim();
+    let r = { message: 'اتحفظ ✅' };
+    if (now !== start) { r = await api('/invoices/' + o.id, { method: 'PUT', body: v }); start = now; }
+    if (pend) return setTo(pend, note);
+    if (note) await api(`/confirm/${o.id}/note`, { body: { note } });
+    return r;
+  }).then((r) => r && reloadTab());
 }
 // إشارة بتتقفل مع قفل النافذة (علشان الـ listeners متتكررش)
 function closing() { const a = new AbortController(); $('#dlg').addEventListener('close', () => a.abort(), { once: true }); return a.signal; }
