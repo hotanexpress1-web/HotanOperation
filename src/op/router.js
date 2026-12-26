@@ -218,7 +218,7 @@ const names = (rows) => rows.map((o) => ({ ...o, confirmer: o.confirmed_by != nu
 const pick = (req) => { const l = ship.byIds(ship.idList(req.query.ids)); if (!l.length) throw new Error('علّم على أوردر واحد على الأقل'); return l; };
 router.get('/api/print', wrap((req) => { need(req, 'print'); const r = printer.printList(req.query); return { ...r, rows: names(r.rows), offices: ship.offices().filter((o) => o.active).map((o) => ({ id: o.id, name: o.name })) }; }));
 router.post('/api/print/mark', wrap((req) => { need(req, 'print'); printer.mark(req.user, ship.idList(req.body?.ids)); return { ok: true }; }));
-router.get('/api/print-html', wrap((req, res) => { need(req, 'print'); res.type('html').send(printer.html(pick(req), req.query.size)); }));
+router.get('/api/print-html', wrap((req, res) => { need(req, 'print'); res.type('html').send(printer.html(pick(req), req.query.size, { office: ship.office(req.query.office)?.name || '' })); }));
 router.get('/api/print-excel', wrap((req, res) => {
   need(req, 'print');
   const of = ship.office(req.query.office);

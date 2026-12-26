@@ -643,7 +643,7 @@
     'مفيش أسعار': 'no prices',
     'مكاتب الشحن': 'Couriers',
     'مكتب الشحن': 'Courier',
-    'فوق الشيت': 'on the sheet',
+    'بيتكتب في المطبوع': 'printed on the page',
     'ممنوع لو فيه مفتوح متحدّثش النهارده': 'Blocked if an open order was not updated today',
     'ممنوع وعنده أي أوردر مفتوح': 'Blocked with any open order',
     'من أول ما السيستم اشتغل': 'since the system started',

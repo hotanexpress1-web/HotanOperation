@@ -35,7 +35,7 @@ async function loadPrint() {
   const r = await api('/print?' + new URLSearchParams({ status: PST, govs: [...PG].join(','), from: $('#pFrom').value, to: $('#pTo').value }));
   if (seq !== pSeq) return;
   govChips($('#pGovs'), r.govs, PG, loadPrint);
-  keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (فوق الشيت)'));
+  keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (بيتكتب في المطبوع)'));
   pSel = pickTable($('#pList'), r.rows, { count: $('#pCount') });
 }
 async function markPrinted(ids) { await api('/print/mark', { body: { ids } }); reloadTab(); }
@@ -44,7 +44,7 @@ async function printPages(btn, size) {
   const ids = pSel().map((o) => o.id);
   if (!ids.length) return toast('علّم على أوردر واحد على الأقل', true);
   const fr = await act(btn, async () => {
-    const res = await fetch(`api/print-html?size=${size}&ids=${ids.join(',')}`, { signal: AbortSignal.timeout(20000) }).catch(() => { throw new Error('السيرفر مردش — جرّب تاني'); });
+    const res = await fetch(`api/print-html?size=${size}&office=${$('#pOffice').value}&ids=${ids.join(',')}`, { signal: AbortSignal.timeout(20000) }).catch(() => { throw new Error('السيرفر مردش — جرّب تاني'); });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'السيرفر مردش — جرّب تاني');
     const html = await res.text();
     if (!html.includes('<section')) throw new Error('بيانات الأوردر مجتش — جرّب تاني');

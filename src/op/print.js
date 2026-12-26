@@ -56,24 +56,36 @@ function formExcel(list, { office = '', at = null } = {}) {
 
 // ───── البوليصة والورق ─────
 const h = (s) => xmlEsc(s ?? '').replace(/'/g, '&#39;');
-function html(list, size) {
+const at12 = (utc) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(toDate(utc)).replace(/[،,]\s*/, ' · ');
+const who = (id) => (id == null ? 'السيستم (Shopify)' : id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
+const n2 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+function html(list, size, { office = '' } = {}) {
   const a5 = size === 'a5';
-  const page = (o) => `<section class="${o.items.length > 5 ? 'many' : ''}">
-<header><b>${h(branch())}</b><strong dir="ltr">${o.code}</strong></header>
-<div class="meta"><span>${h(when(o.confirmed_at || o.created_at))}</span>${o.shopify_name ? `<span dir="ltr">${h(o.shopify_name)}</span>` : ''}${empNo(o) ? `<span>موظف ${h(empNo(o))}</span>` : ''}</div>
-<div class="to"><div class="gov">${h(o.gov)}</div><div class="nm">${h(o.name)}</div><div class="ph" dir="ltr">${h([o.phone, o.phone2].filter(Boolean).join('  /  '))}</div><div class="ad">${h(o.address)}</div></div>
-<table><thead><tr><th>الصنف</th><th>العدد</th>${a5 ? '<th>السعر</th><th>الإجمالي</th>' : ''}</tr></thead><tbody>${o.items.map((l) => `<tr><td>${h(itemTxt(l))}</td><td>${l.qty}</td>${a5 ? `<td>${l.price}</td><td>${Math.round(l.qty * l.price * 100) / 100}</td>` : ''}</tr>`).join('')}</tbody></table>
-${a5 ? `<div class="sum">${[['الأصناف', o.subtotal], ['الشحن', o.shipping], ['إضافي', o.extra], ['خصم', -o.discount]].filter(([, v]) => v).map(([k, v]) => `<span>${k}: ${v}</span>`).join('')}</div>` : ''}
-${o.note ? `<div class="note">${h(o.note)}</div>` : ''}
-<footer><span>عدد القطع ${pieces(o)}</span><b>${o.prepaid ? 'مدفوع — المطلوب 0' : `المطلوب ${o.total} ج`}</b></footer></section>`;
+  const page = (o) => {
+    const no = empNo(o);
+    const sums = [['إجمالي المنتجات', o.subtotal], ['سعر التوصيل', o.shipping], ...(o.extra ? [['مصاريف إضافية', o.extra]] : []), ...(o.discount ? [['خصم', -o.discount]] : [])];
+    return `<section><div class="in">
+<header><div><b class="br">${h(branch())}</b>${o.shopify_name ? `<small>Shopify <bdi>${h(o.shopify_name)}</bdi></small>` : ''}</div><strong dir="ltr">${o.code}</strong></header>
+<div class="to"><div class="r1"><span class="nm">${h(o.name)}</span><span class="gov">${h(o.gov)}</span></div><div class="ph" dir="ltr">${h([o.phone, o.phone2].filter(Boolean).join('  /  '))}</div><div class="ad">${h(o.address)}</div></div>
+<table><thead><tr><th>الصنف</th><th>العدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${o.items.map((l) => `<tr><td>${h(itemTxt(l))}</td><td><b>${l.qty}</b></td><td>${n2(l.price)}</td><td>${n2(l.qty * l.price)}</td></tr>`).join('')}</tbody></table>
+<div class="sum">${sums.map(([k, v]) => `<div><span>${k}</span><b><bdi>${n2(v)}</bdi> ج</b></div>`).join('')}<div class="tot"><span>${o.prepaid ? 'الإجمالي (مدفوع أونلاين)' : 'الإجمالي المطلوب'}</span><b>${n2(o.total)} ج</b></div>${o.prepaid ? '<div class="paid">المطلوب من العميل: 0 ج</div>' : ''}</div>
+${o.note ? `<div class="note"><b>ملاحظة:</b> ${h(o.note)}</div>` : ''}
+<div class="inf"><div><span>سجّل الأوردر</span><b>${h(who(o.created_by))}</b><small>${h(at12(o.created_at))}</small></div><div><span>أكّد الأوردر</span><b>${o.confirmed_at ? h(who(o.confirmed_by)) + (no ? ` (${h(no)})` : '') : 'لسه متأكدش'}</b><small>${o.confirmed_at ? h(at12(o.confirmed_at)) : '—'}</small></div></div>
+<footer><span>عدد القطع: <b>${pieces(o)}</b></span>${office ? `<span>شركة الشحن: <b>${h(office)}</b></span>` : ''}</footer></div></section>`;
+  };
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طباعة ${list.length} أوردر</title><style>
-@page{size:${a5 ? 'A5 portrait' : '100mm 150mm'};margin:0}*{box-sizing:border-box}body{margin:0;font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;color:#000;background:#fff}
-section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '209.5mm' : '149.5mm'};padding:${a5 ? '9mm' : '4mm'};display:flex;flex-direction:column;gap:${a5 ? '4mm' : '2mm'};overflow:hidden;break-after:page;font-size:${a5 ? '13pt' : '10.5pt'}}section:last-child{break-after:auto}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:.6mm solid #000;padding-bottom:1.5mm}header b{font-size:1.15em}header strong{font-size:1.9em}
-.meta{display:flex;justify-content:space-between;font-size:.8em}.to{border:.5mm solid #000;border-radius:2mm;padding:2mm 3mm;line-height:1.45}.gov{float:left;font-weight:700;font-size:1.35em}.nm{font-weight:700;font-size:1.2em}.ph{font-weight:700;font-size:1.3em;text-align:right}.ad{overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse}th,td{border:.3mm solid #000;padding:1mm 2mm;text-align:center}td:first-child{text-align:right}.sum{display:flex;gap:6mm;flex-wrap:wrap}.note{border-right:1mm solid #000;padding-right:2mm;font-size:.9em}
-footer{margin-top:auto;border-top:.6mm solid #000;padding-top:2mm;display:flex;justify-content:space-between;align-items:center}footer b{font-size:1.5em}.many{font-size:${a5 ? '11pt' : '8.5pt'}}
-@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}</body></html>`;
+@page{size:${a5 ? 'A5 portrait' : '100mm 150mm'};margin:0}*{box-sizing:border-box}body{margin:0;font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#000;background:#fff}
+section{width:${a5 ? '148mm' : '100mm'};height:${a5 ? '209.5mm' : '149.5mm'};padding:${a5 ? '8mm' : '4mm'};overflow:hidden;break-after:page;font-size:${a5 ? '13pt' : '10pt'}}section:last-child{break-after:auto}
+.in{display:flex;flex-direction:column;gap:.75em;min-height:100%}small{font-size:.8em}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:.7mm solid #000;padding-bottom:.4em}header .br{display:block;font-size:1.25em}header small{display:block}header strong{font-size:2.1em;line-height:1.1}
+.to{border:.6mm solid #000;border-radius:2mm;padding:.5em .8em;line-height:1.5}.r1{display:flex;justify-content:space-between;gap:1em;align-items:baseline}.nm{font-weight:700;font-size:1.3em;overflow-wrap:anywhere}.gov{font-weight:700;font-size:1.3em;white-space:nowrap}.ph{font-weight:700;font-size:1.4em;text-align:right}.ad{overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}th,td{border:.3mm solid #000;padding:.3em .4em;text-align:center}th{font-size:.85em}td:first-child{text-align:right;font-weight:600;overflow-wrap:anywhere}td:not(:first-child){white-space:nowrap}
+.sum{border:.3mm solid #000;border-radius:2mm;overflow:hidden}.sum>div{display:flex;justify-content:space-between;align-items:center;padding:.25em .8em}.sum .tot{border-top:.6mm solid #000;padding:.4em .8em}.tot span{font-weight:700;font-size:1.15em}.tot b{font-size:1.9em;line-height:1.1}.sum .paid{font-weight:700;justify-content:center;border-top:.3mm solid #000}
+.note{border-right:1mm solid #000;padding-right:.6em;overflow-wrap:anywhere}
+.inf{display:grid;grid-template-columns:1fr 1fr;border:.3mm solid #000;border-radius:2mm;margin-top:auto}.inf div{padding:.35em .8em;line-height:1.45}.inf div+div{border-right:.3mm solid #000}.inf span{display:block;font-size:.8em}.inf b{display:block;overflow-wrap:anywhere}
+footer{display:flex;justify-content:space-between;gap:1em}
+@media screen{body{background:#888}section{background:#fff;margin:4mm auto}}</style></head><body>${list.map(page).join('')}
+<script>/* أوردر كبير: الخط يصغر لحد ما كله يدخل في الورقة */document.querySelectorAll('section').forEach(function(s){var f=parseFloat(getComputedStyle(s).fontSize),m=f*.5;while(s.scrollHeight>s.clientHeight+1&&f>m){f-=.4;s.style.fontSize=f+'px'}})</script></body></html>`;
 }
 
 module.exports = { printList, mark, formExcel, html, branch };
