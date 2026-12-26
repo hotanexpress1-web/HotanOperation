@@ -170,6 +170,20 @@ function ourProduct(item) {
   const rows = db.prepare('SELECT * FROM products').all();
   return rows.find((p) => item.product_id && p.shopify_product_id === item.product_id) || rows.find((p) => key(p.name) === key(item.title)) || null;
 }
+// الأوردر بيتسجل في أنهي سيستم: HOTAN OPERATION لو كل منتجاته متعلّمة عليه قبل الأوردر، غير كده Stores Empire (الافتراضي)
+function systemOf(row) {
+  const items = JSON.parse(row.details || '{}').items || [];
+  if (!items.length) return 'empire';
+  const t = new Date(row.created_at).getTime();
+  const ok = items.every((i) => {
+    const p = ourProduct(i);
+    return p?.order_system === 'hotan' && p.order_system_at && new Date(p.order_system_at).getTime() <= t;
+  });
+  return ok ? 'hotan' : 'empire';
+}
+// متسجل في HOTAN OPERATION بس (ومالوش أي محاولة هنا)
+const onlyHotan = (orderId) => { require('../op/db'); return !!db.prepare('SELECT 1 FROM op_orders WHERE shopify_id=? AND NOT EXISTS (SELECT 1 FROM empire_orders WHERE order_id=op_orders.shopify_id)').get(orderId); };
+const forEmpire = (row, hasRow) => hasRow || (systemOf(row) === 'empire' && !onlyHotan(row.order_id));
 function maxPiecePrice(p, item) {
   const prices = [Number(p?.price) || 0, Number(item.price) || 0];
   try { for (const o of JSON.parse(p?.qty_offers || '[]')) if (o.qty > 0) prices.push(o.total / o.qty); } catch {}
@@ -321,9 +335,9 @@ async function pushNew() {
   running = (async () => {
     let start = getState('se_start_at');
     if (!start) { start = new Date().toISOString(); setState('se_start_at', start); }
-    const rows = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
+    const rows = db.prepare(`SELECT o.*, e.order_id IS NOT NULL has_row FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
       WHERE o.cancelled=0 AND o.created_at >= ? AND (e.order_id IS NULL OR (e.status='failed' AND e.tries < 3 AND e.updated_at <= datetime('now','-20 minutes')))
-      ORDER BY o.created_at LIMIT 20`).all(start);
+      ORDER BY o.created_at`).all(start).filter((r) => forEmpire(r, r.has_row)).slice(0, 20);
     if (!rows.length) return { done: 0 };
     const cache = {};
     let done = 0;
@@ -383,6 +397,7 @@ async function pushOne(name) {
   if (!row) throw new Error('الأوردر مش موجود عندنا: ' + name);
   const e = db.prepare('SELECT status FROM empire_orders WHERE order_id=?').get(row.order_id);
   if (e && ['done', 'posting'].includes(e.status)) throw new Error(`الأوردر ده حالته «${e.status}» — مش هسجله تاني`);
+  if (onlyHotan(row.order_id)) throw new Error('الأوردر ده متسجل في HOTAN OPERATION');
   return one(row, {});
 }
 
@@ -439,8 +454,8 @@ async function audit({ dry = true } = {}) {
   if (auditing) throw new Error('المراجعة شغالة بالفعل');
   auditing = (async () => {
     const cache = {};
-    const rows = db.prepare(`SELECT o.* FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
-      WHERE o.cancelled=0 AND (e.order_id IS NULL OR e.status='failed') ORDER BY o.created_at`).all();
+    const rows = db.prepare(`SELECT o.*, e.order_id IS NOT NULL has_row FROM shopify_orders o LEFT JOIN empire_orders e ON e.order_id=o.order_id
+      WHERE o.cancelled=0 AND (e.order_id IS NULL OR e.status='failed') ORDER BY o.created_at`).all().filter((r) => forEmpire(r, r.has_row));
     const res = { total: rows.length, found: [], missing: [], bad: [], registered: [], failed: [] };
     const mark = db.prepare(`INSERT INTO empire_orders (order_id, name, status, invoice_id, total, updated_at) VALUES (?,?,?,?,?,datetime('now'))
       ON CONFLICT(order_id) DO UPDATE SET status=excluded.status, invoice_id=excluded.invoice_id, updated_at=excluded.updated_at`);
@@ -480,4 +495,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
+module.exports = { systemOf, onlyHotan, checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };

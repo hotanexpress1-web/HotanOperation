@@ -139,7 +139,7 @@ function openTab(tab) {
   if (nb && nav.scrollWidth > nav.clientWidth) nb.scrollIntoView({ inline: 'center', block: 'nearest' });
   $$('[data-page]').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== tab));
   $('#pageTitle').textContent = TABS[tab].t;
-  document.title = `${TABS[tab].t} · الأوبريشن`;
+  document.title = `${TABS[tab].t} · HOTAN OPERATION`;
   if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
   Promise.resolve().then(TABS[tab].load).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
