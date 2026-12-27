@@ -18,7 +18,8 @@
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
       <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
-      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option><option value="novids">🚫 لسه مترفعلوش فيديوهات</option><option value="few">🎬 اترفعله من 1 لـ 3 فيديوهات</option><option value="under4">🎬 أقل من 4 فيديوهات (أو مفيش)</option>${STAFF ? '' : '<option value="montage">🎬 مونتاج مستني موافقتك</option>'}</select>
+      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option>${STAFF ? '' : '<option value="montage">🎬 مونتاج مستني موافقتك</option>'}</select>
+      <select name="vn" aria-label="عدد الفيديوهات"><option value="">🎬 كل الفيديوهات</option><option value="0">0 فيديو</option><option value="1">1 فيديو</option><option value="2">2 فيديو</option><option value="3">3 فيديو</option><option value="4">4 فيديو أو أكتر</option></select>
       <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="vids">🎬 اللي اترفعلهم فيديوهات الأول</option><option value="cmt">💬 اللي عليهم كومنت الأول</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
@@ -71,7 +72,7 @@
   // ═════ القايمة ═════
   function query() {
     const f = $('#bkFilters'), q = new URLSearchParams({ tab: BK.tab, offset: BK.offset });
-    for (const k of ['q', 'min', 'max', 'cat', 'gap', 'sort']) if (f[k].value.trim()) q.set(k, f[k].value.trim());
+    for (const k of ['q', 'min', 'max', 'cat', 'gap', 'vn', 'sort']) if (f[k].value.trim()) q.set(k, f[k].value.trim());
     if (f.since.value) q.set('since', new Date(Date.now() - Number(f.since.value) * 864e5).toISOString().slice(0, 10));
     return q;
   }

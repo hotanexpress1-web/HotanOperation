@@ -240,9 +240,11 @@ function where(q, withTab = true) {
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.since || '')) { w.push('b.last_seen>=?'); a.push(q.since); }
-  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', cmt: OPEN, vids: `${VID} IS NOT NULL`, novids: `${VIDN}=0`, few: `${VIDN} BETWEEN 1 AND 3`, under4: `${VIDN}<4`, montage: 'EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.review=1)' }[q.gap];
+  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', cmt: OPEN, montage: 'EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.review=1)' }[q.gap];
   if (q.cat) { w.push('b.category=?'); a.push(str(q.cat, 60)); }
   if (gap) w.push(gap);
+  // عدد فيديوهات الفريق: 0 / 1 / 2 / 3 / 4 أو أكتر
+  if (/^[0-4]$/.test(q.vn || '')) w.push(`${VIDN}${q.vn === '4' ? '>=' : '='}${q.vn}`);
   return { sql: w.length ? ' WHERE ' + w.join(' AND ') : '', a };
 }
 
