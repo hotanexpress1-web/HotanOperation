@@ -179,6 +179,7 @@
     <!-- تأكيد الأوردرات (confirm.js) -->
     <section data-page="confirm" class="hidden">
       <div class="row-head"><div><h2>تأكيد الأوردرات</h2><div class="muted" id="kHint"></div></div></div>
+      <div class="oc-report bad hidden" id="kWaBad"></div>
       <div class="gov-bar"><span>📍 المحافظة</span><div class="chips wrap" id="kGovs"></div></div>
       <div class="chips" id="kViews"></div>
       <div class="o-tools"><div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="kSearch" type="search" placeholder="رقم الفاتورة أو اسم العميل أو رقمه…"></div>
@@ -271,6 +272,7 @@
           <label>idInstance<input name="wa_instance" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="7103000000"></label>
           <label>apiTokenInstance<input name="wa_token" dir="ltr" autocomplete="off" spellcheck="false"></label>
           <div class="actions wa-acts"><button type="button" class="btn ghost" id="waConnect">🔗 احفظ ووصّل</button><button type="button" class="btn ghost" id="waTest">📲 رسالة تجربة</button></div>
+          <p class="hint" id="waState"></p>
           <label>مع كل أوردر جديد<select name="wa_new"><option value="off">متبعتش حاجة</option><option value="info">رسالة تسجيل الأوردر بالتفاصيل بس</option><option value="confirm">التفاصيل + تأكيد أو إلغاء</option></select></label>
           <label>لو العميل اختار «إلغاء»<select name="wa_no_action"><option value="cancel">الأوردر يبقى «لاغي» على طول</option><option value="flag">يفضل في التأكيد وعليه تنبيه علشان نكلمه</option></select></label>
           <label>شكل الاختيار<select name="wa_buttons"><option value="1">أزرار (وكمان 1 أو 2)</option><option value="0">من غير أزرار: العميل يبعت 1 أو 2</option></select></label>

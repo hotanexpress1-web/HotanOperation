@@ -12,11 +12,11 @@ const validUrl = (u) => /^https:\/\/([a-z0-9-]+\.)*(green-api|greenapi)\.com$/i.
 
 class WaError extends Error { constructor(msg, { retry = false, status = 0 } = {}) { super(msg); this.retry = retry; this.status = status; } }
 
-async function call(method, name, body) {
+async function call(method, name, body, query = '') {
   if (!ready()) throw new WaError('بيانات Green API مش متسجلة — حطها من الإعدادات');
   let res;
   try {
-    res = await fetch(`${base()}/waInstance${settings.get('wa_instance')}/${name}/${encodeURIComponent(settings.get('wa_token'))}`, {
+    res = await fetch(`${base()}/waInstance${settings.get('wa_instance')}/${name}/${encodeURIComponent(settings.get('wa_token'))}${query}`, {
       method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000),
     });
   } catch (e) {
@@ -50,10 +50,11 @@ function verify(header) {
   const got = Buffer.from(String(header || '').replace(/^Bearer\s+/i, '')), want = Buffer.from(webhookSecret());
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
+const incomingLog = (minutes) => call('GET', 'lastIncomingMessages', null, `?minutes=${minutes}`);
 const getSettings = () => call('GET', 'getSettings');
 const setWebhook = () => call('POST', 'setSettings', {
   webhookUrl: webhookUrl(), webhookUrlToken: `Bearer ${webhookSecret()}`,
   incomingWebhook: 'yes', outgoingWebhook: 'yes', stateWebhook: 'yes',
 });
 
-module.exports = { WaError, ready, cleanUrl, validUrl, chatOf, sendText, sendButtons, state, webhookUrl, webhookSecret, verify, getSettings, setWebhook };
+module.exports = { WaError, ready, cleanUrl, validUrl, chatOf, sendText, sendButtons, state, webhookUrl, webhookSecret, verify, incomingLog, getSettings, setWebhook };

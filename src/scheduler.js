@@ -49,6 +49,9 @@ function start() {
   cron.schedule('20 4 * * *', () => { try { require('./jobs/trash').purgeOld(); } catch (e) { log('warn', 'سلة المنتجات: ' + e.message); } }, { timezone: 'Africa/Cairo' });
   cron.schedule('7,37 * * * *', () => require('./ops/core').pollBosta().catch((e) => log('warn', 'الأوبريشن — بوسطة: ' + e.message)));
   // واتساب العملاء: اللي لسه في الطابور (بعد restart أو إعادة محاولة)
+  cron.schedule('30 * * * * *', () => require('./op/whatsapp').pullReplies().catch((e) => log('warn', 'واتساب — سحب الردود: ' + e.message)));
+  setTimeout(() => require('./op/whatsapp').ensureLink(), 15000);
+  cron.schedule('*/5 * * * *', () => require('./op/whatsapp').ensureLink());
   cron.schedule('* * * * *', () => require('./op/whatsapp').pump().catch((e) => log('warn', 'واتساب: ' + e.message)));
   cron.schedule('* * * * *', async () => {
     // ملف الأوردرات كل N ساعة (٨ الصبح و٤ العصر و١٢ بالليل لو كل ٨) — مش بيصرف فلوس فبيشتغل حتى لو الأتمتة مقفولة
