@@ -103,7 +103,13 @@
     return [...(cover ? [cover] : []), ...rest.filter((m) => m.kind === 'video'), ...rest.filter((m) => m.kind !== 'video')];
   }
   // صور المورد الأول وبعدها اللي اتضاف من اللوحة (مفصولين)
-  const split = (media) => { const sup = sorted(media.filter((m) => !m.added_by)), mine = media.filter((m) => m.added_by); return { sup, mine, all: [...sup, ...mine] }; };
+  const split = (media) => { const sup = sorted(media.filter((m) => !m.added_by)), mine = media.filter((m) => m.added_by && !m.ai), ai = media.filter((m) => m.ai).sort((a, b) => b.review - a.review || b.id - a.id); return { sup, mine, ai, all: [...sup, ...mine, ...ai] }; };
+  // كل قسم لوحده: اللي تدوس عليه بيفتح ملفات القسم بتاعه بس
+  function openPart(p, i) {
+    const m = p.media[i]; if (!m) return;
+    const { sup, mine, ai } = split(p.media), part = [sup, mine, ai].find((l) => l.includes(m)), name = p.no_name ? '' : p.name;
+    openBox(part, part.indexOf(m), `${name ? name + ' — ' : ''}${part === ai ? '🤖 مونتاج كلود' : part === mine ? '📸 إضافاتنا' : '📦 صور وفيديوهات المنتج'}`, p.moved);
+  }
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
   const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<span data-poster="${m.id}" data-file="${esc(m.file)}">فيديو</span>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}${m.review ? '<i class="bk-rev" title="مستني موافقتك"></i>' : ''}`;
@@ -166,14 +172,36 @@
     while (cells.length < S) cells.push('<span class="bk-slot" aria-hidden="true"></span>');
     return `<div class="bk-strip">${cells.join('')}</div>`;
   }
+  const since = (t) => { const m = t ? Math.floor((Date.now() - new Date(t.replace(' ', 'T') + 'Z')) / 60000) : 0; return m > 0 ? ` <small>· ${num(m)} د</small>` : ''; };
+  // متابعة لوحدها: كل 4 ثواني نسأل على الكروت اللي ليها شغل ماشي ونغيّر سطر الحالة بس، ولما يخلص القايمة بتتحدث والفيديوهات تظهر
+  let asking = false;
+  async function follow() {
+    if (STAFF || asking || document.hidden || curTab !== 'bank' || BK.loading) return;
+    if ($('#mgDialog')?.open) loadMontage().catch(() => {});
+    const live = (BK.rows || []).filter((r) => ['queued', 'working'].includes(r.montage?.status));
+    if (!live.length) return;
+    asking = true;
+    try {
+      const st = await api('/montage/states?ids=' + live.map((r) => r.id).join(','));
+      let ended = false;
+      for (const p of live) {
+        const g = st[p.id];
+        if (!BK.rows.includes(p)) continue;
+        if (!g || !['queued', 'working'].includes(g.status)) { ended = true; continue; } // بيتحدث مع القايمة تحت
+        p.montage = g; const el = $(`.bk-card[data-id="${p.id}"] [data-mg]`), h = montageRow(p);
+        if (el && el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+      }
+      if (ended && !$('dialog[open]')) await load(); // نافذة مفتوحة: نستنى لما تتقفل
+    } catch { /* النت أو السيرفر بيتحدث: المرة الجاية */ } finally { asking = false; }
+  }
+  setInterval(follow, 4000);
   // حالة المونتاج على الكارت (الأدمن بس)
   function montageRow(p) {
     if (STAFF) return '';
-    const g = p.montage, wait = p.media.findIndex((m) => m.review);
-    const n = p.media.filter((m) => m.review).length;
-    if (n) return `<div class="bk-mg on"><span>🎬 <b>${num(n)}</b> <span>مستني موافقتك</span></span><button type="button" class="btn small primary" data-i="${wait}">راجعهم</button></div>`;
-    if (g?.status === 'queued') return '<div class="bk-mg"><span>⏳ في دور المونتاج</span></div>';
-    if (g?.status === 'working') return `<div class="bk-mg"><span>🤖 ${esc(g.step || 'بيتمنتج دلوقتي')}</span></div>`;
+    const g = p.montage, n = p.media.filter((m) => m.review).length;
+    const busy = ['queued', 'working'].includes(g?.status) ? `<div class="bk-mg live" data-live><span>${g.status === 'queued' ? `⏳ ${g.before ? `<span>في الدور — قبله</span> ${num(g.before)}` : '<span>في الدور — هيبدأ حالًا</span>'}` : `<i class="bk-spin" aria-hidden="true"></i><span>${esc(g.step || 'بيتمنتج دلوقتي')}</span>${since(g.started)}`}</span></div>` : '';
+    if (n) return `<div class="bk-mg on"><span>🎬 <b>${num(n)}</b> <span>مستني موافقتك</span></span><button type="button" class="btn small primary" data-review>راجعهم</button></div>${busy}`;
+    if (busy) return busy;
     if (p.status !== 'yes' && !g) return '';
     return `<div class="bk-mg${g?.status === 'failed' ? ' bad' : ''}"><span${g?.error ? ` title="${esc(g.error)}"` : ''}>${g?.status === 'failed' ? `⚠️ <span>المونتاج فشل</span>: ${esc(g.error || '')}` : g ? '✅ اتمنتج' : ''}</span><button type="button" class="btn small" data-montage="${g?.status === 'done' ? 'again' : ''}">${g?.status === 'done' ? '🔁 مونتاج تاني' : g ? '🔁 جرّب تاني' : '🎬 منتجه بكلود'}</button></div>`;
   }
@@ -189,7 +217,7 @@
     return (f ? `<img class="bk-pic" src="${src(f)}" alt="" loading="lazy">` : '<span class="bk-pic">الصورة لسه مترفعتش</span>') + (m.kind === 'video' ? '<i class="bk-play big" aria-hidden="true"></i>' : '');
   }
   function card(p) {
-    const { sup, mine, all } = split(p.media); p.media = all;
+    const { sup, mine, ai, all } = split(p.media); p.media = all;
     const cost = BK.nocost ? '' : p.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${p.cost_min < p.cost ? num(p.cost_min) + ' – ' : ''}${egp(p.cost)}</b>`;
     const name = [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
     const mark = (s, t) => `<button type="button" data-mark="${s}" class="${p.status === s ? 'on' : ''}" aria-pressed="${p.status === s}">${t}</button>`;
@@ -198,9 +226,10 @@
       : '<button type="button" class="bk-cmt-add" data-cmt aria-label="ضيف كومنت" title="ضيف كومنت">💬</button>';
     return `<article class="bk-card${cm.length ? ' bk-flag' : ''}" data-id="${p.id}">${flag}
       <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
-      ${strip(sup)}
+      <div class="bk-part">📦 صور وفيديوهات المنتج <small>${num(sup.length)}</small></div>${strip(sup)}
       ${mineBox(p, mine, sup.length)}
-      ${montageRow(p)}
+      ${ai.length ? `<div class="bk-mine bk-ai"><div class="bk-mine-h"><span>🤖 مونتاج كلود <small>${num(ai.length)}</small></span></div>${strip(ai, sup.length + mine.length)}</div>` : ''}
+      <div data-mg>${montageRow(p)}</div>
       <button type="button" class="bk-open">
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
@@ -309,6 +338,11 @@
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
+    if (e.target.closest('[data-review]')) { // الفيديوهات الجديدة اللي كلود منتجها ومستنية رأيك بس
+      const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), l = split(p.media).ai.filter((m) => m.review);
+      if (l.length) openBox(l, 0, `${p.no_name ? '' : p.name + ' — '}🤖 مونتاج كلود`, p.moved);
+      return;
+    }
     const mg = e.target.closest('[data-montage]');
     if (mg) {
       act(mg, async () => {
@@ -325,7 +359,7 @@
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
       const t = e.target.closest('[data-i]'), p = BK.rows.find((r) => r.id === Number(c.dataset.id));
-      if (t && p) { const i = Number(t.dataset.i); rest(c); openBox(p.media, i, p.no_name ? '' : p.name, p.moved); }
+      if (t && p) { const i = Number(t.dataset.i); rest(c); openPart(p, i); }
     }
   });
   // الماوس على صورة صغيرة ← تظهر في الكارت، وعلى فيديو ← يشتغل من غير صوت. لما الماوس يخرج من الكارت يرجع الغلاف
@@ -461,11 +495,11 @@
   }
   async function openItem(id, toCmt) {
     const p = await api('/bank/' + id);
-    const { sup, mine, all } = split(p.media); p.media = all;
+    const { sup, mine, ai, all } = split(p.media); p.media = all;
     BK.cur = p; BK.big = 0; dirty = false;
     $('#bkTitle').textContent = p.name; $('#bkErr').textContent = '';
     $('#bkInfo').innerHTML = `<div id="bkBig">${p.media.length ? big(p.media[0]) : ''}</div>
-      ${p.media.length ? `${mine.length ? '<b class="bk-sec">صور المورد</b>' : ''}<div class="bk-thumbs">${p.media.map((m, i) => `${i === sup.length && mine.length ? `</div><b class="bk-sec">📸 إضافاتنا (${num(mine.length)})</b><div class="bk-thumbs">` : ''}<div class="bk-th">
+      ${p.media.length ? `<b class="bk-sec">📦 صور وفيديوهات المنتج (${num(sup.length)})</b><div class="bk-thumbs">${p.media.map((m, i) => `${i === sup.length && mine.length ? `</div><b class="bk-sec">📸 إضافاتنا (${num(mine.length)})</b><div class="bk-thumbs">` : ''}${i === sup.length + mine.length && ai.length ? `</div><b class="bk-sec">🤖 مونتاج كلود (${num(ai.length)})</b><div class="bk-thumbs">` : ''}<div class="bk-th">
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
         ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.own && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
@@ -580,7 +614,7 @@
     const b = e.target.closest('[data-big]'), i = b ? Number(b.dataset.big) : e.target.closest('#bkBig') ? BK.big : -1;
     if (i < 0 || !BK.cur.media[i]) return;
     $('#bkBig video')?.pause();
-    openBox(BK.cur.media, i, BK.cur.no_name ? '' : BK.cur.name, BK.cur.moved);
+    openPart(BK.cur, i);
   });
   $('#bkInfo').addEventListener('pointerover', (e) => {
     const b = e.pointerType === 'mouse' && e.target.closest('[data-big], #bkBig');
@@ -630,7 +664,7 @@
   const ms = $('#msDialog'), sf = $('#msForm').elements;
   // بترجع { note, opts } أو 'skip' (من غير مونتاج) أو null (قفل)
   function askMontage(p, s, again, fromMark) {
-    const src2 = p.media.filter((m) => m.file && !m.review && m.added_by !== 'كلود 🎬'), vids = src2.filter((m) => m.kind === 'video'), imgs = src2.filter((m) => m.kind === 'image');
+    const src2 = p.media.filter((m) => m.file && !m.review && !m.ai), vids = src2.filter((m) => m.kind === 'video'), imgs = src2.filter((m) => m.kind === 'image');
     if (!src2.length) throw new Error('مفيش صور ولا فيديوهات مرفوعة للمنتج ده');
     $('#msForm').reset(); $('#msErr').textContent = ''; $('#msName').textContent = p.name;
     const cell = (m, i, max) => `<label class="ms-c"><input type="checkbox" value="${m.id}" data-kind="${m.kind}"${i < max ? ' checked' : ''}><span class="ms-t">${thumb(m, i)}</span><button type="button" class="ms-see" data-see="${m.id}" aria-label="شوفه">${m.kind === 'video' ? '▶' : '🔍'}</button></label>`;

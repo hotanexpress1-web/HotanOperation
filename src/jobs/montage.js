@@ -331,6 +331,8 @@ const musicUp = multer({
 function mount(app, { wrap }) {
   app.get('/api/montage', wrap(() => status()));
   app.post('/api/montage', wrap((q) => saveSettings(q.body || {})));
+  // اللوحة بتسأل كل كام ثانية على الكروت اللي ليها شغل ماشي بس
+  app.get('/api/montage/states', wrap((q) => Object.fromEntries(String(q.query.ids || '').split(',').map(Number).filter(Number.isSafeInteger).slice(0, 60).map((id) => [id, cardState(id)]))));
   app.post('/api/montage/voice-test', wrap((q) => testVoice(q.body?.who)));
   app.post('/api/montage/token', wrap(() => { // بيظهر مرة واحدة بس — المحفوظ بصمته
     const t = 'hm_' + crypto.randomBytes(24).toString('hex');
@@ -390,5 +392,9 @@ function mountWorker(app) {
 }
 
 // حالة المونتاج على كارت البنك
-const cardState = (bankId) => { const j = lastJob(bankId); return j && j.status !== 'cancelled' ? { status: j.status, step: j.step, error: j.error } : null; };
+const cardState = (bankId) => {
+  const j = lastJob(bankId); if (!j || j.status === 'cancelled') return null;
+  const before = j.status === 'queued' ? db.prepare("SELECT COUNT(*) n FROM montage_jobs WHERE status='working' OR (status='queued' AND id<?)").get(j.id).n : 0;
+  return { job: j.id, status: j.status, step: j.step, error: j.error, before, started: j.started_at };
+};
 module.exports = { mount, mountWorker, onStatus, cardState, BY };
