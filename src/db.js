@@ -194,6 +194,7 @@ function CREATE_EXTRA() {
     on_shopify INTEGER NOT NULL DEFAULT 0,   -- اتضافت لصفحة المنتج (متعلّمة هناك بـ [S12])
     created_at TEXT DEFAULT (datetime('now'))
   )`);
+  add('shop_images', 'gen', 'INTEGER NOT NULL DEFAULT 0');              // متولدة بـ Gemini: رقم المشهد (0 = صورة من عندك)
   // كاروسيل: صور الدفعة بتتجمع في كريتف واحد kind='carousel' — والصور نفسها status='grouped' وgrouped_in=رقمه
   add('creatives', 'grouped_in', 'INTEGER');                            // المشهد/الكادر اللي اتاخد من بنك الأفكار (عشان ميتكررش)
   // تقرير السحب والربح كل ساعة — نسخة محفوظة من كل تقرير عشان يتعرض في اللوحة (صفحة «تقرير الساعة»)

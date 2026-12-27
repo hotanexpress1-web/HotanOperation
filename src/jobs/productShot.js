@@ -20,15 +20,17 @@ Show one product only. No text, no captions, no prices, no logos or watermarks, 
 }
 
 // ───── صور صفحة Shopify من Gemini: بتتحفظ في «صور صفحة Shopify» علشان تراجعها قبل النشر ─────
-if (!db.prepare('PRAGMA table_info(shop_images)').all().some((c) => c.name === 'gen')) db.exec('ALTER TABLE shop_images ADD COLUMN gen INTEGER NOT NULL DEFAULT 0');
 const busy = new Set();
-async function forShop(id) {
+// replace: رقم الصورة اللي تتبدّل (نفس المكان، والقديمة بتتمسح بعد ما الجديدة تنجح بس) · عمود gen = رقم المشهد، علشان كل مرة مشهد مختلف
+async function forShop(id, replace) {
   const p = db.prepare('SELECT * FROM products WHERE id=? AND deleted_at IS NULL').get(Number(id));
   if (!p) throw new Error('المنتج مش موجود');
   // لو الصفحة موجودة الصورة بتنزل عليها على طول — والمتولدة لازم تتراجع الأول
   if (p.shopify_product_id || String(p.shop_url || '').trim()) throw new Error('صفحة Shopify موجودة بالفعل — التوليد هنا قبل عمل الصفحة بس، علشان تراجع الصور الأول');
-  const n = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(gen),0) g FROM shop_images WHERE product_id=?').get(p.id);
-  if (n.n >= 15) throw new Error('15 صورة بالكتير للصفحة');
+  const n = db.prepare('SELECT COUNT(*) n, COALESCE(MAX(gen),0) g FROM shop_images WHERE product_id=?').get(p.id);
+  const old = replace ? db.prepare('SELECT * FROM shop_images WHERE id=? AND product_id=? AND gen>0').get(Number(replace), p.id) : null;
+  if (replace && !old) throw new Error('الصورة دي اتمسحت أو مش متولدة');
+  if (!old && n.n >= 15) throw new Error('15 صورة بالكتير للصفحة');
   const dir = path.join(DATA_DIR, 'media', 'products'), bank = path.join(DATA_DIR, 'media', 'bank');
   const of = (sql, d) => db.prepare(sql).all(p.id).map((x) => path.join(d, x.file)).filter((f) => fs.existsSync(f));
   let files = of('SELECT file FROM product_images WHERE product_id=? ORDER BY id LIMIT 3', dir);
@@ -41,8 +43,12 @@ async function forShop(id) {
     const { buffer, mime } = await shot({ files, name: p.name, i: n.g + 1, aspectRatio: '1:1' });
     const file = `p${p.id}_gem_${Date.now()}.${/png/.test(mime) ? 'png' : /webp/.test(mime) ? 'webp' : 'jpg'}`;
     fs.writeFileSync(path.join(dir, file), buffer);
-    db.prepare('INSERT INTO shop_images (product_id, file, gen) VALUES (?,?,1)').run(p.id, file);
-    return { ok: true, message: '✨ الصورة اتولدت — راجعها قبل النشر' };
+    if (old && db.prepare('UPDATE shop_images SET file=?, gen=? WHERE id=?').run(file, n.g + 1, old.id).changes) {
+      fs.rmSync(path.join(dir, old.file), { force: true });
+      return { ok: true, id: old.id, file, message: '✨ الصورة اتبدلت' };
+    }
+    const id = db.prepare('INSERT INTO shop_images (product_id, file, gen) VALUES (?,?,?)').run(p.id, file, n.g + 1).lastInsertRowid;
+    return { ok: true, id, file, message: '✨ الصورة اتولدت — راجعها قبل النشر' };
   } finally { busy.delete(p.id); }
 }
 module.exports = { shot, forShop };

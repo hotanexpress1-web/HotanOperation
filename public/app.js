@@ -26,19 +26,29 @@ const cImg = (f, all) => { if (!f) return ''; const lb = all && all.length > 1 ?
 
 // ───── تكبير صورة / فيديو الكريتف (الرئيسية، الإعلانات، الكريتفات، الموافقة) ─────
 const LB = { files: [], i: 0 };
+// shop = صور صفحة Shopify لمنتج: نفس النافذة ومعاها «ولّد صورة تانية بدالها» و«امسح»
 function lbShow() {
-  const f = LB.files[LB.i], box = $('#lbMedia');
-  box.innerHTML = isVid(f) ? `<video src="/media/creatives/${esc(f)}" controls autoplay playsinline></video>` : `<img src="/media/creatives/${esc(f)}" alt="">`;
+  const f = LB.files[LB.i], box = $('#lbMedia'), url = `/media/${LB.shop ? 'products' : 'creatives'}/${esc(f)}`;
+  box.innerHTML = isVid(f) ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}" alt="">`;
   const many = LB.files.length > 1;
   $('#lbPrev').hidden = $('#lbNext').hidden = !many;
   $('#lbCount').textContent = many ? `${LB.i + 1} / ${LB.files.length}` : '';
-  $('#lbOpen').href = `/media/creatives/${f}`;
+  $('#lbOpen').href = url;
+  const im = LB.shop?.imgs[LB.i];
+  $('#lbActs').hidden = !im; $('#lbSwap').hidden = !(im?.gen && LB.shop.canGen);
 }
-function openLightbox(files, i = 0) {
-  LB.files = files; LB.i = Math.max(0, i); lbShow();
+function openLightbox(files, i = 0, shop = null) {
+  LB.files = files; LB.i = Math.max(0, i); LB.shop = shop; lbShow();
   const d = $('#lightbox'); if (!d.open) d.showModal();
 }
-const lbStep = (n) => { if (LB.files.length < 2) return; LB.i = (LB.i + n + LB.files.length) % LB.files.length; lbShow(); };
+// بعد أي تغيير: القايمة ورا بتتحدث، والنافذة تفضل على نفس المكان
+async function lbShopRefresh() {
+  await loadHome();
+  const p = products.find((x) => x.id === LB.shop?.id), l = p?.shop_images || [];
+  if (!l.length || !$('#lightbox').open) return $('#lightbox').close();
+  LB.shop.imgs = l; LB.files = l.map((x) => x.file); LB.i = Math.min(LB.i, l.length - 1); lbShow();
+}
+const lbStep = (n) => { if (LB.files.length < 2 || LB.busy) return; LB.i = (LB.i + n + LB.files.length) % LB.files.length; lbShow(); };
 document.addEventListener('click', (e) => {
   const m = e.target.closest('.ad-img, .rv-img, .creative .media');
   if (!m || e.target.closest('button, a.tag, input, label, .fb-on-media')) return;
@@ -50,6 +60,24 @@ document.addEventListener('click', (e) => {
   openLightbox(all, all.indexOf(cur));
 }, true);
 const rtl = () => document.documentElement.dir === 'rtl';
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-shopimg]'); if (!t || e.target.closest('button')) return;
+  const p = products.find((x) => String(x.id) === t.closest('.product')?.dataset.id), l = p?.shop_images || [], i = l.findIndex((x) => String(x.id) === t.dataset.shopimg);
+  if (i >= 0) openLightbox(l.map((x) => x.file), i, { id: p.id, imgs: l, canGen: !(p.shopify_product_id || p.shop_url) });
+});
+async function lbShopDo(btn, wait, fn) {
+  if (LB.busy) return;
+  const text = btn.textContent, both = [$('#lbSwap'), $('#lbDel')];
+  LB.busy = true; both.forEach((b) => { b.disabled = true; }); btn.textContent = wait; $('#lbMedia').classList.add('busy');
+  try { const r = await fn(); await lbShopRefresh(); toast(r?.message || '🗑 الصورة اتمسحت'); }
+  catch (e) { toast(e.message, true); }
+  finally { LB.busy = false; both.forEach((b) => { b.disabled = false; }); btn.textContent = text; $('#lbMedia').classList.remove('busy'); }
+}
+$('#lbSwap').addEventListener('click', (e) => { const im = LB.shop?.imgs[LB.i], id = LB.shop?.id; if (im) lbShopDo(e.currentTarget, '⏳ بيولّد صورة واحدة…', () => api(`/products/${id}/shop-images/generate`, { body: { replace: im.id } })); });
+$('#lbDel').addEventListener('click', (e) => {
+  const im = LB.shop?.imgs[LB.i], b = e.currentTarget; if (!im) return;
+  lbShopDo(b, '⏳ بيمسح…', async () => { if (im.on_shopify && !await uiConfirm('الصورة دي على صفحة Shopify، وهتتشال من هناك كمان. تمسحها؟', { danger: true })) throw new Error('متمسحتش'); return api(`/shop-images/${im.id}`, { method: 'DELETE' }); });
+});
 $('#lbPrev').addEventListener('click', () => lbStep(-1));
 $('#lbNext').addEventListener('click', () => lbStep(1));
 $('#lightbox').addEventListener('close', () => { $('#lbMedia').innerHTML = ''; });
@@ -389,9 +417,9 @@ function renderProducts() {
         <label class="thumb add" title="رفع صور أو فيديوهات">+<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.m4v" multiple hidden data-upload></label>
       </div>
       <div class="shop-imgs" data-shopzone>
-        <div class="shop-imgs-t">🛒 صور صفحة Shopify <small>${shopHint(p)}</small>${p.shopify_product_id || p.shop_url ? '' : '<button type="button" class="btn small" data-shopgen title="بيخصم من رصيد Gemini">✨ ولّد صورة بـ Gemini</button>'}</div>
+        <div class="shop-imgs-t">🛒 صور صفحة Shopify <small>${shopHint(p)}</small>${p.shopify_product_id || p.shop_url ? '' : '<button type="button" class="btn small" data-shopgen title="بيخصم من رصيد Gemini">✨ ولّد صورة واحدة بـ Gemini</button>'}</div>
         <div class="thumbs">
-          ${(p.shop_images || []).map((i) => `<div class="thumb ${i.on_shopify ? 'onshop' : ''}"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delshop="${i.id}" title="مسح">✕</button></div>`).join('')}
+          ${(p.shop_images || []).map((i) => `<div class="thumb zoomable ${i.on_shopify ? 'onshop' : ''}" data-shopimg="${i.id}"><img src="/media/products/${esc(i.file)}" loading="lazy" alt=""><button data-delshop="${i.id}" title="مسح">✕</button></div>`).join('')}
           <label class="thumb add" title="رفع صور لصفحة Shopify بس">+<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-uploadshop></label>
         </div>
       </div>

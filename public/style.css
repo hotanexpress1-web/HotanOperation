@@ -816,6 +816,13 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
   background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; font-size: 26px; line-height: 1;
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
+.lb-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px 0; }
+.lb-acts[hidden], .lb-acts [hidden] { display: none; }
+.lb-acts:not([hidden]) ~ .lb-foot { padding-top: 8px; }
+.lb-media:has(~ .lb-acts:not([hidden])) img { max-height: calc(90vh - 130px); max-height: calc(90dvh - 130px); }
+.lb-media.busy { opacity: .45; transition: opacity .2s; }
+.thumb.zoomable { cursor: zoom-in; }
+.shop-imgs .thumb { width: 96px; height: 96px; }
 .lb-btn:hover { background: rgba(0,0,0,.8); }
 .lb-btn[hidden] { display: none; }
 .lb-x { top: 10px; inset-inline-end: 10px; }
