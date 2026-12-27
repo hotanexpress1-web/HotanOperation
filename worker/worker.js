@@ -11,7 +11,7 @@ const CLAUDE = process.env.CLAUDE_BIN || 'claude';
 const MODEL = process.env.CLAUDE_MODEL || 'sonnet';
 const FONTS = path.join(__dirname, 'fonts');
 const JOBS = path.join(ROOT, 'jobs'), BUSY = path.join(ROOT, 'busy');
-const KEEP_H = 24, MIN_FREE = 15 * 1024 ** 3;
+const CONF = { keep_hours: 24, min_free_gb: 15 }; // بيتغيروا من اللوحة
 const W = 1080, H = 1920, FPS = 30;
 const VID = new Set(['.mp4', '.mov', '.m4v', '.webm']), IMG = new Set(['.jpg', '.jpeg', '.png', '.webp']), AUD = new Set(['.mp3', '.m4a', '.wav', '.aac']);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -188,11 +188,11 @@ async function work(job) {
   await retry(() => call(`/jobs/${job.id}/done`));
 }
 
-// الملفات بتتمسح بعد 24 ساعة
+// الملفات بتتمسح بعد مدة (24 ساعة لو متغيرتش من اللوحة)
 function sweep(all) {
-  for (const d of fs.readdirSync(JOBS)) { const f = path.join(JOBS, d); if (all || Date.now() - fs.statSync(f).mtimeMs > KEEP_H * 3600000) fs.rmSync(f, { recursive: true, force: true }); }
+  for (const d of fs.readdirSync(JOBS)) { const f = path.join(JOBS, d); if (all || Date.now() - fs.statSync(f).mtimeMs > CONF.keep_hours * 3600000) fs.rmSync(f, { recursive: true, force: true }); }
 }
-const freeBytes = () => { const s = fs.statfsSync(ROOT); return s.bavail * s.bsize; };
+const disk = () => { const s = fs.statfsSync(ROOT); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; };
 
 async function main() {
   if (!URL_ || !TOKEN) throw new Error('PANEL_URL و PANEL_TOKEN ناقصين');
@@ -204,8 +204,10 @@ async function main() {
   for (;;) {
     let job = null, pause = 30000;
     try {
-      sweep(); if (freeBytes() < MIN_FREE) sweep(true);
-      if (freeBytes() < Number(process.env.MIN_FREE || MIN_FREE)) { await tell('الهارد قرب يتملي — مش هينزّل منتجات جديدة'); pause = 600000; throw new Error('المساحة قليلة'); }
+      Object.assign(CONF, await call('/hello', disk()));
+      const min = CONF.min_free_gb * 1024 ** 3;
+      sweep(); if (disk().free < min) sweep(true);
+      if (disk().free < min) { await tell('الهارد قرب يتملي — مش هينزّل منتجات جديدة'); pause = 600000; throw new Error('المساحة قليلة'); }
       ({ job } = await call('/next'));
       if (job) {
         fs.writeFileSync(BUSY, String(job.id));

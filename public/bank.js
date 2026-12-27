@@ -607,27 +607,36 @@
     <div class="dlg-body">
       <p id="mgState" class="bk-mg"></p>
       <label class="check"><input type="checkbox" name="auto"> كل منتج أعلّم عليه «✅ هنجربه» يدخل المونتاج لوحده</label>
-      <div class="two"><label>فيديوهات لكل منتج<input name="count" type="number" min="1" max="5"></label><label>أقصى منتجات في اليوم<input name="daily" type="number" min="1" max="20"></label></div>
+      <div class="two"><label>فيديوهات لكل منتج<input name="count" type="number" min="1" max="5"></label><label>أقصى منتجات في اليوم<input name="daily" type="number" min="1" max="50"></label></div>
       <div class="two"><label>المدة من (ثانية)<input name="sec_min" type="number" min="8" max="60"></label><label>لحد (ثانية)<input name="sec_max" type="number" min="8" max="60"></label></div>
+      <fieldset class="bk-move"><legend>💾 حدود المساحة</legend>
+        <div class="two"><label>أقصى مساحة لفيديوهات المونتاج على سيرفر اللوحة (جيجا)<input name="store_gb" type="number" min="1" max="1000"></label><label>امسح اللي متوافقش عليه بعد (يوم) — 0 = متمسحش<input name="review_days" type="number" min="0" max="365"></label></div>
+        <div class="two"><label>امسح ملفات سيرفر المونتاج بعد (ساعة)<input name="keep_hours" type="number" min="1" max="720"></label><label>وقّف الشغل عليه لو الفاضي أقل من (جيجا)<input name="min_free_gb" type="number" min="2" max="500"></label></div>
+        <p class="muted" id="mgDisk"></p></fieldset>
       <label>ستايل المونتاج اللي عايزه<textarea name="brief" rows="4" placeholder="مثلًا: ابدأ بالمشكلة، قطعات سريعة، كلام قليل وكبير، وآخر لقطة السعر و«اطلبه دلوقتي»"></textarea></label>
       <div><b class="bk-sec">🎵 الموسيقى</b> <span class="muted">— ارفع موسيقى مسموح تستخدمها في الإعلانات. من غيرها الفيديو بيطلع من غير صوت</span><div id="mgMusic"></div><button type="button" class="btn small" id="mgAdd">＋ ضيف موسيقى</button><input type="file" id="mgFile" class="hidden" multiple accept=".mp3,.m4a,.wav,.aac"></div>
-      <fieldset class="bk-move"><legend>ربط سيرفر المونتاج</legend><div id="mgLink"><button type="button" class="btn" id="mgToken">🔑 مفتاح جديد للسيرفر</button></div></fieldset>
+      <fieldset class="bk-move"><legend>🖥 سيرفر المونتاج (Linux)</legend>
+        <div class="two"><label>اسم السيرفر<input name="server_name" placeholder="hotan-montage" dir="ltr"></label><label>عنوان السيرفر (IP)<input name="server_ip" placeholder="203.0.113.10" dir="ltr" autocomplete="off"></label></div>
+        <p class="muted">الباسورد متكتبوش هنا — الربط بالمفتاح بس.</p><div id="mgLink"><button type="button" class="btn" id="mgToken">🔑 مفتاح جديد للسيرفر</button></div></fieldset>
     </div>
     <div class="dlg-foot"><p id="mgErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="mgSave">💾 حفظ</button></div></div></form></dialog>`);
   const mg = $('#mgDialog'), mf = $('#mgForm').elements;
+  const MGX = ['store_gb', 'review_days', 'keep_hours', 'min_free_gb', 'server_name', 'server_ip'];
   async function loadMontage(fill) {
     const s = await api('/montage'), c = s.counts;
-    $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
+    $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.full ? '🟠 مساحة المونتاج على اللوحة اتملت — زوّد الحد أو امسح فيديوهات' : s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
+    const g = (b) => `${num(+(b / 1073741824).toFixed(1))} جيجا`;
+    $('#mgDisk').textContent = `المونتاج واخد ${g(s.used)} على اللوحة · الفاضي على اللوحة ${s.panel_free == null ? '—' : g(s.panel_free)}${s.server?.total ? ` · الفاضي على سيرفر المونتاج ${g(s.server.free)} من ${g(s.server.total)}` : ''}`;
     $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></div>`).join('');
     if (!fill) return;
-    for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief']) mf[k].value = s[k];
+    for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief', ...MGX]) mf[k].value = s[k];
     mf.auto.checked = s.auto === '1'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
     $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
   }
   const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
   $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
   $('#mgSave').addEventListener('click', async () => {
-    try { const r = await api('/montage', { body: { auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value } }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
+    try { const r = await api('/montage', { body: { auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])) } }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
   });
   $('#mgForm').addEventListener('submit', (e) => { e.preventDefault(); $('#mgSave').click(); });
   $('#mgAdd').addEventListener('click', () => $('#mgFile').click());

@@ -33,13 +33,22 @@ CREATE TABLE IF NOT EXISTS montage_music (id INTEGER PRIMARY KEY AUTOINCREMENT, 
   if (!have.includes('job_id')) db.exec('ALTER TABLE bank_media ADD COLUMN job_id INTEGER');
 }
 
-const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '' };
+// store_gb: أقصى مساحة لفيديوهات المونتاج على سيرفر اللوحة · review_days: مسح اللي متوافقش عليه بعد كام يوم (0 = أبدًا)
+// keep_hours / min_free_gb: على سيرفر المونتاج (بيوصلوله لوحدهم مع كل سؤال على شغل)
+const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '' };
 const kv = (k) => db.prepare('SELECT value FROM montage_kv WHERE key=?').get(k)?.value ?? DEF[k] ?? '';
 const setKv = (k, v) => db.prepare('INSERT INTO montage_kv (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const str = (s, n) => String(s ?? '').slice(0, n);
 const rm = (dir, f) => { if (f) fs.rmSync(path.join(dir, path.basename(f)), { force: true }); };
 const free = () => { try { const s = fs.statfsSync(DATA_DIR); return s.bavail * s.bsize; } catch { return Infinity; } };
+const usedBytes = () => db.prepare("SELECT file FROM bank_media WHERE job_id IS NOT NULL AND file IS NOT NULL").all().reduce((n, m) => { try { return n + fs.statSync(path.join(BANK, m.file)).size; } catch { return n; } }, 0);
+const full = () => usedBytes() >= Number(kv('store_gb')) * 1024 ** 3;
+// اللي متوافقش عليه بقاله كام يوم (لو الإعداد مفتوح). اللي اتوافق عليه مبيتمسحش أبدًا
+function cleanup() {
+  const d = Number(kv('review_days')); if (!d) return;
+  for (const m of db.prepare("SELECT m.* FROM bank_media m JOIN montage_jobs j ON j.id=m.job_id WHERE m.review=1 AND j.status='done' AND j.finished_at < datetime('now', ?)").all(`-${d} days`)) { db.prepare('DELETE FROM bank_media WHERE id=?').run(m.id); rm(BANK, m.file); rm(BANK, m.thumb); }
+}
 const say = (t) => telegram.send(t, { cat: 'review' }).catch((e) => log('warn', 'مونتاج — تليجرام: ' + e.message));
 
 // ───── الدور ─────
@@ -82,7 +91,8 @@ function fail(j, error) {
   say(`⚠️ المونتاج فشل — «${b?.name || ''}»\n${str(error, 300)}`);
 }
 const next = db.transaction(() => {
-  revive();
+  revive(); cleanup();
+  if (full()) return null;
   // شغلانة واحدة في المرة
   if (db.prepare("SELECT 1 FROM montage_jobs WHERE status='working'").get()) return null;
   const today = db.prepare("SELECT COUNT(*) n FROM montage_jobs WHERE started_at >= datetime('now','-24 hours') AND status IN ('done','failed')").get().n;
@@ -159,12 +169,16 @@ function status() {
     counts: Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM montage_jobs GROUP BY 1').all().map((x) => [x.status, x.n])),
     review: db.prepare('SELECT COUNT(*) n FROM bank_media WHERE review=1').get().n,
     music: db.prepare('SELECT id, name FROM montage_music ORDER BY id').all(),
+    used: usedBytes(), full: full(), panel_free: free(), server: (() => { try { return JSON.parse(kv('stat')); } catch { return null; } })(),
   };
 }
 function saveSettings(b) {
   const n = (k, t, min, max) => { if (!(k in b)) return; const v = Number(b[k]); if (!Number.isInteger(v) || v < min || v > max) throw new Error(`${t}: من ${min} لـ ${max}`); setKv(k, v); };
   if (Number(b.sec_min ?? kv('sec_min')) > Number(b.sec_max ?? kv('sec_max'))) throw new Error('المدة «من» أكبر من «لحد»');
-  n('count', 'عدد الفيديوهات', 1, 5); n('sec_min', 'المدة من', 8, 60); n('sec_max', 'المدة لحد', 8, 60); n('daily', 'منتجات في اليوم', 1, 20);
+  n('count', 'عدد الفيديوهات', 1, 5); n('sec_min', 'المدة من', 8, 60); n('sec_max', 'المدة لحد', 8, 60); n('daily', 'منتجات في اليوم', 1, 50);
+  n('store_gb', 'أقصى مساحة على اللوحة (جيجا)', 1, 1000); n('review_days', 'مسح غير الموافق عليه (يوم)', 0, 365); n('keep_hours', 'مسح ملفات سيرفر المونتاج (ساعة)', 1, 720); n('min_free_gb', 'المساحة الفاضية (جيجا)', 2, 500);
+  if (b.server_ip && !/^[\w.:-]{3,100}$/.test(String(b.server_ip).trim())) throw new Error('عنوان السيرفر: أرقام الـ IP بس');
+  for (const k of ['server_name', 'server_ip']) if (k in b) setKv(k, str(b[k], 100).trim());
   if ('auto' in b) setKv('auto', b.auto === '1' || b.auto === true ? '1' : '0');
   if ('brief' in b) setKv('brief', str(b.brief, 3000).trim());
   return { ok: true, message: 'اتحفظ ✅' };
@@ -205,6 +219,10 @@ function mountWorker(app) {
   const w = (fn) => (q, r) => { try { r.json(fn(q) ?? {}); } catch (e) { r.status(400).json({ error: e.message }); } };
   app.use('/worker', key);
   app.get('/worker/ping', w(() => ({ ok: true })));
+  app.post('/worker/hello', w((q) => {
+    const x = q.body || {}; setKv('stat', JSON.stringify({ free: Number(x.free) || 0, total: Number(x.total) || 0 }));
+    return { keep_hours: Number(kv('keep_hours')), min_free_gb: Number(kv('min_free_gb')) };
+  }));
   app.post('/worker/problem', w((q) => { const t = str(q.body?.text, 300); if (t && t !== kv('problem')) say(`⚠️ سيرفر المونتاج: ${t}`); setKv('problem', t); return { ok: true }; }));
   app.post('/worker/next', w(() => ({ job: next() })));
   app.get('/worker/media/:id', (q, r) => {
