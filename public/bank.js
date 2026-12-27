@@ -463,6 +463,19 @@
   });
   $('#bkBoxOk').addEventListener('click', judge(true));
   $('#bkBoxNo').addEventListener('click', judge(false));
+  // السحب بالصباع يقلب (زي نافذة الكريتف). من غير شريط التحكم في الفيديو تحت، ومن غير لمستين (زوم)
+  let sw = null;
+  const main = $('.bk-box-main', box);
+  main.addEventListener('touchstart', (e) => {
+    const t = e.touches[0], v = e.target.closest('video');
+    sw = e.touches.length > 1 || (v && t.clientY > v.getBoundingClientRect().bottom - 70) ? null : { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  main.addEventListener('touchend', (e) => {
+    if (!sw || BX.media.length < 2) return;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) showBox(BX.i + ((dx > 0) === (document.documentElement.dir === 'rtl') ? 1 : -1));
+  });
+  main.addEventListener('touchcancel', () => { sw = null; });
   box.addEventListener('click', (e) => {
     if (e.target.closest('#bkBoxD, #bkBoxOk, #bkBoxNo')) return;
     const t = e.target.closest('[data-i]');
