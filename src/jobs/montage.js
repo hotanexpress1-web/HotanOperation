@@ -31,13 +31,17 @@ CREATE TABLE IF NOT EXISTS montage_music (id INTEGER PRIMARY KEY AUTOINCREMENT, 
   const have = db.prepare('PRAGMA table_info(bank_media)').all().map((c) => c.name);
   if (!have.includes('review')) db.exec('ALTER TABLE bank_media ADD COLUMN review INTEGER NOT NULL DEFAULT 0');
   if (!have.includes('job_id')) db.exec('ALTER TABLE bank_media ADD COLUMN job_id INTEGER');
+  // opts: اختيارات المنتج ده بس (JSON) — اللي مش موجود فيها بياخد الافتراضي
+  if (!db.prepare('PRAGMA table_info(montage_jobs)').all().some((c) => c.name === 'opts')) db.exec('ALTER TABLE montage_jobs ADD COLUMN opts TEXT');
   if (!db.prepare('PRAGMA table_info(montage_jobs)').all().some((c) => c.name === 'voice_chars')) db.exec('ALTER TABLE montage_jobs ADD COLUMN voice_chars INTEGER NOT NULL DEFAULT 0');
 }
 
 // store_gb: أقصى مساحة لفيديوهات المونتاج على سيرفر اللوحة · review_days: مسح اللي متوافقش عليه بعد كام يوم (0 = أبدًا)
 // keep_hours / min_free_gb: على سيرفر المونتاج (بيوصلوله لوحدهم مع كل سؤال على شغل)
 const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '',
-  voice_mode: 'off', voice_f: '', voice_m: '', el_model: 'eleven_v3' }; // مفتاح ElevenLabs (el_key) محفوظ هنا بس: مبيروحش لسيرفر المونتاج ولا بيرجع للمتصفح
+  voice_mode: 'off', voice_f: '', voice_m: '', el_model: 'eleven_v3',
+  // ask: «هنجربه» بتفتح نافذة الاختيار · pics: none (فيديوهات بس) | use (صور المنتج إجباري) | gen (صور جديدة من Gemini) · gen_n: كام صورة تتولد
+  ask: '1', pics: 'use', gen_n: '2' }; // مفتاح ElevenLabs (el_key) محفوظ هنا بس: مبيروحش لسيرفر المونتاج ولا بيرجع للمتصفح
 const kv = (k) => db.prepare('SELECT value FROM montage_kv WHERE key=?').get(k)?.value ?? DEF[k] ?? '';
 const setKv = (k, v) => db.prepare('INSERT INTO montage_kv (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -71,8 +75,8 @@ const MODELS = ['eleven_v4', 'eleven_v4_turbo', 'eleven_v3', 'eleven_multilingua
 const VOICE_MODES = ['off', 'female', 'male', 'mix', 'auto'];
 const JOB_CHARS = 6000; // أقصى حروف صوت للمنتج الواحد — علشان غلطة متاكلش الرصيد
 // الأوضاع اللي ليها أصوات متسجلة فعلًا
-function voiceMode() {
-  const m = kv('voice_mode'), f = !!kv('voice_f'), l = !!kv('voice_m');
+function voiceMode(m = kv('voice_mode')) {
+  const f = !!kv('voice_f'), l = !!kv('voice_m');
   if (m === 'off' || !kv('el_key')) return 'off';
   if (m === 'female') return f ? m : 'off';
   if (m === 'male') return l ? m : 'off';
@@ -118,13 +122,35 @@ async function testVoice(who) {
 
 // ───── الدور ─────
 const lastJob = (bankId) => db.prepare('SELECT * FROM montage_jobs WHERE bank_id=? ORDER BY id DESC LIMIT 1').get(bankId);
-function enqueue(bankId, note = '') {
+const PICS = ['none', 'use', 'gen'];
+const jobOpts = (j) => { try { return JSON.parse(j.opts) || {}; } catch { return {}; } };
+const srcMedia = (bankId) => db.prepare('SELECT id, kind, file, added_by FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL AND job_id IS NULL ORDER BY added_by IS NULL, ord').all(bankId);
+// اختيارات النافذة ← بتتراجع هنا قبل ما تتسجل
+function checkOpts(bankId, o) {
+  if (!o || typeof o !== 'object') return null;
+  const all = srcMedia(bankId), out = {};
+  for (const [k, kind] of [['videos', 'video'], ['images', 'image']]) if (Array.isArray(o[k])) { const ok = new Set(all.filter((m) => m.kind === kind).map((m) => m.id)); out[k] = [...new Set(o[k].map(Number))].filter((x) => ok.has(x)); }
+  if (o.voice != null) {
+    if (!VOICE_MODES.includes(o.voice)) throw new Error('اختيار الصوت غلط');
+    if (o.voice !== 'off' && voiceMode(o.voice) !== o.voice) throw new Error(kv('el_key') ? 'كود الصوت اللي اخترته مش متسجل — ضيفه من «🤖 مونتاج كلود»' : 'مفتاح ElevenLabs مش متسجل — ضيفه من «🤖 مونتاج كلود»');
+    out.voice = o.voice;
+  }
+  if (o.pics != null) { if (!PICS.includes(o.pics)) throw new Error('اختيار الصور غلط'); out.pics = o.pics; }
+  if (o.gen_n != null) out.gen_n = Math.min(4, Math.max(1, Math.round(Number(o.gen_n)) || 2));
+  if (o.count != null) out.count = Math.min(5, Math.max(1, Math.round(Number(o.count)) || 1));
+  const pics = out.pics || kv('pics'), imgs = out.images || all.filter((m) => m.kind === 'image').map((m) => m.id), vids = out.videos || all.filter((m) => m.kind === 'video').map((m) => m.id);
+  if (pics === 'gen' && !imgs.length) throw new Error('علشان نولّد صور لازم تختار صورة واحدة للمنتج على الأقل');
+  if (!vids.length && (pics === 'none' || !imgs.length)) throw new Error('اختار فيديو واحد أو صورة على الأقل');
+  return out;
+}
+function enqueue(bankId, note = '', opts = null) {
   const b = db.prepare('SELECT id, name FROM bank_products WHERE id=?').get(Number(bankId));
   if (!b) throw new Error('المنتج مش موجود في البنك');
   const j = lastJob(b.id);
   if (j && ['queued', 'working'].includes(j.status)) throw new Error(j.status === 'queued' ? 'المنتج ده في الدور بالفعل' : 'المنتج ده بيتمنتج دلوقتي');
   if (!db.prepare('SELECT 1 FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL AND job_id IS NULL').get(b.id)) throw new Error('مفيش صور ولا فيديوهات مرفوعة للمنتج ده');
-  db.prepare('INSERT INTO montage_jobs (bank_id, note) VALUES (?,?)').run(b.id, str(note, 1000).trim() || null);
+  const o = checkOpts(b.id, opts);
+  db.prepare('INSERT INTO montage_jobs (bank_id, note, opts) VALUES (?,?,?)').run(b.id, str(note, 1000).trim() || null, o ? JSON.stringify(o) : null);
   return { ok: true, message: '🎬 دخل دور المونتاج' };
 }
 // بيتنادى من البنك مع كل تغيير حالة: «هنجربه» يدخل الدور مرة واحدة، والخروج منها يشيله لو لسه مبدأش
@@ -157,23 +183,27 @@ function fail(j, error) {
 }
 const next = db.transaction(() => {
   revive(); cleanup();
-  if (full() || (voiceMode() !== 'off' && kv('voice_problem'))) return null;
+  if (full()) return null;
   // شغلانة واحدة في المرة
   if (db.prepare("SELECT 1 FROM montage_jobs WHERE status='working'").get()) return null;
   const today = db.prepare("SELECT COUNT(*) n FROM montage_jobs WHERE started_at >= datetime('now','-24 hours') AND status IN ('done','failed')").get().n;
   if (today >= Number(kv('daily'))) return null;
-  const j = db.prepare("SELECT * FROM montage_jobs WHERE status='queued' ORDER BY id LIMIT 1").get();
+  // مشكلة في الصوت بتوقف المنتجات اللي محتاجة صوت بس
+  const voiceOf = (x) => voiceMode(jobOpts(x).voice || kv('voice_mode'));
+  const j = db.prepare("SELECT * FROM montage_jobs WHERE status='queued' ORDER BY id").all().find((x) => !kv('voice_problem') || voiceOf(x) === 'off');
   if (!j) return null;
   dropOutputs(j.id);
   db.prepare("UPDATE montage_jobs SET status='working', tries=tries+1, voice_chars=0, error=NULL, step='بينزّل الملفات', started_at=datetime('now'), seen_at=datetime('now') WHERE id=?").run(j.id);
   const b = require('./bank').forMontage(j.bank_id);
-  const all = db.prepare("SELECT id, kind, file, added_by FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL AND job_id IS NULL ORDER BY added_by IS NULL, ord").all(j.bank_id);
+  const o = jobOpts(j), chosen = (m) => { const l = m.kind === 'video' ? o.videos : o.images; return !l || l.includes(m.id); }, all = srcMedia(j.bank_id).filter(chosen);
+  // «فيديوهات بس»: الصور مبتتبعتش، إلا لو مفيش فيديو خالص
+  const pics = PICS.includes(o.pics) ? o.pics : kv('pics'), noPics = pics === 'none' && all.some((m) => m.kind === 'video');
   const pick = (k, n) => all.filter((m) => m.kind === k).slice(0, n).map((m) => ({ id: m.id, kind: k, ext: path.extname(m.file).toLowerCase() }));
   return {
     id: j.id, note: j.note || '', product: b,
-    media: [...pick('video', 8), ...pick('image', 10)],
+    media: [...pick('video', 8), ...(noPics ? [] : pick('image', 10))],
     music: db.prepare('SELECT id, name, file FROM montage_music ORDER BY id').all().map((m) => ({ id: m.id, name: m.name, ext: path.extname(m.file) })),
-    opts: { count: Number(kv('count')), sec_min: Number(kv('sec_min')), sec_max: Number(kv('sec_max')), brief: kv('brief'), voice: voiceMode() },
+    opts: { count: o.count || Number(kv('count')), pics, gen_n: pics === 'gen' ? o.gen_n || Number(kv('gen_n')) : 0, sec_min: Number(kv('sec_min')), sec_max: Number(kv('sec_max')), brief: kv('brief'), voice: voiceOf(j) },
   };
 });
 const working = (id) => { const j = db.prepare("SELECT * FROM montage_jobs WHERE id=? AND status='working'").get(Number(id)); if (!j) throw new Error('الشغلانة دي مش شغالة'); return j; };
@@ -183,6 +213,31 @@ const up = multer({
   limits: { fileSize: 95 * 1024 * 1024, files: 2 },
   fileFilter: (q, f, cb) => cb(null, ['video', 'thumb'].includes(f.fieldname)),
 });
+// ───── صور جديدة للمنتج من Gemini (بنفس مفتاح اللوحة) — واحدة في كل طلب، ومحفوظة للشغلانة علشان الإعادة متدفعش تاني ─────
+const GEN = path.join(DATA_DIR, 'montage-gen');
+const SCENES = [
+  'the product in use or placed naturally in a bright, tidy modern Egyptian home, in the room where it is normally used, soft daylight from a window',
+  'a clean hero shot of the product on a simple surface with a soft warm backdrop and gentle shadow, premium studio lighting',
+  'a close-up three-quarter view of the product that shows its material and details, shallow depth of field, softly blurred home background',
+  'the product seen from slightly above in a real everyday setting with a few relevant everyday objects around it, warm evening light',
+];
+async function genImage(jobId, n) {
+  const j = working(jobId), o = jobOpts(j), max = o.gen_n || Number(kv('gen_n')), i = Math.round(Number(n)) || 0;
+  if ((o.pics || kv('pics')) !== 'gen' || i < 1 || i > max) throw new Error('الصورة دي مش مطلوبة');
+  fs.mkdirSync(GEN, { recursive: true });
+  const f = path.join(GEN, `${j.id}_${i}`);
+  if (fs.existsSync(f)) return { image: fs.readFileSync(f).toString('base64') };
+  const refs = srcMedia(j.bank_id).filter((m) => m.kind === 'image' && (!o.images || o.images.includes(m.id))).slice(0, 3).map((m) => ({ mime: { '.png': 'image/png', '.webp': 'image/webp' }[path.extname(m.file).toLowerCase()] || 'image/jpeg', data: fs.readFileSync(path.join(BANK, m.file)) }));
+  if (!refs.length) throw new Error('مفيش صورة للمنتج نولّد منها');
+  const b = require('./bank').forMontage(j.bank_id);
+  const { buffer } = await require('../clients/gemini').generateImage({ refImages: refs, aspectRatio: '9:16', prompt: `Photorealistic vertical advertising photo of the exact product shown in the reference images (${str(b.name, 150)}${b.category ? ', ' + str(b.category, 60) : ''}).
+Scene: ${SCENES[(i - 1) % SCENES.length]}.
+Keep the product identical to the references: same shape, proportions, colors, material, parts and printed details. Do not add, remove or redesign any part, and do not show features that are not visible in the references. Realistic size compared to its surroundings.
+Show one product only. No text, no captions, no prices, no logos or watermarks, no phone numbers, and no supplier branding from the background. No faces.` });
+  fs.writeFileSync(f, buffer);
+  return { image: buffer.toString('base64') };
+}
+const dropGen = (jobId) => { for (let i = 1; i <= 4; i++) fs.rmSync(path.join(GEN, `${jobId}_${i}`), { force: true }); };
 function saveVideo(jobId, files, title) {
   const v = files?.video?.[0], t = files?.thumb?.[0];
   try {
@@ -198,7 +253,7 @@ function saveVideo(jobId, files, title) {
 function finish(jobId) {
   const j = working(jobId), n = db.prepare('SELECT COUNT(*) n FROM bank_media WHERE job_id=?').get(j.id).n;
   if (!n) { fail(j, 'مفيش ولا فيديو طلع'); return { ok: true }; }
-  db.prepare("UPDATE montage_jobs SET status='done', step=NULL, finished_at=datetime('now') WHERE id=?").run(j.id);
+  db.prepare("UPDATE montage_jobs SET status='done', step=NULL, finished_at=datetime('now') WHERE id=?").run(j.id); dropGen(j.id);
   const b = db.prepare('SELECT name FROM bank_products WHERE id=?').get(j.bank_id);
   say(`🎬 «${b.name}»: ${n} فيديو جاهز ومستني موافقتك\nبنك المنتجات ← فلتر «🎬 مونتاج مستني موافقتك»`);
   return { ok: true };
@@ -230,6 +285,7 @@ function status() {
   const seen = kv('seen');
   return {
     ...Object.fromEntries(Object.keys(DEF).map((k) => [k, kv(k)])),
+    voices: ['female', 'male', 'mix', 'auto'].filter((m) => voiceMode(m) === m), can_gen: !!require('../settings').get('gemini_key'),
     el_key: kv('el_key') ? '••••' + kv('el_key').slice(-4) : '', voice_on: voiceMode(), voice_problem: kv('voice_problem'),
     linked: !!kv('token'), seen, online: !!seen && Date.now() - new Date(seen).getTime() < 3 * 60000, problem: kv('problem'),
     counts: Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM montage_jobs GROUP BY 1').all().map((x) => [x.status, x.n])),
@@ -259,6 +315,9 @@ function saveSettings(b) {
   if (ek) setKv('el_key', ek);
   if (ek || 'voice_f' in b) setKv('voice_problem', '');
   for (const k of ['server_name', 'server_ip']) if (k in b) setKv(k, str(b[k], 100).trim());
+  n('gen_n', 'عدد الصور المولّدة', 1, 4);
+  if ('pics' in b) { if (!PICS.includes(b.pics)) throw new Error('اختيار الصور غلط'); setKv('pics', b.pics); }
+  if ('ask' in b) setKv('ask', b.ask === '1' ? '1' : '0');
   if ('auto' in b) setKv('auto', b.auto === '1' || b.auto === true ? '1' : '0');
   if ('brief' in b) setKv('brief', str(b.brief, 3000).trim());
   return { ok: true, message: 'اتحفظ ✅' };
@@ -285,7 +344,7 @@ function mount(app, { wrap }) {
   }));
   app.get('/api/montage/music/:id', (q, r) => { const m = db.prepare('SELECT file FROM montage_music WHERE id=?').get(Number(q.params.id)); return m ? r.sendFile(path.join(MUSIC, m.file)) : r.status(404).end(); });
   app.delete('/api/montage/music/:id', wrap((q) => { const m = db.prepare('SELECT * FROM montage_music WHERE id=?').get(Number(q.params.id)); if (m) { db.prepare('DELETE FROM montage_music WHERE id=?').run(m.id); rm(MUSIC, m.file); } return { ok: true }; }));
-  app.post('/api/bank/:id/montage', wrap((q) => enqueue(q.params.id, q.body?.note)));
+  app.post('/api/bank/:id/montage', wrap((q) => enqueue(q.params.id, q.body?.note, q.body?.opts)));
   app.post('/api/bank/media/:mid/approve', wrap((q) => approve(q.params.mid)));
   app.post('/api/bank/media/:mid/reject', wrap((q) => reject(q.params.mid)));
 }
@@ -318,6 +377,7 @@ function mountWorker(app) {
     r.sendFile(path.join(MUSIC, m.file));
   });
   app.post('/worker/jobs/:id/beat', w((q) => { const j = working(q.params.id); db.prepare("UPDATE montage_jobs SET seen_at=datetime('now'), step=COALESCE(?, step) WHERE id=?").run(q.body?.step ? str(q.body.step, 100) : null, j.id); return { ok: true }; }));
+  app.post('/worker/jobs/:id/image', w((q) => genImage(q.params.id, q.body?.n)));
   app.post('/worker/jobs/:id/voice', w((q) => jobVoice(q.params.id, q.body)));
   app.post('/worker/jobs/:id/video', (q, r, nx) => {
     if (free() - Number(q.get('content-length') || 0) < RESERVE) return r.status(507).json({ error: 'المساحة على سيرفر اللوحة قربت تخلص' });

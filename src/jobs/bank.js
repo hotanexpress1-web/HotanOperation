@@ -307,13 +307,14 @@ function detail(id, staff, nocost, me) {
   };
 }
 
-const setStatus = db.transaction((ids, status) => {
+// noMontage: النافذة هتبعت اختيارات المونتاج لوحدها (أو صاحب المشروع اختار من غير مونتاج)
+const setStatus = db.transaction((ids, status, noMontage) => {
   if (!STATUSES.includes(status)) throw new Error('حالة غير معروفة');
   if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw new Error('اختار منتج واحد على الأقل');
   const u = db.prepare('UPDATE bank_products SET status=? WHERE id=?');
   let n = 0;
   for (const id of ids) n += u.run(status, Number(id)).changes;
-  montage.onStatus(ids, status);
+  if (!(noMontage && status === 'yes')) montage.onStatus(ids, status);
   return { changed: n };
 });
 
@@ -480,7 +481,7 @@ function mount(app, { wrap, createProduct }) {
     if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص — الرفع وقف' });
     upload.any()(req, res, (e) => (e ? res.status(400).json({ error: 'الملف مترفعش: ' + e.message }) : next()));
   }, wrap((req) => saveFiles(req.files || [])));
-  app.post('/api/bank/status', wrap((req) => setStatus(body(req).ids, body(req).status)));
+  app.post('/api/bank/status', wrap((req) => setStatus(body(req).ids, body(req).status, body(req).montage === false)));
   app.get('/api/bank/:id', wrap((req) => detail(req.params.id)));
   app.put('/api/bank/:id', wrap((req) => edit(req.params.id, body(req), 'الأدمن', true)));
   app.post('/api/bank/:id/media', receive, wrap((req) => addMedia(req.params.id, req.files || [], 'الأدمن')));

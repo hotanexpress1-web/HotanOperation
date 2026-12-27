@@ -260,13 +260,13 @@
     hideUndo(); await load(); toast('↩️ رجع زي ما كان');
   }));
 
-  async function mark(ids, status) {
+  async function mark(ids, status, noMontage) {
     const before = {};
     for (const id of ids.map(Number)) {
       const r = BK.rows.find((x) => x.id === id) || (BK.cur?.id === id ? BK.cur : null);
       if (r && r.status !== status) before[id] = r.status;
     }
-    await api('/bank/status', { body: { ids, status } });
+    await api('/bank/status', { body: { ids, status, ...(noMontage ? { montage: false } : {}) } });
     offerUndo(before, status);
     if (BK.cur && before[BK.cur.id]) BK.cur.status = status;
     const set = new Set(ids.map(Number));
@@ -277,6 +277,19 @@
     for (const r of gone) $(`.bk-card[data-id="${r.id}"]`)?.remove();
     $$('#bkTabs button').forEach((b) => { $('small', b).textContent = num(BK.tabs[b.dataset.v]); });
     foot();
+  }
+  // «هنجربه» عند الأدمن: نافذة المونتاج الأول (لو السيرفر متربط والإعداد «اسألني»)
+  async function markAsk(id, status) {
+    const p = BK.rows.find((r) => r.id === id);
+    if (status !== 'yes' || STAFF || !p || p.moved || p.montage) return mark([id], status);
+    const s = await api('/montage').catch(() => null);
+    if (!s?.linked || s.auto !== '1' || s.ask !== '1' || !p.media.some((m) => m.file)) return mark([id], status);
+    const pick = await askMontage(p, s, false, true);
+    if (!pick) return false;
+    let r = null;
+    if (pick !== 'skip') r = await api(`/bank/${id}/montage`, { body: pick });
+    await mark([id], status, true);
+    return r;
   }
   const go = (o) => { BK.offset = Math.max(0, o); load().then(() => window.scrollTo({ top: 0 })).catch(fail); };
   const reset = () => { BK.offset = 0; load().catch(fail); };
@@ -299,15 +312,15 @@
     const mg = e.target.closest('[data-montage]');
     if (mg) {
       act(mg, async () => {
-        let note = '';
-        if (mg.dataset.montage) { note = await uiPrompt('عايز تغيّر إيه المرة دي؟', { value: '', placeholder: 'مثلًا: ابدأ بلقطة المنتج وهو شغال، وخلي الكلام أقل' }); if (note === null || note === false || note === undefined) return null; }
-        const r = await api(`/bank/${c.dataset.id}/montage`, { body: { note } }); await load(); return r;
+        const s = await api('/montage'), pick = await askMontage(BK.rows.find((r) => r.id === Number(c.dataset.id)), s, !!mg.dataset.montage);
+        if (!pick) return null;
+        const r = await api(`/bank/${c.dataset.id}/montage`, { body: pick }); await load(); return r;
       });
       return;
     }
     const dr = e.target.closest('[data-draft]');
     if (dr) { act(dr, async () => { const r = await api(`/bank/${c.dataset.id}/draft`, { method: 'POST' }); await load(); return r; }); return; }
-    if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
+    if (m) act(m, () => markAsk(Number(c.dataset.id), m.dataset.mark));
     else if (e.target.closest('[data-cmt]')) openItem(Number(c.dataset.id), true).catch(fail);
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
@@ -576,7 +589,7 @@
     if (!m || (i === BK.big && (m.kind === 'image' || $('#bkBig video')))) return;
     BK.big = i; $('#bkBig').innerHTML = big(m, true);
   });
-  $('#bkActs').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (b) act(b, async () => { await mark([BK.cur.id], b.dataset.mark); dlg.close(); }); });
+  $('#bkActs').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (b) act(b, async () => { const r = await markAsk(BK.cur.id, b.dataset.mark); if (r !== false) dlg.close(); return r || undefined; }); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!BK.cur.moved) $('#bkSave').click(); }); // Enter = حفظ
   $('#bkGo')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget, body = Object.fromEntries(new FormData(form));
@@ -601,12 +614,69 @@
   if (curTab === 'bank') load().catch(fail);
   if (STAFF) return;
 
+  // ═════ نافذة بداية المونتاج: أنهي فيديوهات، مين يتكلم، والصور ═════
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="msDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="msForm">
+    <div class="dlg-head"><h3>🎬 <span id="msName" translate="no"></span></h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <div id="msVidBox"><div class="ms-h"><b>🎬 أنهي فيديوهات يشتغل عليها؟</b><button type="button" class="btn small" data-all="video">الكل / ولا واحد</button></div><div class="ms-grid" id="msVids"></div></div>
+      <div class="two"><label>🎙 مين يتكلم؟<select name="voice"><option value="off">من غير تعليق صوتي</option><option value="female">👩 بنت</option><option value="male">👨 ولد</option><option value="mix">👩👨 الاتنين — فيديو وفيديو</option><option value="auto">🤖 كلود يختار</option></select></label><label>كام فيديو يطلع؟<input name="count" type="number" min="1" max="5"></label></div>
+      <p class="muted" id="msVoiceN"></p>
+      <div class="two"><label>🖼 الصور في الفيديو<select name="pics"><option value="use">صور المنتج</option><option value="gen">✨ ولّد صور جديدة (بيخصم من رصيد Gemini)</option><option value="none">فيديوهات بس</option></select></label><label id="msGenL">كام صورة تتولد؟<input name="gen_n" type="number" min="1" max="4"></label></div>
+      <div id="msImgBox"><div class="ms-h"><b id="msImgT"></b><button type="button" class="btn small" data-all="image">الكل / ولا واحدة</button></div><div class="ms-grid" id="msImgs"></div></div>
+      <label>ملاحظة لكلود (اختياري)<textarea name="note" rows="2" placeholder="مثلًا: ابدأ بلقطة المنتج وهو شغال، وخلي الكلام أقل"></textarea></label>
+      <label class="check"><input type="checkbox" name="def"> خلي الاختيارات دي (الصوت والصور والعدد) هي الافتراضي</label>
+    </div>
+    <div class="dlg-foot"><p id="msErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="msGo">🎬 ابدأ المونتاج</button><button type="button" class="btn" id="msNo">✅ هنجربه من غير مونتاج</button></div></div></form></dialog>`);
+  const ms = $('#msDialog'), sf = $('#msForm').elements;
+  // بترجع { note, opts } أو 'skip' (من غير مونتاج) أو null (قفل)
+  function askMontage(p, s, again, fromMark) {
+    const src2 = p.media.filter((m) => m.file && !m.review && m.added_by !== 'كلود 🎬'), vids = src2.filter((m) => m.kind === 'video'), imgs = src2.filter((m) => m.kind === 'image');
+    if (!src2.length) throw new Error('مفيش صور ولا فيديوهات مرفوعة للمنتج ده');
+    $('#msForm').reset(); $('#msErr').textContent = ''; $('#msName').textContent = p.name;
+    const cell = (m, i, max) => `<label class="ms-c"><input type="checkbox" value="${m.id}" data-kind="${m.kind}"${i < max ? ' checked' : ''}><span class="ms-t">${thumb(m, i)}</span><button type="button" class="ms-see" data-see="${m.id}" aria-label="شوفه">${m.kind === 'video' ? '▶' : '🔍'}</button></label>`;
+    $('#msVids').innerHTML = vids.map((m, i) => cell(m, i, 8)).join(''); $('#msImgs').innerHTML = imgs.map((m, i) => cell(m, i, 10)).join('');
+    $('#msVidBox').classList.toggle('hidden', !vids.length);
+    watch(ms);
+    for (const o of sf.voice.options) o.disabled = o.value !== 'off' && !s.voices.includes(o.value);
+    sf.voice.value = s.voice_on; $('#msVoiceN').textContent = s.voices.length ? '' : 'علشان تختار صوت، سجّل مفتاح ElevenLabs وأكواد الأصوات من «🤖 مونتاج كلود».';
+    sf.pics.querySelector('[value=gen]').disabled = !s.can_gen || !imgs.length; sf.pics.querySelector('[value=none]').disabled = !vids.length; sf.pics.querySelector('[value=use]').disabled = !imgs.length;
+    sf.pics.value = !imgs.length ? 'none' : sf.pics.querySelector(`[value=${s.pics}]`).disabled ? 'use' : s.pics;
+    sf.count.value = s.count; sf.gen_n.value = s.gen_n;
+    const sync = () => { const v = sf.pics.value; $('#msGenL').classList.toggle('hidden', v !== 'gen'); $('#msImgBox').classList.toggle('hidden', v === 'none' || !imgs.length); $('#msImgT').textContent = v === 'gen' ? '📷 صور المنتج اللي يولّد منها (أول 3 متعلّم عليهم)' : '🖼 أنهي صور يستخدمها؟'; };
+    sf.pics.onchange = sync; sync();
+    $('#msNo').classList.toggle('hidden', !fromMark);
+    ms.showModal(); $('.dlg-body', ms).scrollTop = 0;
+    if (again) sf.note.focus();
+    return new Promise((done) => {
+      const end = (x) => { ms.onclose = null; if (ms.open) ms.close(); done(x); };
+      ms.onclose = () => done(null);
+      $('#msNo').onclick = () => end('skip');
+      $('#msForm').onclick = (e) => {
+        const see = e.target.closest('[data-see]'), all = e.target.closest('[data-all]');
+        if (see) { e.preventDefault(); const l = src2.filter((m) => m.kind === (vids.some((v) => String(v.id) === see.dataset.see) ? 'video' : 'image')); openBox(l, l.findIndex((m) => String(m.id) === see.dataset.see), p.name, true); }
+        if (all) { const b = $$(`input[data-kind=${all.dataset.all}]`, ms), on = b.some((x) => !x.checked); b.forEach((x) => { x.checked = on; }); }
+      };
+      $('#msForm').onchange = () => { $('#msErr').textContent = ''; };
+      $('#msForm').onsubmit = (e) => { e.preventDefault(); $('#msGo').click(); };
+      $('#msGo').onclick = async () => {
+        const got = (k) => $$(`input[data-kind=${k}]:checked`, ms).map((x) => Number(x.value)), pics = sf.pics.value, V = got('video'), I = got('image');
+        const bad = (t) => { $('#msErr').textContent = '⚠️ ' + t; };
+        if (!V.length && (pics === 'none' || !I.length)) return bad('اختار فيديو واحد أو صورة على الأقل');
+        if (pics === 'gen' && !I.length) return bad('اختار صورة للمنتج علشان يولّد منها');
+        if (pics === 'use' && !I.length) return bad('اختار صورة واحدة على الأقل، أو اختار «فيديوهات بس»');
+        const base = { voice: sf.voice.value, pics, count: Number(sf.count.value) || 1, gen_n: Number(sf.gen_n.value) || 2 };
+        if (sf.def.checked) { try { await api('/montage', { body: { voice_mode: base.voice, pics, count: base.count, gen_n: base.gen_n } }); } catch (x) { return bad(x.message); } }
+        end({ note: sf.note.value.trim(), opts: { ...base, videos: V, images: I } });
+      };
+    });
+  }
+
   // ═════ إعدادات مونتاج كلود ═════
   document.body.insertAdjacentHTML('beforeend', `<dialog id="mgDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="mgForm">
     <div class="dlg-head"><h3>🤖 مونتاج كلود</h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="dlg-body">
       <p id="mgState" class="bk-mg"></p>
-      <label class="check"><input type="checkbox" name="auto"> كل منتج أعلّم عليه «✅ هنجربه» يدخل المونتاج لوحده</label>
+      <label>لما أدوس «✅ هنجربه»<select name="on_yes"><option value="ask">اسألني: أنهي فيديوهات، والصوت، والصور</option><option value="auto">ابدأ المونتاج على طول بالافتراضي</option><option value="off">متعملش مونتاج</option></select></label>
       <div class="two"><label>فيديوهات لكل منتج<input name="count" type="number" min="1" max="5"></label><label>أقصى منتجات في اليوم<input name="daily" type="number" min="1" max="50"></label></div>
       <div class="two"><label>المدة من (ثانية)<input name="sec_min" type="number" min="8" max="60"></label><label>لحد (ثانية)<input name="sec_max" type="number" min="8" max="60"></label></div>
       <fieldset class="bk-move"><legend>💾 حدود المساحة</legend>
@@ -614,8 +684,9 @@
         <div class="two"><label>امسح ملفات سيرفر المونتاج بعد (ساعة)<input name="keep_hours" type="number" min="1" max="720"></label><label>وقّف الشغل عليه لو الفاضي أقل من (جيجا)<input name="min_free_gb" type="number" min="2" max="500"></label></div>
         <p class="muted" id="mgDisk"></p></fieldset>
       <label>ستايل المونتاج اللي عايزه<textarea name="brief" rows="4" placeholder="مثلًا: ابدأ بالمشكلة، قطعات سريعة، كلام قليل وكبير، وآخر لقطة السعر و«اطلبه دلوقتي»"></textarea></label>
+      <div class="two"><label>🖼 الصور في الفيديو (الافتراضي)<select name="pics"><option value="use">صور المنتج</option><option value="gen">✨ ولّد صور جديدة (Gemini — بيخصم من رصيده)</option><option value="none">فيديوهات بس</option></select></label><label>كام صورة تتولد<input name="gen_n" type="number" min="1" max="4"></label></div>
       <fieldset class="bk-move"><legend>🎙 التعليق الصوتي (ElevenLabs)</legend>
-        <label>مين يتكلم<select name="voice_mode"><option value="off">من غير تعليق صوتي</option><option value="female">👩 بنت بس</option><option value="male">👨 ولد بس</option><option value="mix">👩👨 الاتنين — فيديو بنت وفيديو ولد</option><option value="auto">🤖 كلود يختار حسب المنتج</option></select></label>
+        <label>مين يتكلم (الافتراضي)<select name="voice_mode"><option value="off">من غير تعليق صوتي</option><option value="female">👩 بنت بس</option><option value="male">👨 ولد بس</option><option value="mix">👩👨 الاتنين — فيديو بنت وفيديو ولد</option><option value="auto">🤖 كلود يختار حسب المنتج</option></select></label>
         <label>مفتاح ElevenLabs (API Key)<input name="el_key" type="password" autocomplete="new-password" dir="ltr" spellcheck="false"></label>
         <div class="two"><label>كود صوت البنت (Voice ID)<input name="voice_f" dir="ltr" autocomplete="off" spellcheck="false"></label><label>كود صوت الولد (Voice ID)<input name="voice_m" dir="ltr" autocomplete="off" spellcheck="false"></label></div>
         <label>الموديل<select name="el_model"><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option><option value="eleven_multilingual_v2">Multilingual v2</option><option value="eleven_flash_v2_5">Flash v2.5</option></select></label>
@@ -628,25 +699,25 @@
     </div>
     <div class="dlg-foot"><p id="mgErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="mgSave">💾 حفظ</button></div></div></form></dialog>`);
   const mg = $('#mgDialog'), mf = $('#mgForm').elements;
-  const MGX = ['store_gb', 'review_days', 'keep_hours', 'min_free_gb', 'server_name', 'server_ip', 'voice_mode', 'voice_f', 'voice_m', 'el_model'];
+  const MGX = ['store_gb', 'review_days', 'keep_hours', 'min_free_gb', 'server_name', 'server_ip', 'voice_mode', 'voice_f', 'voice_m', 'el_model', 'pics', 'gen_n'];
   async function loadMontage(fill) {
     const s = await api('/montage'), c = s.counts;
     $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.full ? '🟠 مساحة المونتاج على اللوحة اتملت — زوّد الحد أو امسح فيديوهات' : s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
     const g = (b) => `${num(+(b / 1073741824).toFixed(1))} جيجا`;
     $('#mgDisk').textContent = `المونتاج واخد ${g(s.used)} على اللوحة · الفاضي على اللوحة ${s.panel_free == null ? '—' : g(s.panel_free)}${s.server?.total ? ` · الفاضي على سيرفر المونتاج ${g(s.server.free)} من ${g(s.server.total)}` : ''}`;
     $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><span class="actions"><button type="button" class="btn small" data-mplay="${m.id}" aria-label="اسمع">▶️</button><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></span></div>`).join('');
-    $('#mgVoice').textContent = s.voice_problem ? '⚠️ ' + s.voice_problem + ' — المونتاج واقف لحد ما تصلّحها وتدوس «جرّب»' : s.voice_on !== 'off' ? '🟢 الصوت شغال' : '';
+    $('#mgVoice').textContent = s.voice_problem ? '⚠️ ' + s.voice_problem + ' — المونتاج واقف لحد ما تصلّحها وتدوس «جرّب»' : s.voice_on !== 'off' ? '🟢 الصوت شغال' : s.voices.length ? '⚠️ الأصوات متسجلة بس الافتراضي «من غير تعليق صوتي» — غيّره من فوق لو عايز كل الفيديوهات بصوت' : '';
     mf.el_key.placeholder = s.el_key ? `متسجل (${s.el_key}) — سيبه فاضي لو مش هتغيّره` : 'sk_…';
     if (!fill) return;
     mf.el_key.value = '';
     for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief', ...MGX]) mf[k].value = s[k];
-    mf.auto.checked = s.auto === '1'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
+    mf.on_yes.value = s.auto !== '1' ? 'off' : s.ask === '1' ? 'ask' : 'auto'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
     $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
   }
   let sample = null; // الصوت اللي شغال في النافذة
   const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
   $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
-  const mgBody = () => ({ auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
+  const mgBody = () => ({ auto: mf.on_yes.value === 'off' ? '0' : '1', ask: mf.on_yes.value === 'ask' ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
   $('#mgSave').addEventListener('click', async () => {
     try { const r = await api('/montage', { body: mgBody() }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
   });
