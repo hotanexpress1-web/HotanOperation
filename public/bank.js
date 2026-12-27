@@ -614,6 +614,13 @@
         <div class="two"><label>امسح ملفات سيرفر المونتاج بعد (ساعة)<input name="keep_hours" type="number" min="1" max="720"></label><label>وقّف الشغل عليه لو الفاضي أقل من (جيجا)<input name="min_free_gb" type="number" min="2" max="500"></label></div>
         <p class="muted" id="mgDisk"></p></fieldset>
       <label>ستايل المونتاج اللي عايزه<textarea name="brief" rows="4" placeholder="مثلًا: ابدأ بالمشكلة، قطعات سريعة، كلام قليل وكبير، وآخر لقطة السعر و«اطلبه دلوقتي»"></textarea></label>
+      <fieldset class="bk-move"><legend>🎙 التعليق الصوتي (ElevenLabs)</legend>
+        <label>مين يتكلم<select name="voice_mode"><option value="off">من غير تعليق صوتي</option><option value="female">👩 بنت بس</option><option value="male">👨 ولد بس</option><option value="mix">👩👨 الاتنين — فيديو بنت وفيديو ولد</option><option value="auto">🤖 كلود يختار حسب المنتج</option></select></label>
+        <label>مفتاح ElevenLabs (API Key)<input name="el_key" type="password" autocomplete="new-password" dir="ltr" spellcheck="false"></label>
+        <div class="two"><label>كود صوت البنت (Voice ID)<input name="voice_f" dir="ltr" autocomplete="off" spellcheck="false"></label><label>كود صوت الولد (Voice ID)<input name="voice_m" dir="ltr" autocomplete="off" spellcheck="false"></label></div>
+        <label>الموديل<select name="el_model"><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option><option value="eleven_multilingual_v2">Multilingual v2</option><option value="eleven_flash_v2_5">Flash v2.5</option></select></label>
+        <div class="actions"><button type="button" class="btn small" data-vtest="female">▶️ جرّب صوت البنت</button><button type="button" class="btn small" data-vtest="male">▶️ جرّب صوت الولد</button></div>
+        <p class="muted" id="mgVoice"></p></fieldset>
       <div><b class="bk-sec">🎵 الموسيقى</b> <span class="muted">— ارفع موسيقى مسموح تستخدمها في الإعلانات. من غيرها الفيديو بيطلع من غير صوت</span><div id="mgMusic"></div><button type="button" class="btn small" id="mgAdd">＋ ضيف موسيقى</button><input type="file" id="mgFile" class="hidden" multiple accept=".mp3,.m4a,.wav,.aac"></div>
       <fieldset class="bk-move"><legend>🖥 سيرفر المونتاج (Linux)</legend>
         <div class="two"><label>اسم السيرفر<input name="server_name" placeholder="hotan-montage" dir="ltr"></label><label>عنوان السيرفر (IP)<input name="server_ip" placeholder="203.0.113.10" dir="ltr" autocomplete="off"></label></div>
@@ -621,23 +628,40 @@
     </div>
     <div class="dlg-foot"><p id="mgErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="mgSave">💾 حفظ</button></div></div></form></dialog>`);
   const mg = $('#mgDialog'), mf = $('#mgForm').elements;
-  const MGX = ['store_gb', 'review_days', 'keep_hours', 'min_free_gb', 'server_name', 'server_ip'];
+  const MGX = ['store_gb', 'review_days', 'keep_hours', 'min_free_gb', 'server_name', 'server_ip', 'voice_mode', 'voice_f', 'voice_m', 'el_model'];
   async function loadMontage(fill) {
     const s = await api('/montage'), c = s.counts;
     $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.full ? '🟠 مساحة المونتاج على اللوحة اتملت — زوّد الحد أو امسح فيديوهات' : s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
     const g = (b) => `${num(+(b / 1073741824).toFixed(1))} جيجا`;
     $('#mgDisk').textContent = `المونتاج واخد ${g(s.used)} على اللوحة · الفاضي على اللوحة ${s.panel_free == null ? '—' : g(s.panel_free)}${s.server?.total ? ` · الفاضي على سيرفر المونتاج ${g(s.server.free)} من ${g(s.server.total)}` : ''}`;
     $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></div>`).join('');
+    $('#mgVoice').textContent = s.voice_problem ? '⚠️ ' + s.voice_problem + ' — المونتاج واقف لحد ما تصلّحها وتدوس «جرّب»' : s.voice_on !== 'off' ? '🟢 الصوت شغال' : '';
+    mf.el_key.placeholder = s.el_key ? `متسجل (${s.el_key}) — سيبه فاضي لو مش هتغيّره` : 'sk_…';
     if (!fill) return;
+    mf.el_key.value = '';
     for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief', ...MGX]) mf[k].value = s[k];
     mf.auto.checked = s.auto === '1'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
     $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
   }
   const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
   $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
+  const mgBody = () => ({ auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
   $('#mgSave').addEventListener('click', async () => {
-    try { const r = await api('/montage', { body: { auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])) } }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
+    try { const r = await api('/montage', { body: mgBody() }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
   });
+  // التجربة بتحفظ اللي مكتوب الأول، وبعدها تشغّل جملة بالصوت
+  let sample = null;
+  $('#mgForm').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-vtest]'); if (!b) return;
+    b.disabled = true; $('#mgErr').textContent = '';
+    try {
+      await api('/montage', { body: mgBody() }); mf.el_key.value = '';
+      const r = await api('/montage/voice-test', { body: { who: b.dataset.vtest } });
+      sample?.pause(); sample = new Audio('data:audio/mpeg;base64,' + r.audio); await sample.play();
+      await loadMontage();
+    } catch (x) { mgBad(x); } finally { b.disabled = false; }
+  });
+  mg.addEventListener('close', () => sample?.pause());
   $('#mgForm').addEventListener('submit', (e) => { e.preventDefault(); $('#mgSave').click(); });
   $('#mgAdd').addEventListener('click', () => $('#mgFile').click());
   $('#mgFile').addEventListener('change', async (e) => {

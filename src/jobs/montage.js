@@ -31,11 +31,13 @@ CREATE TABLE IF NOT EXISTS montage_music (id INTEGER PRIMARY KEY AUTOINCREMENT, 
   const have = db.prepare('PRAGMA table_info(bank_media)').all().map((c) => c.name);
   if (!have.includes('review')) db.exec('ALTER TABLE bank_media ADD COLUMN review INTEGER NOT NULL DEFAULT 0');
   if (!have.includes('job_id')) db.exec('ALTER TABLE bank_media ADD COLUMN job_id INTEGER');
+  if (!db.prepare('PRAGMA table_info(montage_jobs)').all().some((c) => c.name === 'voice_chars')) db.exec('ALTER TABLE montage_jobs ADD COLUMN voice_chars INTEGER NOT NULL DEFAULT 0');
 }
 
 // store_gb: أقصى مساحة لفيديوهات المونتاج على سيرفر اللوحة · review_days: مسح اللي متوافقش عليه بعد كام يوم (0 = أبدًا)
 // keep_hours / min_free_gb: على سيرفر المونتاج (بيوصلوله لوحدهم مع كل سؤال على شغل)
-const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '' };
+const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '',
+  voice_mode: 'off', voice_f: '', voice_m: '', el_model: 'eleven_v3' }; // مفتاح ElevenLabs (el_key) محفوظ هنا بس: مبيروحش لسيرفر المونتاج ولا بيرجع للمتصفح
 const kv = (k) => db.prepare('SELECT value FROM montage_kv WHERE key=?').get(k)?.value ?? DEF[k] ?? '';
 const setKv = (k, v) => db.prepare('INSERT INTO montage_kv (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -50,6 +52,57 @@ function cleanup() {
   for (const m of db.prepare("SELECT m.* FROM bank_media m JOIN montage_jobs j ON j.id=m.job_id WHERE m.review=1 AND j.status='done' AND j.finished_at < datetime('now', ?)").all(`-${d} days`)) { db.prepare('DELETE FROM bank_media WHERE id=?').run(m.id); rm(BANK, m.file); rm(BANK, m.thumb); }
 }
 const say = (t) => telegram.send(t, { cat: 'review' }).catch((e) => log('warn', 'مونتاج — تليجرام: ' + e.message));
+
+// ───── التعليق الصوتي (ElevenLabs) ─────
+const EL = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
+const MODELS = ['eleven_v4', 'eleven_v4_turbo', 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'];
+const VOICE_MODES = ['off', 'female', 'male', 'mix', 'auto'];
+const JOB_CHARS = 6000; // أقصى حروف صوت للمنتج الواحد — علشان غلطة متاكلش الرصيد
+// الأوضاع اللي ليها أصوات متسجلة فعلًا
+function voiceMode() {
+  const m = kv('voice_mode'), f = !!kv('voice_f'), l = !!kv('voice_m');
+  if (m === 'off' || !kv('el_key')) return 'off';
+  if (m === 'female') return f ? m : 'off';
+  if (m === 'male') return l ? m : 'off';
+  return f && l ? m : f ? 'female' : l ? 'male' : 'off';
+}
+async function speak(who, text) {
+  const id = kv(who === 'male' ? 'voice_m' : 'voice_f'), model = kv('el_model'), key = kv('el_key');
+  if (!key) throw new Error('مفتاح ElevenLabs مش متسجل');
+  if (!id) throw new Error(who === 'male' ? 'كود صوت الولد مش متسجل' : 'كود صوت البنت مش متسجل');
+  const r = await fetch(`${EL}/v1/text-to-speech/${encodeURIComponent(id)}/with-timestamps?output_format=mp3_44100_128`, {
+    method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' }, signal: AbortSignal.timeout(120000),
+    body: JSON.stringify({ text, model_id: model, ...(model === 'eleven_multilingual_v2' ? {} : { language_code: 'ar' }) }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.audio_base64) return { audio: d.audio_base64, alignment: d.alignment || null };
+  const det = d.detail, code = String(det?.status || det?.code || ''), msg = str(det?.message || (typeof det === 'string' ? det : ''), 200);
+  const stop = (t) => Object.assign(new Error(t), { stop: true }); // مشكلة مش هتتحل بالتكرار: نوقف الدور
+  if (/quota|credit/i.test(code + msg)) throw stop('رصيد ElevenLabs خلص (أو حد المفتاح)');
+  if (r.status === 401 || r.status === 403) throw stop(`ElevenLabs رفض المفتاح أو الصلاحية${msg ? ': ' + msg : ''}`);
+  if (r.status === 404 || /voice/i.test(code)) throw stop(`كود الصوت مش موجود في حسابك على ElevenLabs${msg ? ': ' + msg : ''}`);
+  throw Object.assign(new Error(`ElevenLabs (${r.status}): ${msg || 'مردش بصوت'}`), { http: r.status === 429 || r.status >= 500 ? 502 : 400 });
+}
+async function jobVoice(jobId, b) {
+  const j = working(jobId), who = b?.who === 'male' ? 'male' : 'female', text = str(b?.text, 1500).trim();
+  if (!text) throw new Error('مفيش كلام');
+  if (j.voice_chars + text.length > JOB_CHARS) throw new Error('المنتج ده عدّى حد حروف الصوت');
+  try {
+    const out = await speak(who, text);
+    db.prepare('UPDATE montage_jobs SET voice_chars=voice_chars+? WHERE id=?').run(text.length, j.id);
+    return out;
+  } catch (e) {
+    if (!e.stop) throw e;
+    if (kv('voice_problem') !== e.message) say(`🎙 المونتاج واقف: ${e.message}\nصلّحها من «🤖 مونتاج كلود» ودوس «جرّب الصوت»`);
+    setKv('voice_problem', e.message);
+    return { stop: e.message };
+  }
+}
+async function testVoice(who) {
+  const r = await speak(who === 'male' ? 'male' : 'female', 'لسه بتتعب في المطبخ كل يوم؟ المنتج ده هيريّحك، وبسعر مية وخمسين جنيه بس. اطلبه دلوقتي!');
+  setKv('voice_problem', '');
+  return { audio: r.audio };
+}
 
 // ───── الدور ─────
 const lastJob = (bankId) => db.prepare('SELECT * FROM montage_jobs WHERE bank_id=? ORDER BY id DESC LIMIT 1').get(bankId);
@@ -92,7 +145,7 @@ function fail(j, error) {
 }
 const next = db.transaction(() => {
   revive(); cleanup();
-  if (full()) return null;
+  if (full() || (voiceMode() !== 'off' && kv('voice_problem'))) return null;
   // شغلانة واحدة في المرة
   if (db.prepare("SELECT 1 FROM montage_jobs WHERE status='working'").get()) return null;
   const today = db.prepare("SELECT COUNT(*) n FROM montage_jobs WHERE started_at >= datetime('now','-24 hours') AND status IN ('done','failed')").get().n;
@@ -100,7 +153,7 @@ const next = db.transaction(() => {
   const j = db.prepare("SELECT * FROM montage_jobs WHERE status='queued' ORDER BY id LIMIT 1").get();
   if (!j) return null;
   dropOutputs(j.id);
-  db.prepare("UPDATE montage_jobs SET status='working', tries=tries+1, error=NULL, step='بينزّل الملفات', started_at=datetime('now'), seen_at=datetime('now') WHERE id=?").run(j.id);
+  db.prepare("UPDATE montage_jobs SET status='working', tries=tries+1, voice_chars=0, error=NULL, step='بينزّل الملفات', started_at=datetime('now'), seen_at=datetime('now') WHERE id=?").run(j.id);
   const b = require('./bank').forMontage(j.bank_id);
   const all = db.prepare("SELECT id, kind, file, added_by FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL AND job_id IS NULL ORDER BY added_by IS NULL, ord").all(j.bank_id);
   const pick = (k, n) => all.filter((m) => m.kind === k).slice(0, n).map((m) => ({ id: m.id, kind: k, ext: path.extname(m.file).toLowerCase() }));
@@ -108,7 +161,7 @@ const next = db.transaction(() => {
     id: j.id, note: j.note || '', product: b,
     media: [...pick('video', 8), ...pick('image', 10)],
     music: db.prepare('SELECT id, name, file FROM montage_music ORDER BY id').all().map((m) => ({ id: m.id, name: m.name, ext: path.extname(m.file) })),
-    opts: { count: Number(kv('count')), sec_min: Number(kv('sec_min')), sec_max: Number(kv('sec_max')), brief: kv('brief') },
+    opts: { count: Number(kv('count')), sec_min: Number(kv('sec_min')), sec_max: Number(kv('sec_max')), brief: kv('brief'), voice: voiceMode() },
   };
 });
 const working = (id) => { const j = db.prepare("SELECT * FROM montage_jobs WHERE id=? AND status='working'").get(Number(id)); if (!j) throw new Error('الشغلانة دي مش شغالة'); return j; };
@@ -165,6 +218,7 @@ function status() {
   const seen = kv('seen');
   return {
     ...Object.fromEntries(Object.keys(DEF).map((k) => [k, kv(k)])),
+    el_key: kv('el_key') ? '••••' + kv('el_key').slice(-4) : '', voice_on: voiceMode(), voice_problem: kv('voice_problem'),
     linked: !!kv('token'), seen, online: !!seen && Date.now() - new Date(seen).getTime() < 3 * 60000, problem: kv('problem'),
     counts: Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM montage_jobs GROUP BY 1').all().map((x) => [x.status, x.n])),
     review: db.prepare('SELECT COUNT(*) n FROM bank_media WHERE review=1').get().n,
@@ -178,6 +232,20 @@ function saveSettings(b) {
   n('count', 'عدد الفيديوهات', 1, 5); n('sec_min', 'المدة من', 8, 60); n('sec_max', 'المدة لحد', 8, 60); n('daily', 'منتجات في اليوم', 1, 50);
   n('store_gb', 'أقصى مساحة على اللوحة (جيجا)', 1, 1000); n('review_days', 'مسح غير الموافق عليه (يوم)', 0, 365); n('keep_hours', 'مسح ملفات سيرفر المونتاج (ساعة)', 1, 720); n('min_free_gb', 'المساحة الفاضية (جيجا)', 2, 500);
   if (b.server_ip && !/^[\w.:-]{3,100}$/.test(String(b.server_ip).trim())) throw new Error('عنوان السيرفر: أرقام الـ IP بس');
+  const vid = (k, t) => { if (!(k in b)) return; const v = String(b[k] || '').trim(); if (v && !/^[A-Za-z0-9]{10,40}$/.test(v)) throw new Error(`${t}: الكود حروف إنجليزي وأرقام بس (Voice ID)`); };
+  vid('voice_f', 'صوت البنت'); vid('voice_m', 'صوت الولد');
+  const ek = String(b.el_key || '').trim();
+  if (ek && !/^[A-Za-z0-9_-]{20,200}$/.test(ek)) throw new Error('مفتاح ElevenLabs مش مظبوط — انسخه تاني');
+  if ('el_model' in b && !MODELS.includes(b.el_model)) throw new Error('موديل الصوت مش معروف');
+  if ('voice_mode' in b) {
+    if (!VOICE_MODES.includes(b.voice_mode)) throw new Error('اختيار الصوت غلط');
+    const F = String(b.voice_f ?? kv('voice_f')).trim(), M = String(b.voice_m ?? kv('voice_m')).trim(), m = b.voice_mode;
+    if (m !== 'off' && !ek && !kv('el_key')) throw new Error('حط مفتاح ElevenLabs الأول');
+    if ((['female', 'mix', 'auto'].includes(m) && !F) || (['male', 'mix', 'auto'].includes(m) && !M)) throw new Error('حط كود الصوت اللي اخترته');
+  }
+  for (const k of ['voice_f', 'voice_m', 'el_model', 'voice_mode']) if (k in b) setKv(k, String(b[k]).trim());
+  if (ek) setKv('el_key', ek);
+  if (ek || 'voice_f' in b) setKv('voice_problem', '');
   for (const k of ['server_name', 'server_ip']) if (k in b) setKv(k, str(b[k], 100).trim());
   if ('auto' in b) setKv('auto', b.auto === '1' || b.auto === true ? '1' : '0');
   if ('brief' in b) setKv('brief', str(b.brief, 3000).trim());
@@ -192,6 +260,7 @@ const musicUp = multer({
 function mount(app, { wrap }) {
   app.get('/api/montage', wrap(() => status()));
   app.post('/api/montage', wrap((q) => saveSettings(q.body || {})));
+  app.post('/api/montage/voice-test', wrap((q) => testVoice(q.body?.who)));
   app.post('/api/montage/token', wrap(() => { // بيظهر مرة واحدة بس — المحفوظ بصمته
     const t = 'hm_' + crypto.randomBytes(24).toString('hex');
     setKv('token', sha(t)); setKv('seen', ''); setKv('problem', '');
@@ -216,7 +285,7 @@ function mountWorker(app) {
     setKv('seen', new Date().toISOString());
     nx();
   };
-  const w = (fn) => (q, r) => { try { r.json(fn(q) ?? {}); } catch (e) { r.status(400).json({ error: e.message }); } };
+  const w = (fn) => async (q, r) => { try { r.json(await fn(q) ?? {}); } catch (e) { r.status(e.http || 400).json({ error: e.message }); } };
   app.use('/worker', key);
   app.get('/worker/ping', w(() => ({ ok: true })));
   app.post('/worker/hello', w((q) => {
@@ -236,6 +305,7 @@ function mountWorker(app) {
     r.sendFile(path.join(MUSIC, m.file));
   });
   app.post('/worker/jobs/:id/beat', w((q) => { const j = working(q.params.id); db.prepare("UPDATE montage_jobs SET seen_at=datetime('now'), step=COALESCE(?, step) WHERE id=?").run(q.body?.step ? str(q.body.step, 100) : null, j.id); return { ok: true }; }));
+  app.post('/worker/jobs/:id/voice', w((q) => jobVoice(q.params.id, q.body)));
   app.post('/worker/jobs/:id/video', (q, r, nx) => {
     if (free() - Number(q.get('content-length') || 0) < RESERVE) return r.status(507).json({ error: 'المساحة على سيرفر اللوحة قربت تخلص' });
     up.fields([{ name: 'video', maxCount: 1 }, { name: 'thumb', maxCount: 1 }])(q, r, (e) => (e ? r.status(400).json({ error: e.message }) : nx()));
