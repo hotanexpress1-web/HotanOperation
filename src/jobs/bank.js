@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const { db, log, DATA_DIR } = require('../db');
+const settings = require('../settings');
 const bankCats = require('./bankCats');
 
 const DIR = path.join(DATA_DIR, 'media', 'bank');
@@ -222,6 +223,8 @@ const FROM = 'FROM bank_products b LEFT JOIN products p ON p.id=b.product_id';
 const IMG = "EXISTS (SELECT 1 FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='image')";
 // vids: اللي الفريق رفعله فيديوهات الأول (آخر فيديو اترفع فوق)
 const VID = "(SELECT MAX(m.id) FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='video' AND m.added_by IS NOT NULL)";
+// عدد الفيديوهات اللي الفريق رفعها (فيديوهات المورد مش محسوبة)
+const VIDN = "(SELECT COUNT(*) FROM bank_media m WHERE m.bank_id=b.id AND m.gone=0 AND m.kind='video' AND m.added_by IS NOT NULL)";
 const OPEN = 'EXISTS (SELECT 1 FROM bank_comments c WHERE c.bank_id=b.id AND c.resolved_at IS NULL)';
 const SORTS = { vids: `${VID} IS NULL, ${VID} DESC, b.last_seen DESC, b.id DESC`, cmt: `NOT ${OPEN}, b.last_seen DESC, b.id DESC`, recent: 'b.last_seen DESC, b.id DESC', cheap: 'b.cost IS NULL, b.cost, b.id', dear: 'b.cost IS NULL, b.cost DESC, b.id', repeat: 'b.posts_n DESC, b.last_seen DESC, b.id' };
 
@@ -236,7 +239,7 @@ function where(q, withTab = true) {
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.since || '')) { w.push('b.last_seen>=?'); a.push(q.since); }
-  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', cmt: OPEN, vids: `${VID} IS NOT NULL` }[q.gap];
+  const gap = { ready: `b.no_name=0 AND b.cost IS NOT NULL AND ${IMG}`, noname: 'b.no_name=1', noprice: 'b.cost IS NULL', noimg: `NOT ${IMG}`, todo: 'b.done_at IS NULL', done: 'b.done_at IS NOT NULL', cmt: OPEN, vids: `${VID} IS NOT NULL`, novids: `${VIDN}=0`, few: `${VIDN} BETWEEN 1 AND 3`, under4: `${VIDN}<4` }[q.gap];
   if (q.cat) { w.push('b.category=?'); a.push(str(q.cat, 60)); }
   if (gap) w.push(gap);
   return { sql: w.length ? ' WHERE ' + w.join(' AND ') : '', a };
@@ -340,30 +343,40 @@ function edit(id, b, who, admin) {
 }
 
 // ───── النقل لمنتجات الإعلانات (مقفول دايمًا — مفيش إعلان بيشتغل لوحده) ─────
+// درافت: كل بيانات المنتج وصوره وفيديوهاته تتنقل بضغطة، والناقص (السعر / السيستم / الفرع) يتكمل من «تعديل» في الرئيسية
+function sendDraft(id, createProduct) {
+  const r = get(id), d = detail(id), def = json(settings.get('product_defaults'), {});
+  if (r.no_name) throw new Error('المنتج ده من غير اسم — افتحه واكتب اسمه الأول');
+  const price = r.final_price ?? r.sell_price ?? '';
+  return move(id, {
+    draft: true, name: composed(r), price, unit_cost: r.cost, description: d.description, sizes: r.sizes || '', colors: r.colors || '', creative_notes: r.creative_notes || '',
+    order_system: def.order_system || '', hotan_branch: def.hotan_branch || '', se_branch: def.se_branch || '', ad_goal: def.ad_goal || 'website', media: d.media.map((m) => m.id),
+  }, createProduct);
+}
 function move(id, b, createProduct) {
   const r = get(id);
   const linked = r.product_id && db.prepare('SELECT deleted_at FROM products WHERE id=?').get(r.product_id);
   if (linked) throw new Error(linked.deleted_at ? 'المنتج ده اتنقل قبل كده وهو في السلة — رجّعه من الرئيسية' : 'المنتج ده اتنقل قبل كده');
   const price = toNum(b.price), cost = b.unit_cost === '' || b.unit_cost == null ? null : toNum(b.unit_cost);
   if (!String(b.name || '').trim()) throw new Error('اكتب اسم المنتج');
-  if (!price) throw new Error('اكتب سعر البيع');
-  if (!['empire', 'hotan'].includes(b.order_system)) throw new Error('اختار السيستم اللي أوردراته هتتسجل فيه');
+  if (!price && !b.draft) throw new Error('اكتب سعر البيع');
+  if (!b.draft && !['empire', 'hotan'].includes(b.order_system)) throw new Error('اختار السيستم اللي أوردراته هتتسجل فيه');
   const hotan = b.order_system === 'hotan'; // فروعه: products / furniture / clothes (createProduct بيراجعها)
-  if (!hotan && (b.se_branch === undefined || b.se_branch === null || b.se_branch === '')) throw new Error('اختار فرع Stores Empire');
+  if (!b.draft && !hotan && (b.se_branch === undefined || b.se_branch === null || b.se_branch === '')) throw new Error('اختار فرع Stores Empire');
   const want = new Set((b.media || []).map(Number));
   const media = db.prepare('SELECT * FROM bank_media WHERE bank_id=? AND gone=0 AND file IS NOT NULL ORDER BY ord').all(r.id).filter((m) => want.has(m.id));
   const made = [];
   try {
     return db.transaction(() => {
       const p = createProduct({
-        name: String(b.name).trim(), price: String(price), old_price: toNum(b.old_price) ? String(toNum(b.old_price)) : '', unit_cost: cost,
-        description: str(b.description, 4000).trim(), ...(hotan ? { order_system: 'hotan', hotan_branch: b.hotan_branch } : { order_system: 'empire', se_branch: String(b.se_branch) }), ad_goal: b.ad_goal,
+        name: String(b.name).trim(), price: price ? String(price) : '', old_price: toNum(b.old_price) ? String(toNum(b.old_price)) : '', unit_cost: cost,
+        description: str(b.description, 4000).trim(), ...(hotan ? { order_system: 'hotan', hotan_branch: b.hotan_branch } : { order_system: b.order_system, se_branch: String(b.se_branch) }), ad_goal: b.ad_goal,
         sizes: str(b.sizes, 300).trim(), colors: str(b.colors, 300).trim(), creative_notes: str(b.creative_notes, 2000).trim(),
         // مقاسات الأدوات مش مقاسات هدوم: من غير كده السيستم هيعتبره ملابس (حساب الملابس + سؤال الوزن)
         ...(str(b.sizes, 300).trim() ? { meta_acc: '2', ask_weight: '0' } : {}),
         // فيديوهات المورد اتنقلت ← المنتج يستخدمها بدل الـ slideshow
         ...(media.some((m) => m.kind === 'video') ? { video_mode: 'own' } : {}),
-      });
+      }, !!b.draft);
       media.forEach((m, i) => {
         const name = `${m.kind === 'video' ? 'v' : 'p'}${p.id}_bank${m.id}_${Date.now()}_${i}${path.extname(m.file)}`;
         const to = path.join(DATA_DIR, 'media', 'products', name), from = path.join(DIR, m.file);
@@ -373,7 +386,7 @@ function move(id, b, createProduct) {
       });
       db.prepare("UPDATE bank_products SET product_id=?, status='yes', moved_at=datetime('now') WHERE id=?").run(p.id, r.id);
       log('info', `بنك المنتجات: «${b.name}» اتنقل لمنتج #${p.id} (${media.length} صورة/فيديو)`);
-      return { ok: true, id: p.id, message: `✅ «${String(b.name).trim()}» اتنقل للرئيسية — مقفول لحد ما تشغله بنفسك` };
+      return { ok: true, id: p.id, message: b.draft ? `📝 «${String(b.name).trim()}» نزل درافت في الرئيسية بـ ${media.length} صورة/فيديو` : `✅ «${String(b.name).trim()}» اتنقل للرئيسية — مقفول لحد ما تشغله بنفسك` };
     })();
   } catch (e) {
     for (const f of made) fs.rmSync(f, { force: true });
@@ -388,6 +401,19 @@ const extra = multer({
   limits: { fileSize: 200 * 1024 * 1024, files: 20 },
   fileFilter: (req, file, cb) => cb(null, file.fieldname === 'file' && !!EXT[extOf(file)]),
 });
+// غلاف الفيديو اللي اترفع من اللوحة: المتصفح بياخد لقطة مرة واحدة وبتتحفظ هنا، علشان القايمة متفتحش الفيديوهات نفسها
+const poster = multer({
+  storage: multer.diskStorage({ destination: DIR, filename: (req, file, cb) => cb(null, `t_${crypto.randomBytes(6).toString('hex')}.jpg`) }),
+  limits: { fileSize: 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => cb(null, file.fieldname === 'thumb' && file.mimetype === 'image/jpeg'),
+});
+const receivePoster = (req, res, next) => poster.single('thumb')(req, res, (e) => (e ? res.status(400).json({ error: 'الغلاف مترفعش: ' + e.message }) : next()));
+function savePoster(mid, file) {
+  if (!file) throw new Error('الغلاف مترفعش');
+  const n = db.prepare("UPDATE bank_media SET thumb=? WHERE id=? AND kind='video' AND thumb IS NULL").run(file.filename, Number(mid)).changes;
+  if (!n) unlink(file.filename); // اتعمله غلاف قبل كده أو اتمسح
+  return { thumb: db.prepare('SELECT thumb FROM bank_media WHERE id=?').get(Number(mid))?.thumb || null };
+}
 const notMoved = (r) => { if (r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id)) throw new Error('المنتج ده اتنقل خلاص — ضيف الصور من كارت المنتج في الرئيسية'); };
 function receive(req, res, next) {
   if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص' });
@@ -451,7 +477,9 @@ function mount(app, { wrap, createProduct }) {
   app.get('/api/bank/:id', wrap((req) => detail(req.params.id)));
   app.put('/api/bank/:id', wrap((req) => edit(req.params.id, body(req), 'الأدمن', true)));
   app.post('/api/bank/:id/media', receive, wrap((req) => addMedia(req.params.id, req.files || [], 'الأدمن')));
+  app.post('/api/bank/media/:mid/thumb', receivePoster, wrap((req) => savePoster(req.params.mid, req.file)));
   app.delete('/api/bank/media/:mid', wrap((req) => delMedia(req.params.mid)));
+  app.post('/api/bank/:id/draft', wrap((req) => sendDraft(req.params.id, createProduct)));
   app.post('/api/bank/:id/move', wrap((req) => move(req.params.id, body(req), createProduct)));
 }
 // للموظف (الأوبريشن): يشوف ويكمّل البيانات ويفرز بس — من غير رفع ولا نقل ولا أرقام إعلانات
@@ -469,6 +497,8 @@ function mountStaff(router, { wrap, need }) {
   router.put('/api/bank/:id', staff((req) => edit(req.params.id, body(req), req.user.name, !!req.user.is_admin)));
   router.post('/api/bank/:id/media', (req, res, next) => { try { need(req, 'bank'); } catch (e) { return res.status(403).json({ error: e.message }); } receive(req, res, next); },
     staff((req) => addMedia(req.params.id, req.files || [], req.user.name, req.user.is_admin ? null : req.user.id)));
+  router.post('/api/bank/media/:mid/thumb', (req, res, next) => { try { need(req, 'bank'); } catch (e) { return res.status(403).json({ error: e.message }); } receivePoster(req, res, next); },
+    staff((req) => savePoster(req.params.mid, req.file)));
   router.delete('/api/bank/media/:mid', staff((req) => delMedia(req.params.mid, me(req))));
   router.post('/api/bank/:id/comments', staff((req) => addComment(req.params.id, body(req).text, req.user.name, req.user.is_admin ? null : req.user.id)));
   router.post('/api/bank/comments/:cid/resolve', staff((req) => resolveComment(req.params.cid, req.user.name)));

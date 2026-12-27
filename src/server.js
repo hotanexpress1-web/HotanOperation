@@ -166,7 +166,7 @@ const PRODUCT_FIELDS = ['name', 'price', 'old_price', 'description', 'offer', 's
 app.get('/api/products', wrap((req) => {
   const since = cairoDate(-7);
   const range = rangeOf(req.query.range);
-  return db.prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY id DESC').all().map((p) => {
+  return db.prepare('SELECT * FROM products WHERE deleted_at IS NULL ORDER BY draft DESC, id DESC').all().map((p) => {
     const s = db.prepare(`SELECT COALESCE(SUM(i.spend),0) spend, COALESCE(SUM(i.messages),0) messages FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND i.date>=?`).get(p.id, since);
     const o = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.amount),0) rev FROM shopify_orders o JOIN creatives c ON c.id=o.creative_id WHERE c.product_id=? AND o.cancelled=0 AND o.date>=?`).get(p.id, since);
     const ws = db.prepare(`SELECT COALESCE(SUM(i.spend),0) s FROM insights i JOIN creatives c ON c.id=i.creative_id WHERE c.product_id=? AND c.ad_goal='website' AND i.date>=?`).get(p.id, since).s;
@@ -258,19 +258,26 @@ function saveDefaults(body) {
 app.get('/api/product-defaults', wrap(() => productDefaults()));
 app.post('/api/product-defaults', wrap((req) => { saveDefaults(req.body || {}); return { ok: true, message: 'الافتراضيات اتحفظت ✅ — هتظهر في أي منتج جديد' }; }));
 
-function createProduct(body) {
+function createProduct(body, draft = false) {
   // السيستم والفرع لازم ييجوا من الاختيار نفسه، مش من الافتراضي
   const { order_system: _s, hotan_branch: _h, se_branch: _b, ...def } = productDefaults();
   const o = { ...def, ...pick(body) };
   if (!o.name) throw new Error('اكتب اسم المنتج');
-  if (!o.order_system) throw new Error('اختار السيستم اللي أوردراته هتتسجل فيه');
+  if (!o.order_system && !draft) throw new Error('اختار السيستم اللي أوردراته هتتسجل فيه');
   checkGoal(o);
+  if (draft) o.draft = 1;
   const warn = o._warn || []; delete o._warn;
   const keys = Object.keys(o);
   const r = db.prepare(`INSERT INTO products (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => o[k]));
   if (o.order_system === 'hotan') db.prepare('UPDATE products SET order_system_at=? WHERE id=?').run(new Date().toISOString(), r.lastInsertRowid);
   return { id: r.lastInsertRowid, ...(warn.length ? { message: 'اتحفظ ✅ — تنبيه: ' + warn.join(' · ') } : {}) };
 }
+// الدرافت (من بنك المنتجات) مبيتنشرش ولا بيتشغل قبل ما بياناته تتكمل
+app.post(/^\/api\/products\/(\d+)\/(mode|pipeline|shopify|generate|own-creative)$/, (req, res, next) => {
+  const p = db.prepare('SELECT draft FROM products WHERE id=?').get(Number(req.params[0]));
+  if (p?.draft) return res.status(400).json({ error: '📝 المنتج ده درافت — دوس «كمّل بياناته» واحفظ الأول' });
+  next();
+});
 app.post('/api/products', wrap((req) => createProduct(req.body)));
 // بنك المنتجات: كتالوج المورد للفرز قبل ما يبقى منتج
 require('./jobs/bank').mount(app, { wrap, createProduct });
@@ -287,6 +294,12 @@ app.put('/api/products/:id', wrap(async (req) => {
   const keys = Object.keys(o);
   if (keys.length) db.prepare(`UPDATE products SET ${keys.map((k) => k + '=?').join(',')} WHERE id=?`).run(...keys.map((k) => o[k]), req.params.id);
   if ('order_system' in o) setSystem(before, o.order_system);
+  if (before?.draft) { // بياناته كملت ← منتج عادي (مقفول، ولسه مفيش حاجة اتنشرت)
+    const a = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
+    const ready = !!shopifyProduct.toNum(a.price) && !!a.order_system;
+    if (ready) db.prepare('UPDATE products SET draft=0 WHERE id=?').run(a.id);
+    return { ok: true, message: (ready ? '✅ بياناته كملت — تقدر تنشره دلوقتي من «🚀 نشر»' : '📝 اتحفظ ولسه درافت — ناقص سعر البيع') + warnMsg };
+  }
   // لو المحافظات اتغيرت: نجيب keys فيسبوك دلوقتي ونقول لو فيه محافظة ملقتهاش
   let geoMsg = '';
   if ('geo_regions' in o && String(o.geo_regions) !== String(before?.geo_regions ?? '[]')) {

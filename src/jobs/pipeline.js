@@ -66,6 +66,7 @@ async function ensurePage(productId, creativeIds, tg) {
 async function preflight(productId, opts = {}) {
   const p = db.prepare('SELECT * FROM products WHERE id=?').get(productId);
   if (!p) return { errors: ['المنتج مش موجود'], warnings: [] };
+  if (p.draft) return { errors: ['المنتج لسه درافت — كمّل بياناته من «تعديل» في الرئيسية الأول'], warnings: [] };
   return require('../clients/meta').forProduct(p, () => preflightOn(p, opts));
 }
 

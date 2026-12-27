@@ -366,13 +366,19 @@ function mediaHint(p) {
   return `${src} · ${ads} · ${VMODE_TXT[vMode(p)]}`;
 }
 
+// الدرافت اللي جاي من بنك المنتجات: ناقصه إيه قبل ما يتنشر
+function draftMiss(p) {
+  const miss = [!String(p.price || '').trim() && 'سعر البيع', !p.order_system && 'سيستم الأوردرات', p.order_system !== 'hotan' && !p.se_branch && 'الفرع'].filter(Boolean);
+  return miss.length ? `<span>ناقص</span>: ${miss.map((x) => `<span>${x}</span>`).join('، ')}` : '<span>راجع بياناته واحفظ علشان تقدر تنشره</span>';
+}
 function renderProducts() {
   const box = $('#products');
   if (!products.length) { box.innerHTML = '<div class="empty">ضيف أول منتج وارفع صوره الأساسية</div>'; return; }
   const list = BRANCH === 'all' ? products : products.filter((p) => String(p.branch) === BRANCH);
   if (!list.length) { box.innerHTML = '<div class="empty">مفيش منتجات في الفرع ده</div>'; return; }
   box.innerHTML = list.map((p) => `
-    <div class="product m-${p.mode}" data-id="${p.id}">
+    <div class="product m-${p.mode}${p.draft ? ' is-draft' : ''}" data-id="${p.id}">
+      ${p.draft ? `<div class="draft-bar"><span>📝 <b>درافت</b> — ${draftMiss(p)}</span><button class="btn small primary" data-edit>✏️ كمّل بياناته</button></div>` : ''}
       <div class="p-head">
         <div><h3>${esc(p.name)}</h3><div class="price">${p.ad_goal === 'website' ? '🛒 Shopify' : '💬 رسايل'}${p.acc ? ` · ${{ 2: '📦 حساب المنتجات', 3: '🛋 حساب الأثاث' }[p.acc] || '👕 حساب الملابس'}` : ''} · ${esc(p.price || '')} · ${num(p.creatives_per_day)} كريتف/يوم × ${num(p.budget_per_creative)} ج</div></div>
         <button class="btn small ghost" data-edit>تعديل</button>
@@ -393,7 +399,7 @@ function renderProducts() {
         ${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}" class="${p.mode === k ? 'on' : ''}">${m.label}</button>`).join('')}
       </div>
       <div class="mode-hint">${MODES[p.mode].hint}</div>
-      <div class="mode-hint sys-line"><span>🧾 أوردراته تتسجل في</span>: <b translate="no">${p.order_system === 'hotan' ? 'HOTAN OPERATION' : 'Stores Empire'}</b>${p.order_system === 'hotan' && HB[p.hotan_branch] ? ` · <b>${HB[p.hotan_branch].join(' ')}</b>` : ''}</div>${p.order_system === 'hotan' && !HB[p.hotan_branch] ? '<div class="mode-hint warn-txt">⚠️ اختار فرع HOTAN OPERATION من «تعديل»</div>' : ''}
+      <div class="mode-hint sys-line"><span>🧾 أوردراته تتسجل في</span>: <b translate="no">${p.order_system === 'hotan' ? 'HOTAN OPERATION' : p.draft && !p.order_system ? '—' : 'Stores Empire'}</b>${p.order_system === 'hotan' && HB[p.hotan_branch] ? ` · <b>${HB[p.hotan_branch].join(' ')}</b>` : ''}</div>${p.order_system === 'hotan' && !HB[p.hotan_branch] ? '<div class="mode-hint warn-txt">⚠️ اختار فرع HOTAN OPERATION من «تعديل»</div>' : ''}
       ${p.unit_cost ? `<div class="mode-hint">💰 تكلفة القطعة: ${num(p.unit_cost)} ج</div>` : (p.ad_goal === 'website' ? '<div class="mode-hint warn-txt">💰 حط تكلفة القطعة عشان تقرير الربح</div>' : '')}
       ${(() => { try { const o = JSON.parse(p.qty_offers || '[]'); return o.length ? `<div class="mode-hint">🔥 ${o.map((x) => `${x.qty} قطع بـ ${num(x.total)}`).join(' · ')}</div>` : ''; } catch { return ''; } })()}
       <div class="mode-hint">📏 ${esc(p.sizes || 'من غير مقاس')} · 🎨 ${esc(p.colors || 'من غير لون')} · ⚖️ ${p.ask_weight === '1' ? 'بيسأل عن الوزن' : p.ask_weight === '0' ? 'مش بيسأل عن الوزن' : p.sizes ? 'بيسأل عن الوزن (فيه مقاسات)' : 'مش بيسأل عن الوزن'}</div>
@@ -413,7 +419,7 @@ function renderProducts() {
         <label><input type="checkbox" data-step="creative" checked> ${p.media_source === 'own' ? `📸 إعلانات من صورك <small>(${ownNew(p)})</small>` : `🎨 كريتف جديد <small>(${num(p.creatives_per_day)}${newVids(p) && ['own', 'both'].includes(vMode(p)) ? ` + ${newVids(p)} فيديو` : ''})</small>`}</label>
         <label><input type="checkbox" data-step="shopify" ${p.ad_goal === 'website' || p.shop_url ? 'checked' : ''}> 🛒 صفحة Shopify <small>${p.shop_url ? '(موجودة — هتتضاف لها الصور)' : (p.shop_images || []).length ? `(${p.shop_images.length} صورة للصفحة)` : '(بصور الكريتف)'}</small></label>
         <label><input type="checkbox" data-step="ads" checked> 📣 إعلان <small data-adkind>${p.ad_goal === 'website' || p.shop_url ? 'Conversion' : 'رسايل'}</small></label>
-        <button class="btn primary" data-pipe>🚀 نشر</button>
+        <button class="btn primary" data-pipe ${p.draft ? 'disabled title="كمّل بياناته الأول"' : ''}>🚀 نشر</button>
         <label class="appr" title="لو مقفول، الصور بتتنشر على Shopify والإعلانات على طول من غير ما تستناك"><input type="checkbox" data-approval ${APPROVAL ? 'checked' : ''}> 👀 استنى موافقتي على الصور</label>
       </div>
       <div class="p-actions">
@@ -889,7 +895,7 @@ function openProduct(p, d = {}) {
   f.id.value = p?.id || '';
   if (p) for (const el of f.elements) if (el.name && el.name !== 'id' && p[el.name] !== undefined && p[el.name] !== null) el.value = p[el.name];
   if (!p) for (const [k, v] of Object.entries(d)) if (f.elements[k] && k !== 'geo_regions') f.elements[k].value = v;
-  if (p && !f.order_system.value) f.order_system.value = 'empire'; // القديم اللي متختارلوش = Stores Empire، والجديد لازم تختار
+  if (p && !p.draft && !f.order_system.value) f.order_system.value = 'empire'; // القديم اللي متختارلوش = Stores Empire، والجديد لازم تختار
   syncSystem(f);
   loadSeBranches().then(() => { f.se_branch.value = (p || d).se_branch || ''; });
   loadGovs().then(() => {

@@ -18,7 +18,7 @@
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
       <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
-      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option></select>
+      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option><option value="novids">🚫 لسه مترفعلوش فيديوهات</option><option value="few">🎬 اترفعله من 1 لـ 3 فيديوهات</option><option value="under4">🎬 أقل من 4 فيديوهات (أو مفيش)</option></select>
       <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="vids">🎬 اللي اترفعلهم فيديوهات الأول</option><option value="cmt">💬 اللي عليهم كومنت الأول</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
@@ -76,8 +76,12 @@
     return q;
   }
   async function load() {
-    const n = ++BK.seq;
-    const r = await api('/bank?' + query());
+    const n = ++BK.seq, list = $('#bkList');
+    BK.loading = true; stopPoster(); // النت كله للقايمة الأول
+    list.classList.add('busy'); list.setAttribute('aria-busy', 'true');
+    let r;
+    try { r = await api('/bank?' + query()); }
+    finally { if (n === BK.seq) { BK.loading = false; list.classList.remove('busy'); list.removeAttribute('aria-busy'); pump(); } }
     if (n !== BK.seq) return; // فلتر أحدث سبق الرد ده
     if (!r.rows.length && r.offset && r.total) { BK.offset = Math.max(0, r.offset - r.page); return load(); }
     Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, catN: r.catN || {}, nocost: r.nocost });
@@ -102,7 +106,56 @@
   const split = (media) => { const sup = sorted(media.filter((m) => !m.added_by)), mine = media.filter((m) => m.added_by); return { sup, mine, all: [...sup, ...mine] }; };
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
-  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<video src="${src(m.file)}#t=0.5" preload="metadata" muted playsinline></video>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
+  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<span data-poster="${m.id}" data-file="${esc(m.file)}">فيديو</span>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
+  // ═════ غلاف الفيديوهات اللي من غير صورة: لقطة واحدة بتتاخد من الفيديو وتتحفظ على السيرفر ═════
+  // فيديو واحد بس في المرة، واللي ظاهر على الشاشة بس — فتح كل الفيديوهات مع بعض كان بيعلّق البحث والفلاتر
+  const PS = { seen: new Set(), bad: new Set(), stop: null };
+  const eye = new IntersectionObserver((list) => {
+    for (const x of list) if (x.isIntersecting) PS.seen.add(x.target); else PS.seen.delete(x.target);
+    pump();
+  }, { rootMargin: '100px' });
+  const watch = (root) => $$('[data-poster]', root).forEach((x) => eye.observe(x));
+  // الفيديو اللي بيتشال من الصفحة بيفضل يحمّل لو متفصلش بإيدينا
+  const freeVideo = (v) => { v.pause(); v.removeAttribute('src'); v.load(); };
+  const freeIn = (root) => $$('video', root).forEach(freeVideo);
+  function stopPoster() { PS.stop?.(); }
+  function snap(file) {
+    return new Promise((ok, no) => {
+      const v = document.createElement('video');
+      let t;
+      const end = (fn, x) => { clearTimeout(t); PS.stop = null; v.onloadedmetadata = v.onseeked = v.onerror = null; freeVideo(v); fn(x); };
+      PS.stop = () => end(no, new Error('stop'));
+      t = setTimeout(() => end(no, new Error('timeout')), 30000);
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.onerror = () => end(no, new Error('video'));
+      v.onloadedmetadata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); };
+      v.onseeked = () => {
+        const k = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        if (!c.width || !c.height) return end(no, new Error('video'));
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob((b) => (b ? end(ok, b) : end(no, new Error('video'))), 'image/jpeg', 0.8);
+      };
+      v.src = src(file);
+    });
+  }
+  async function pump() {
+    if (PS.on || BK.loading) return;
+    for (const x of PS.seen) if (!x.isConnected || PS.bad.has(x.dataset.poster)) { PS.seen.delete(x); eye.unobserve(x); }
+    const [el] = PS.seen;
+    if (!el) return;
+    const id = el.dataset.poster;
+    PS.on = true;
+    try {
+      const fd = new FormData(); fd.append('thumb', await snap(el.dataset.file), 'thumb.jpg');
+      const { thumb: t } = await api(`/bank/media/${id}/thumb`, { body: fd });
+      if (!t) throw new Error('gone');
+      for (const m of [...BK.rows.flatMap((r) => r.media), ...(BK.cur?.media || []), ...BX.media]) if (String(m.id) === id) m.thumb = t;
+      $$(`[data-poster="${id}"]`).forEach((x) => { const im = new Image(); im.alt = ''; im.src = src(t); x.replaceWith(im); });
+    } catch (e) { if (e.message !== 'stop') PS.bad.add(id); } // فيديو المتصفح مش بيقراه: يفضل مكتوب «فيديو»
+    finally { PS.on = false; }
+    pump();
+  }
   // صف واحد بعدد ثابت في الكارت (عشان كل الكروت نفس الحجم) — الباقي ورا «+»
   const NARROW = matchMedia('(max-width: 640px)');
   const slots = () => (NARROW.matches ? 4 : 5);
@@ -145,7 +198,7 @@
           <span class="bk-meta">${esc((p.last_seen || '').slice(0, 10))} · رقم ${p.ref}${p.posts_n > 1 ? ` · اتكرر ${num(p.posts_n)} مرات` : ''}</span>
         </span>
       </button>
-      ${p.result ? resultHtml(p.result) : p.moved ? '<div class="bk-res">🚀 اتنقل لمنتجات الإعلانات</div>' : `<div class="bk-acts">${mark('yes', '✅ هنجربه')}${mark('later', '⏳ بعدين')}${mark('no', '❌ لأ')}${mark('wrong', '⚠️ غلط')}</div>`}
+      ${p.result ? resultHtml(p.result) : p.moved ? '<div class="bk-res">🚀 اتنقل لمنتجات الإعلانات</div>' : `${!STAFF && p.status === 'yes' ? '<button type="button" class="btn primary bk-draft" data-draft>📝 ابعته درافت للرئيسية</button>' : ''}<div class="bk-acts">${mark('yes', '✅ هنجربه')}${mark('later', '⏳ بعدين')}${mark('no', '❌ لأ')}${mark('wrong', '⚠️ غلط')}</div>`}
     </article>`;
   }
   function render() {
@@ -158,7 +211,9 @@
     const shown = BK.cats.filter((c) => BK.catN[c] || c === cat.value), all = Object.values(BK.catN).reduce((x, y) => x + y, 0);
     $('#bkChips').innerHTML = shown.length ? `<button type="button" data-cat="" class="${cat.value ? '' : 'on'}">الكل <small>${num(all)}</small></button>` + shown.map((c) => `<button type="button" data-cat="${esc(c)}" class="${c === cat.value ? 'on' : ''}"><span translate="no">${esc(c)}</span> <small>${num(BK.catN[c] || 0)}</small></button>`).join('') : '';
     const filtered = [...query().keys()].some((k) => !['tab', 'offset', 'sort'].includes(k));
+    freeIn($('#bkList')); hov = null;
     $('#bkList').innerHTML = BK.rows.map(card).join('') || `<div class="empty">${!BK.bank ? (STAFF ? 'البنك فاضي' : 'البنك فاضي — دوس «ارفع فولدر الكتالوج» واختار الفولدر من جهازك') : filtered ? 'مفيش منتجات بالفلتر ده' : 'مفيش منتجات هنا'}</div>`;
+    watch($('#bkList'));
     foot();
   }
   function foot() {
@@ -229,6 +284,8 @@
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
+    const dr = e.target.closest('[data-draft]');
+    if (dr) { act(dr, async () => { const r = await api(`/bank/${c.dataset.id}/draft`, { method: 'POST' }); await load(); return r; }); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('[data-cmt]')) openItem(Number(c.dataset.id), true).catch(fail);
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
@@ -242,7 +299,7 @@
   function rest(c) {
     clearTimeout(hovT);
     const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), st = $('.bk-stage', c);
-    if (p && st && (st.dataset.i !== '0' || $('video', st))) { st.innerHTML = stage(p.media[0]); st.dataset.i = 0; }
+    if (p && st && (st.dataset.i !== '0' || $('video', st))) { freeIn(st); st.innerHTML = stage(p.media[0]); st.dataset.i = 0; }
     $$('.bk-strip .on', c).forEach((x) => x.classList.remove('on'));
     if (hov?.c === c) hov = null;
   }
@@ -259,7 +316,7 @@
       const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), st = $('.bk-stage', c);
       if (!p?.media[i]) return;
       hov = { c, i };
-      st.innerHTML = stage(p.media[i], true); st.dataset.i = i;
+      freeIn(st); st.innerHTML = stage(p.media[i], true); st.dataset.i = i;
       $$('.bk-strip button', c).forEach((x) => x.classList.toggle('on', x.dataset.i === String(i)));
     }, 90);
   });
@@ -291,6 +348,7 @@
     BX.media = media; BX.moved = !!moved; BX.title = title;
     $('#bkBoxT').textContent = title || '';
     $('#bkBoxS').innerHTML = media.length > 1 ? media.map((m, k) => `<button type="button" data-i="${k}" aria-label="${label(m, k)}">${thumb(m, k)}</button>`).join('') : '';
+    watch($('#bkBoxS'));
     if (!box.open) box.showModal();
     showBox(i);
   }
@@ -368,6 +426,7 @@
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
       ${p.done_at ? `<p class="muted">✔️ بياناته كملت — <span translate="no">${esc(p.done_by)}</span></p>` : ''}
       ${p.result ? resultHtml(p.result) : p.moved ? '<p class="muted">🚀 اتنقل لمنتجات الإعلانات</p>' : ''}`;
+    watch($('#bkInfo'));
     form.reset();
     for (const k of DATA) el[k].value = p[k] ?? '';
     el.name.value = p.no_name ? '' : [p.name, p.name_edited ? '' : p.variant].filter(Boolean).join(' — ');
