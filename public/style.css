@@ -801,7 +801,7 @@ html[lang=en] .thumb.onshop::after { content: '✓ On page'; }
 
 /* ───── تكبير الكريتف (Lightbox) ───── */
 .ad-img, .rv-img, .creative .media { cursor: zoom-in; }
-dialog.lb {
+dialog.lb { touch-action: pinch-zoom; overscroll-behavior: contain;
   background: #0b0f16; border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 0;
   width: auto; max-width: min(92vw, 720px); max-height: 90vh; max-height: 90dvh;
   box-shadow: var(--shadow-lg); overflow: hidden; color: #fff;
@@ -929,11 +929,12 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-play::after { content: ''; position: absolute; top: 50%; left: 54%; transform: translate(-50%, -50%); border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent #fff; }
 .bk-play.big { width: 54px; height: 54px; }
 .bk-play.big::after { border-width: 11px 0 11px 18px; }
-.bk-box { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .93); color: #fff; overflow: hidden; }
-.bk-box[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.bk-box-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.bk-box { overscroll-behavior: contain; width: 100%; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .93); color: #fff; overflow: hidden; }
+.bk-box[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); } /* العمود minmax(0): العنوان الطويل ميزقش الفيديو بره الشاشة */
+.bk-box-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+#bkBoxN { flex: none; white-space: nowrap; }
 .bk-box-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bk-box-main { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0 8px; }
+.bk-box-main { touch-action: pinch-zoom; display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0 8px; }
 #bkBoxM { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #bkBoxM img { width: 100%; flex: 1; min-height: 0; object-fit: contain; }
 #bkBoxM video { max-width: 100%; max-height: 100%; min-height: 0; } /* الفيديو على قده: الحتة السودة حواليه تقفل */
@@ -941,7 +942,7 @@ dialog.lb[open] { animation: pop .2s cubic-bezier(.2,.9,.3,1.2); }
 .bk-arrow { direction: ltr; flex: none; width: 44px; height: 64px; border: 0; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .12); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
 .bk-arrow:hover { background: rgba(255, 255, 255, .25); }
 [dir=ltr] .bk-arrow { transform: scaleX(-1); }
-.bk-box-strip { display: flex; gap: 6px; padding: 10px 16px 14px; overflow-x: auto; }
+.bk-box-strip { display: flex; gap: 6px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)); overflow-x: auto; }
 .bk-box-strip button { flex: none; width: 60px; }
 .bk-box-strip button:first-child { margin-inline-start: auto; }
 .bk-box-strip button:last-child { margin-inline-end: auto; }
@@ -994,6 +995,7 @@ dialog.bk-dlg { width: min(760px, 100%); }
 .bk-posts pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 10px; padding: 8px 12px; background: var(--bg2); border-radius: var(--radius-xs); }
 .bk-profit { margin: -6px 0 14px; font-size: var(--fs-sm); color: var(--muted); min-height: 1.6em; }
 .bk-dlg .dlg-foot .actions { flex-wrap: wrap; }
+@media (max-width: 1500px) { .bk-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } .bk-filters [name=q] { grid-column: span 2; } }
 @media (max-width: 960px) { .bk-filters { grid-template-columns: 1fr 1fr; } .bk-filters [name=q] { grid-column: 1 / -1; } .bk-tabs { width: 100%; } }
 @media (max-width: 640px) {
   .bk-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1001,7 +1003,14 @@ dialog.bk-dlg { width: min(760px, 100%); }
   .bk-add-t { display: none; }
   .bk-mine-h { font-size: var(--fs-xs); white-space: nowrap; }
   .bk-mine-h .btn { padding: 2px 10px; font-size: var(--fs-sm); }
-  .bk-arrow { width: 34px; }
+  /* العرض الكبير: العنوان والقفل في سطر، والأزرار تحته، والأسهم فوق الصورة علشان تاخد عرض الشاشة كله */
+  .bk-box-top { flex-wrap: wrap; gap: 8px 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; }
+  .bk-box-top b { flex: 1 1 calc(100% - 140px); font-size: var(--fs-sm); }
+  .bk-box-top .icon-btn { width: 44px; height: 44px; order: 1; }
+  .bk-box-top .btn { order: 2; flex: 1 1 40%; min-height: 44px; font-size: var(--fs-md); }
+  .bk-box-main { position: relative; padding: 0; }
+  .bk-arrow { position: absolute; z-index: 1; top: calc(50% - 26px); width: 40px; height: 52px; background: rgba(0, 0, 0, .5); }
+  #bkBoxP { inset-inline-start: 6px; } #bkBoxF { inset-inline-end: 6px; }
   .bk-acts { grid-template-columns: 1fr 1fr; }
   .bk-acts button { font-size: var(--fs-2xs); padding: 8px 2px; min-height: 36px; }
   .bk-acts button:nth-child(odd) { border-inline-start: 0; }
@@ -1111,3 +1120,25 @@ html[dir=ltr] .up-box { inset: auto 20px 20px auto; }
 .guess { outline: 2px solid var(--purple); outline-offset: 1px; }
 @media (max-width: 560px) { .co-row { grid-template-columns: 1fr; gap: 5px; } }
 .sys-line b { color: var(--text); }
+
+/* ───── ضبط الموبايل (اللوحتين) ───── */
+@media (max-height: 500px) { /* الموبايل بالعرض: المساحة للفيديو */
+  .bk-box-top { padding-block: 6px; }
+  .bk-box-strip { padding-block: 6px; }
+  .bk-box-strip button { width: 40px; }
+}
+@media (max-width: 640px) {
+  .bk-filters > *, .gov-add { font-size: 16px; } /* أقل من 16 الآيفون بيعمل زوم */
+  .stats > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .bk-foot .btn { min-height: 40px; }
+  .ms-see { width: 36px; height: 36px; }
+  .bk-th .bk-del { width: 30px; height: 30px; line-height: 30px; }
+  .thumb button { width: 30px; height: 30px; line-height: 28px; }
+  .row-head .actions .btn { white-space: normal; }
+  .nav button { font-size: 10.5px; padding-inline: 1px; }
+  .link-btn { min-height: 36px; padding-inline: 8px; }
+  /* الزرار شكله زي ما هو، ومساحة اللمس أكبر */
+  .notify-info, .tg-chip-count, .tg-chip-rm { position: relative; }
+  .fin-help::after, .notify-info::after, .tg-chip-count::after, .tg-chip-rm::after { content: ''; position: absolute; inset: -7px; }
+}
+@media (max-width: 360px) { .btn { white-space: normal; max-width: 100%; } .q-chips { flex-wrap: wrap; } }

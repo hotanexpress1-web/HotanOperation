@@ -273,12 +273,13 @@ dialog.dlg:has(#bLines) { width: min(860px, calc(100vw - 24px)); }
   .b-line .bl-p { grid-column: 1 / -1; }
   .b-line .bl-x { grid-column: 1 / -1; justify-self: end; }
   .prod-head .acts { width: 100%; } .prod-head .acts .btn { flex: 1; }
-  .user { flex-wrap: wrap; } .user .acts { flex-direction: row; width: 100%; } .user .acts .btn { flex: 1; }
+  .user { flex-wrap: wrap; } .user .acts { flex-direction: row; width: 100%; } .user .acts .btn { flex: 1 1 auto; white-space: normal; }
   .att-chip { font-size: 12px; padding: 4px 9px; }
 }
 @media (max-width: 640px) {
   .o-tools .search { flex: 1 1 100%; }
-  .o-tools .w-auto { flex: 1 1 140px; }
+  .o-tools .w-auto { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+  .o-tools > select.w-auto { flex: 1 1 calc(50% - 8px); width: calc(50% - 8px); }
   #sFilter { flex: 1 1 auto; }
 }
 
@@ -312,7 +313,8 @@ dialog.dlg:has(#ivLines) { width: min(860px, calc(100vw - 24px)); }
 @media (max-width: 960px) {
   .nav { overflow-x: auto; scrollbar-width: none; }
   .nav::-webkit-scrollbar { display: none; }
-  .nav button { flex: 1 0 74px; }
+  .nav button { flex: 1 0 auto; width: auto; min-width: 70px; padding-inline: 7px; }
+  .nav button span { max-width: none; }
 }
 
 /* الطباعة / التسليم / التقفيل / الداشبورد */
@@ -325,14 +327,14 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 .set-bar b { font-size: 20px; }
 .rc-line { display: grid; grid-template-columns: 1fr 90px 90px; gap: 8px; align-items: center; margin-bottom: 8px; }
 .rc-line label, .rc-line input { margin: 0; }
-.d-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.d-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .d-row { display: grid; grid-template-columns: minmax(110px, 38%) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }
 .d-bar { background: var(--bg2); border-radius: 6px; height: 10px; overflow: hidden; }
 .d-bar i { display: block; height: 100%; border-radius: 6px; background: var(--grey); }
 .d-bar .b-orange { background: var(--orange); } .d-bar .b-green { background: var(--green); } .d-bar .b-red { background: var(--red); } .d-bar .b-blue { background: var(--accent); } .d-bar .b-purple { background: var(--purple); }
 .nav { overflow-y: auto; }
 @media (max-width: 960px) { .nav { overflow-y: hidden; } }
-@media (max-width: 760px) { .d-two { grid-template-columns: 1fr; } .inl { flex: 1 1 100%; } .inl input { flex: 1; } }
+@media (max-width: 760px) { .d-two { grid-template-columns: minmax(0, 1fr); } .inl { flex: 1 1 100%; } .inl { min-width: 0; max-width: 100%; } .inl input { flex: 1; width: 100%; min-width: 0; } }
 
 .gov-bar { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 2px; }
 .gov-bar > span { flex: none; font-weight: 700; font-size: 13.5px; padding-top: 8px; }
@@ -344,3 +346,4 @@ dialog.dlg:has(.of-grid) { width: min(760px, calc(100vw - 24px)); }
 .gov-add { width: auto; flex: none; margin: 0; min-height: 35px; padding-block: 4px; border-radius: 999px; font-size: 13px; font-weight: 700; }
 .gov-bar { align-items: center; } .gov-bar > span { padding-top: 0; } .gov-bar .chips { padding: 2px 0; align-items: center; }
 @media (max-width: 640px) { .gov-bar { align-items: stretch; } }
+@media (max-width: 640px) { .gov-add { font-size: 16px; } }
