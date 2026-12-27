@@ -191,19 +191,21 @@
         if (!g || !['queued', 'working'].includes(g.status)) { ended = true; continue; } // بيتحدث مع القايمة تحت
         p.montage = g; const el = $(`.bk-card[data-id="${p.id}"] [data-mg]`), h = montageRow(p);
         if (el && el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+        if (dlg.open && BK.cur?.id === p.id && $('#bkMg')) { BK.cur.montage = g; $('#bkMg').innerHTML = montageRow(BK.cur, true); }
       }
       if (ended && !$('dialog[open]')) await load(); // نافذة مفتوحة: نستنى لما تتقفل
     } catch { /* النت أو السيرفر بيتحدث: المرة الجاية */ } finally { asking = false; }
   }
   setInterval(follow, 4000);
   // حالة المونتاج على الكارت (الأدمن بس)
-  function montageRow(p) {
+  // inside: جوه التفاصيل الزرار بيظهر في أي حالة
+  function montageRow(p, inside) {
     if (STAFF) return '';
     const g = p.montage, n = p.media.filter((m) => m.review).length;
     const busy = ['queued', 'working'].includes(g?.status) ? `<div class="bk-mg live" data-live><span>${g.status === 'queued' ? `⏳ ${g.before ? `<span>في الدور — قبله</span> ${num(g.before)}` : '<span>في الدور — هيبدأ حالًا</span>'}` : `<i class="bk-spin" aria-hidden="true"></i><span>${esc(g.step || 'بيتمنتج دلوقتي')}</span>${since(g.started)}`}</span></div>` : '';
     if (n) return `<div class="bk-mg on"><span>🎬 <b>${num(n)}</b> <span>مستني موافقتك</span></span><button type="button" class="btn small primary" data-review>راجعهم</button></div>${busy}`;
     if (busy) return busy;
-    if (p.status !== 'yes' && !g) return '';
+    if (!g && (inside ? p.moved || !p.media.some((m) => m.file) : p.status !== 'yes')) return '';
     return `<div class="bk-mg${g?.status === 'failed' ? ' bad' : ''}"><span${g?.error ? ` title="${esc(g.error)}"` : ''}>${g?.status === 'failed' ? `⚠️ <span>المونتاج فشل</span>: ${esc(g.error || '')}` : g ? '✅ اتمنتج' : ''}</span><button type="button" class="btn small" data-montage="${g?.status === 'done' ? 'again' : ''}">${g?.status === 'done' ? '🔁 مونتاج تاني' : g ? '🔁 جرّب تاني' : '🎬 منتجه بكلود'}</button></div>`;
   }
   // قسم الصور والفيديوهات اللي الفريق ضافها — في الكارت نفسه
@@ -290,13 +292,13 @@
     hideUndo(); await load(); toast('↩️ رجع زي ما كان');
   }));
 
-  async function mark(ids, status, noMontage) {
+  async function mark(ids, status) {
     const before = {};
     for (const id of ids.map(Number)) {
       const r = BK.rows.find((x) => x.id === id) || (BK.cur?.id === id ? BK.cur : null);
       if (r && r.status !== status) before[id] = r.status;
     }
-    await api('/bank/status', { body: { ids, status, ...(noMontage ? { montage: false } : {}) } });
+    await api('/bank/status', { body: { ids, status } });
     offerUndo(before, status);
     if (BK.cur && before[BK.cur.id]) BK.cur.status = status;
     const set = new Set(ids.map(Number));
@@ -308,18 +310,14 @@
     $$('#bkTabs button').forEach((b) => { $('small', b).textContent = num(BK.tabs[b.dataset.v]); });
     foot();
   }
-  // «هنجربه» عند الأدمن: نافذة المونتاج الأول (لو السيرفر متربط والإعداد «اسألني»)
-  async function markAsk(id, status) {
-    const p = BK.rows.find((r) => r.id === id);
-    if (status !== 'yes' || STAFF || !p || p.moved || p.montage) return mark([id], status);
-    const s = await api('/montage').catch(() => null);
-    if (!s?.linked || s.auto !== '1' || s.ask !== '1' || !p.media.some((m) => m.file)) return mark([id], status);
-    const pick = await askMontage(p, s, false, true);
-    if (!pick) return false;
-    let r = null;
-    if (pick !== 'skip') r = await api(`/bank/${id}/montage`, { body: pick });
-    await mark([id], status, true);
-    return r;
+  // المونتاج بيبدأ من زراره بس (الكارت أو جوه التفاصيل) — «هنجربه» بتعلّم المنتج من غير ما تسأل
+  async function startMontage(p, again) {
+    const pick = await askMontage(p, await api('/montage'), again);
+    return pick ? api(`/bank/${p.id}/montage`, { body: pick }) : null;
+  }
+  function reviewAi(p) { // الفيديوهات الجديدة اللي كلود منتجها ومستنية رأيك بس
+    const l = split(p.media).ai.filter((m) => m.review);
+    if (l.length) openBox(l, 0, `${p.no_name ? '' : p.name + ' — '}🤖 مونتاج كلود`, p.moved);
   }
   const go = (o) => { BK.offset = Math.max(0, o); load().then(() => window.scrollTo({ top: 0 })).catch(fail); };
   const reset = () => { BK.offset = 0; load().catch(fail); };
@@ -339,23 +337,19 @@
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
-    if (e.target.closest('[data-review]')) { // الفيديوهات الجديدة اللي كلود منتجها ومستنية رأيك بس
-      const p = BK.rows.find((r) => r.id === Number(c.dataset.id)), l = split(p.media).ai.filter((m) => m.review);
-      if (l.length) openBox(l, 0, `${p.no_name ? '' : p.name + ' — '}🤖 مونتاج كلود`, p.moved);
-      return;
-    }
+    if (e.target.closest('[data-review]')) { reviewAi(BK.rows.find((r) => r.id === Number(c.dataset.id))); return; }
     const mg = e.target.closest('[data-montage]');
     if (mg) {
       act(mg, async () => {
-        const s = await api('/montage'), pick = await askMontage(BK.rows.find((r) => r.id === Number(c.dataset.id)), s, !!mg.dataset.montage);
-        if (!pick) return null;
-        const r = await api(`/bank/${c.dataset.id}/montage`, { body: pick }); await load(); return r;
+        const r = await startMontage(BK.rows.find((x) => x.id === Number(c.dataset.id)), !!mg.dataset.montage);
+        if (r) await load();
+        return r;
       });
       return;
     }
     const dr = e.target.closest('[data-draft]');
     if (dr) { act(dr, async () => { const r = await api(`/bank/${c.dataset.id}/draft`, { method: 'POST' }); await load(); return r; }); return; }
-    if (m) act(m, () => markAsk(Number(c.dataset.id), m.dataset.mark));
+    if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('[data-cmt]')) openItem(Number(c.dataset.id), true).catch(fail);
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
     else {
@@ -504,6 +498,7 @@
         <button type="button" data-big="${i}" aria-label="${label(m, i)}">${thumb(m, i)}</button>
         ${m.file && !p.moved && !STAFF ? `<label title="يتنقل مع المنتج"><input type="checkbox" data-media="${m.id}" checked></label>` : ''}${m.own && !p.moved ? `<button type="button" class="bk-del" data-del="${m.id}" aria-label="امسح" title="ضافه: ${esc(m.added_by)}">✕</button>` : ''}</div>`).join('')}</div>` : ''}
       ${p.moved ? '' : '<button type="button" class="btn small" id="bkAddM">＋ ضيف صور أو فيديوهات</button><input type="file" id="bkAddF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4"><span class="muted" id="bkAddS"></span>'}
+      <div id="bkMg">${montageRow(p, true)}</div>
       ${cmtsHtml(p.comments || [])}
       ${p.nocost ? '' : `<div class="bk-prices">${p.prices.length ? `<b>أسعار المورد</b>${p.prices.map((x) => `<div><span translate="no">${esc(x.line || x.basis)}</span><b>${egp(x.price)}</b></div>`).join('')}` : 'المورد مكتبش سعر في البوست'}</div>`}
       ${p.posts.some((x) => x.text) ? `<details class="bk-posts"><summary>بوستات المورد (${num(p.posts_n)})</summary><div translate="no">${p.posts.map((x) => `<b>${esc(x.date.slice(0, 10))}</b><pre>${esc(x.text || '—')}</pre>`).join('')}</div></details>` : ''}
@@ -608,6 +603,9 @@
       await act(e.target.closest('button'), async () => { const r = await api(`/bank/${BK.cur.id}/comments`, { body: { text: t } }); await refresh(); return r; });
       return;
     }
+    if (e.target.closest('[data-review]')) { reviewAi(BK.cur); return; }
+    const mg = e.target.closest('[data-montage]');
+    if (mg) { await act(mg, async () => { const r = await startMontage(BK.cur, !!mg.dataset.montage); if (r) await refresh(); return r; }); return; }
     const rs = e.target.closest('[data-resolve]');
     if (rs) { await act(rs, async () => { const r = await api(`/bank/comments/${rs.dataset.resolve}/resolve`, { body: {} }); await refresh(); return r; }); return; }
     const d = e.target.closest('[data-del]');
@@ -624,7 +622,7 @@
     if (!m || (i === BK.big && (m.kind === 'image' || $('#bkBig video')))) return;
     BK.big = i; $('#bkBig').innerHTML = big(m, true);
   });
-  $('#bkActs').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (b) act(b, async () => { const r = await markAsk(BK.cur.id, b.dataset.mark); if (r !== false) dlg.close(); return r || undefined; }); });
+  $('#bkActs').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (b) act(b, async () => { await mark([BK.cur.id], b.dataset.mark); dlg.close(); }); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!BK.cur.moved) $('#bkSave').click(); }); // Enter = حفظ
   $('#bkGo')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget, body = Object.fromEntries(new FormData(form));
@@ -661,10 +659,10 @@
       <label>ملاحظة لكلود (اختياري)<textarea name="note" rows="2" placeholder="مثلًا: ابدأ بلقطة المنتج وهو شغال، وخلي الكلام أقل"></textarea></label>
       <label class="check"><input type="checkbox" name="def"> خلي الاختيارات دي (الصوت والصور والعدد) هي الافتراضي</label>
     </div>
-    <div class="dlg-foot"><p id="msErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="msGo">🎬 ابدأ المونتاج</button><button type="button" class="btn" id="msNo">✅ هنجربه من غير مونتاج</button></div></div></form></dialog>`);
+    <div class="dlg-foot"><p id="msErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="msGo">🎬 ابدأ المونتاج</button></div></div></form></dialog>`);
   const ms = $('#msDialog'), sf = $('#msForm').elements;
-  // بترجع { note, opts } أو 'skip' (من غير مونتاج) أو null (قفل)
-  function askMontage(p, s, again, fromMark) {
+  // بترجع { note, opts } أو null (قفل)
+  function askMontage(p, s, again) {
     const src2 = p.media.filter((m) => m.file && !m.review && !m.ai), vids = src2.filter((m) => m.kind === 'video'), imgs = src2.filter((m) => m.kind === 'image');
     if (!src2.length) throw new Error('مفيش صور ولا فيديوهات مرفوعة للمنتج ده');
     $('#msForm').reset(); $('#msErr').textContent = ''; $('#msName').textContent = p.name;
@@ -679,13 +677,11 @@
     sf.count.value = s.count; sf.gen_n.value = s.gen_n;
     const sync = () => { const v = sf.pics.value; $('#msGenL').classList.toggle('hidden', v !== 'gen'); $('#msImgBox').classList.toggle('hidden', v === 'none' || !imgs.length); $('#msImgT').textContent = v === 'gen' ? '📷 صور المنتج اللي يولّد منها (أول 3 متعلّم عليهم)' : '🖼 أنهي صور يستخدمها؟'; };
     sf.pics.onchange = sync; sync();
-    $('#msNo').classList.toggle('hidden', !fromMark);
     ms.showModal(); $('.dlg-body', ms).scrollTop = 0;
     if (again) sf.note.focus();
     return new Promise((done) => {
       const end = (x) => { ms.onclose = null; if (ms.open) ms.close(); done(x); };
       ms.onclose = () => done(null);
-      $('#msNo').onclick = () => end('skip');
       $('#msForm').onclick = (e) => {
         const see = e.target.closest('[data-see]'), all = e.target.closest('[data-all]');
         if (see) { e.preventDefault(); const l = src2.filter((m) => m.kind === (vids.some((v) => String(v.id) === see.dataset.see) ? 'video' : 'image')); openBox(l, l.findIndex((m) => String(m.id) === see.dataset.see), p.name, true); }
@@ -711,7 +707,6 @@
     <div class="dlg-head"><h3>🤖 مونتاج كلود</h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="dlg-body">
       <p id="mgState" class="bk-mg"></p>
-      <label>لما أدوس «✅ هنجربه»<select name="on_yes"><option value="ask">اسألني: أنهي فيديوهات، والصوت، والصور</option><option value="auto">ابدأ المونتاج على طول بالافتراضي</option><option value="off">متعملش مونتاج</option></select></label>
       <div class="two"><label>فيديوهات لكل منتج<input name="count" type="number" min="1" max="5"></label><label>أقصى منتجات في اليوم<input name="daily" type="number" min="1" max="50"></label></div>
       <div class="two"><label>المدة من (ثانية)<input name="sec_min" type="number" min="8" max="60"></label><label>لحد (ثانية)<input name="sec_max" type="number" min="8" max="60"></label></div>
       <fieldset class="bk-move"><legend>💾 حدود المساحة</legend>
@@ -746,13 +741,13 @@
     if (!fill) return;
     mf.el_key.value = '';
     for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief', ...MGX]) mf[k].value = s[k];
-    mf.on_yes.value = s.auto !== '1' ? 'off' : s.ask === '1' ? 'ask' : 'auto'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
+    mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
     $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
   }
   let sample = null; // الصوت اللي شغال في النافذة
   const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
   $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
-  const mgBody = () => ({ auto: mf.on_yes.value === 'off' ? '0' : '1', ask: mf.on_yes.value === 'ask' ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
+  const mgBody = () => ({ count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
   $('#mgSave').addEventListener('click', async () => {
     try { const r = await api('/montage', { body: mgBody() }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
   });

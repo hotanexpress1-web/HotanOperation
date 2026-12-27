@@ -38,10 +38,10 @@ CREATE TABLE IF NOT EXISTS montage_music (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 
 // store_gb: أقصى مساحة لفيديوهات المونتاج على سيرفر اللوحة · review_days: مسح اللي متوافقش عليه بعد كام يوم (0 = أبدًا)
 // keep_hours / min_free_gb: على سيرفر المونتاج (بيوصلوله لوحدهم مع كل سؤال على شغل)
-const DEF = { auto: '1', count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '',
+const DEF = { count: '3', sec_min: '15', sec_max: '25', daily: '5', brief: '', store_gb: '10', review_days: '0', keep_hours: '24', min_free_gb: '15', server_name: '', server_ip: '',
   voice_mode: 'off', voice_f: '', voice_m: '', el_model: 'eleven_v3',
-  // ask: «هنجربه» بتفتح نافذة الاختيار · pics: none (فيديوهات بس) | use (صور المنتج إجباري) | gen (صور جديدة من Gemini) · gen_n: كام صورة تتولد
-  ask: '1', pics: 'use', gen_n: '2' }; // مفتاح ElevenLabs (el_key) محفوظ هنا بس: مبيروحش لسيرفر المونتاج ولا بيرجع للمتصفح
+  // pics: none (فيديوهات بس) | use (صور المنتج إجباري) | gen (صور جديدة من Gemini) · gen_n: كام صورة تتولد
+  pics: 'use', gen_n: '2' }; // مفتاح ElevenLabs (el_key) محفوظ هنا بس: مبيروحش لسيرفر المونتاج ولا بيرجع للمتصفح
 const kv = (k) => db.prepare('SELECT value FROM montage_kv WHERE key=?').get(k)?.value ?? DEF[k] ?? '';
 const setKv = (k, v) => db.prepare('INSERT INTO montage_kv (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -153,15 +153,10 @@ function enqueue(bankId, note = '', opts = null) {
   db.prepare('INSERT INTO montage_jobs (bank_id, note, opts) VALUES (?,?,?)').run(b.id, str(note, 1000).trim() || null, o ? JSON.stringify(o) : null);
   return { ok: true, message: '🎬 دخل دور المونتاج' };
 }
-// بيتنادى من البنك مع كل تغيير حالة: «هنجربه» يدخل الدور مرة واحدة، والخروج منها يشيله لو لسه مبدأش
+// بيتنادى من البنك مع كل تغيير حالة: «هنجربه» مبتبدأش مونتاج (بيبدأ من زراره بس)، وأي حالة تانية بتشيله من الدور لو لسه مبدأش
 function onStatus(ids, status) {
-  for (const id of ids.map(Number)) {
-    if (status !== 'yes') { db.prepare("UPDATE montage_jobs SET status='cancelled' WHERE bank_id=? AND status='queued'").run(id); continue; }
-    if (kv('auto') !== '1' || !kv('token')) continue;
-    const j = lastJob(id);
-    if (j && j.status !== 'cancelled') continue;
-    try { enqueue(id); } catch { /* من غير ملفات: مفيش حاجة تتمنتج */ }
-  }
+  if (status === 'yes') return;
+  for (const id of ids.map(Number)) db.prepare("UPDATE montage_jobs SET status='cancelled' WHERE bank_id=? AND status='queued'").run(id);
 }
 
 const dropOutputs = (jobId) => {
@@ -317,8 +312,6 @@ function saveSettings(b) {
   for (const k of ['server_name', 'server_ip']) if (k in b) setKv(k, str(b[k], 100).trim());
   n('gen_n', 'عدد الصور المولّدة', 1, 4);
   if ('pics' in b) { if (!PICS.includes(b.pics)) throw new Error('اختيار الصور غلط'); setKv('pics', b.pics); }
-  if ('ask' in b) setKv('ask', b.ask === '1' ? '1' : '0');
-  if ('auto' in b) setKv('auto', b.auto === '1' || b.auto === true ? '1' : '0');
   if ('brief' in b) setKv('brief', str(b.brief, 3000).trim());
   return { ok: true, message: 'اتحفظ ✅' };
 }
