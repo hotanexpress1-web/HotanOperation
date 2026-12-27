@@ -6,7 +6,7 @@
   page.innerHTML = `
     <div class="row-head">
       <div><h2>بنك المنتجات</h2><div class="muted" id="bkSub"></div></div>
-      ${STAFF ? '' : `<div class="actions"><button class="btn primary" id="bkPick">📁 ارفع فولدر الكتالوج</button><input type="file" id="bkFolder" class="hidden" webkitdirectory multiple></div>`}
+      ${STAFF ? '' : `<div class="actions"><button class="btn" id="mgOpen">🤖 مونتاج كلود</button><button class="btn primary" id="bkPick">📁 ارفع فولدر الكتالوج</button><input type="file" id="bkFolder" class="hidden" webkitdirectory multiple></div>`}
     </div>
     <div id="bkUp" class="bk-up hidden" role="status"><div class="bk-up-row"><b id="bkUpT"></b><button class="btn small ghost" id="bkStop">وقّف</button></div><div class="bk-track"><i id="bkBar"></i></div><small class="muted" id="bkUpS"></small></div>
     <div class="seg bk-tabs" id="bkTabs">
@@ -18,7 +18,7 @@
       <input name="max" type="number" min="0" inputmode="numeric" placeholder="التكلفة لحد" aria-label="التكلفة لحد">
       <select name="since" aria-label="آخر ظهور"><option value="">آخر ظهور: أي وقت</option><option value="7">آخر 7 أيام</option><option value="14">آخر 14 يوم</option><option value="30">آخر 30 يوم</option></select>
       <select name="cat" aria-label="التصنيف" hidden><option value="">كل التصنيفات</option></select>
-      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option><option value="novids">🚫 لسه مترفعلوش فيديوهات</option><option value="few">🎬 اترفعله من 1 لـ 3 فيديوهات</option><option value="under4">🎬 أقل من 4 فيديوهات (أو مفيش)</option></select>
+      <select name="gap" aria-label="البيانات"><option value="">كل البيانات</option><option value="todo">✍️ لسه بياناته مكملتش</option><option value="done">✔️ بياناته كملت</option><option value="ready">الكامل من المورد (اسم وسعر وصورة)</option><option value="noname">ناقصه اسم</option><option value="noprice">ناقصه سعر</option><option value="noimg">ناقصه صورة</option><option value="cmt">💬 عليه كومنت مفتوح</option><option value="vids">🎬 اترفعله فيديوهات</option><option value="novids">🚫 لسه مترفعلوش فيديوهات</option><option value="few">🎬 اترفعله من 1 لـ 3 فيديوهات</option><option value="under4">🎬 أقل من 4 فيديوهات (أو مفيش)</option>${STAFF ? '' : '<option value="montage">🎬 مونتاج مستني موافقتك</option>'}</select>
       <select name="sort" aria-label="الترتيب"><option value="recent">الأحدث ظهورًا</option><option value="vids">🎬 اللي اترفعلهم فيديوهات الأول</option><option value="cmt">💬 اللي عليهم كومنت الأول</option><option value="repeat">الأكتر تكرارًا عند المورد</option><option value="cheap">الأرخص</option><option value="dear">الأغلى</option></select>
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
@@ -106,7 +106,7 @@
   const split = (media) => { const sup = sorted(media.filter((m) => !m.added_by)), mine = media.filter((m) => m.added_by); return { sup, mine, all: [...sup, ...mine] }; };
   const small = (m) => m && (m.thumb || (m.kind === 'image' && m.file)); // المعاينة الصغيرة
   const label = (m, i) => `${m.kind === 'video' ? 'فيديو' : 'صورة'} ${num(i + 1)}`;
-  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<span data-poster="${m.id}" data-file="${esc(m.file)}">فيديو</span>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}`;
+  const thumb = (m, i) => `${small(m) ? `<img src="${src(small(m))}" alt="" loading="lazy">` : m.kind === 'video' && m.file ? `<span data-poster="${m.id}" data-file="${esc(m.file)}">فيديو</span>` : `<span>${m.kind === 'video' ? 'فيديو' : 'صورة'}</span>`}${m.kind === 'video' ? '<i class="bk-play" aria-hidden="true"></i>' : ''}${m.review ? '<i class="bk-rev" title="مستني موافقتك"></i>' : ''}`;
   // ═════ غلاف الفيديوهات اللي من غير صورة: لقطة واحدة بتتاخد من الفيديو وتتحفظ على السيرفر ═════
   // فيديو واحد بس في المرة، واللي ظاهر على الشاشة بس — فتح كل الفيديوهات مع بعض كان بيعلّق البحث والفلاتر
   const PS = { seen: new Set(), bad: new Set(), stop: null };
@@ -166,6 +166,17 @@
     while (cells.length < S) cells.push('<span class="bk-slot" aria-hidden="true"></span>');
     return `<div class="bk-strip">${cells.join('')}</div>`;
   }
+  // حالة المونتاج على الكارت (الأدمن بس)
+  function montageRow(p) {
+    if (STAFF) return '';
+    const g = p.montage, wait = p.media.findIndex((m) => m.review);
+    const n = p.media.filter((m) => m.review).length;
+    if (n) return `<div class="bk-mg on"><span>🎬 <b>${num(n)}</b> <span>مستني موافقتك</span></span><button type="button" class="btn small primary" data-i="${wait}">راجعهم</button></div>`;
+    if (g?.status === 'queued') return '<div class="bk-mg"><span>⏳ في دور المونتاج</span></div>';
+    if (g?.status === 'working') return `<div class="bk-mg"><span>🤖 ${esc(g.step || 'بيتمنتج دلوقتي')}</span></div>`;
+    if (p.status !== 'yes' && !g) return '';
+    return `<div class="bk-mg${g?.status === 'failed' ? ' bad' : ''}"><span${g?.error ? ` title="${esc(g.error)}"` : ''}>${g?.status === 'failed' ? `⚠️ <span>المونتاج فشل</span>: ${esc(g.error || '')}` : g ? '✅ اتمنتج' : ''}</span><button type="button" class="btn small" data-montage="${g?.status === 'done' ? 'again' : ''}">${g?.status === 'done' ? '🔁 مونتاج تاني' : g ? '🔁 جرّب تاني' : '🎬 منتجه بكلود'}</button></div>`;
+  }
   // قسم الصور والفيديوهات اللي الفريق ضافها — في الكارت نفسه
   function mineBox(p, mine, off) {
     return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved ? '' : '<button type="button" class="btn small" data-add aria-label="ضيف صور / فيديو">＋<span class="bk-add-t"> ضيف صور / فيديو</span></button>'}</div>${strip(mine, off)}</div>`;
@@ -189,6 +200,7 @@
       <button type="button" class="bk-stage" data-i="0"${p.media.length ? ' aria-label="كبّر"' : ' disabled'}>${stage(p.media[0])}</button>
       ${strip(sup)}
       ${mineBox(p, mine, sup.length)}
+      ${montageRow(p)}
       <button type="button" class="bk-open">
         <span class="bk-body">
           <span class="bk-name${p.no_name ? ' off' : ''}"${p.no_name ? '' : ' translate="no"'}>${p.no_name ? 'محتاج اسم' : esc(name)}</span>
@@ -284,6 +296,15 @@
     const c = e.target.closest('.bk-card'); if (!c) return;
     const m = e.target.closest('[data-mark]');
     if (e.target.closest('[data-add]')) { BK.addFor = Number(c.dataset.id); $('#bkCardF').click(); return; }
+    const mg = e.target.closest('[data-montage]');
+    if (mg) {
+      act(mg, async () => {
+        let note = '';
+        if (mg.dataset.montage) { note = await uiPrompt('عايز تغيّر إيه المرة دي؟', { value: '', placeholder: 'مثلًا: ابدأ بلقطة المنتج وهو شغال، وخلي الكلام أقل' }); if (note === null || note === false || note === undefined) return null; }
+        const r = await api(`/bank/${c.dataset.id}/montage`, { body: { note } }); await load(); return r;
+      });
+      return;
+    }
     const dr = e.target.closest('[data-draft]');
     if (dr) { act(dr, async () => { const r = await api(`/bank/${c.dataset.id}/draft`, { method: 'POST' }); await load(); return r; }); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
@@ -323,14 +344,15 @@
   $('#bkList').addEventListener('pointerleave', () => { clearTimeout(hovT); if (hov) rest(hov.c); });
 
   // ═════ العرض الكبير: الفيديو بيشتغل على طول بالصوت، والتنقل بالأسهم ═════
-  document.body.insertAdjacentHTML('beforeend', `<dialog id="bkBox" class="bk-box"><div class="bk-box-top"><b id="bkBoxT" translate="no"></b><span id="bkBoxN"></span><button type="button" class="btn small danger" id="bkBoxD" hidden>🗑 امسح</button><button type="button" class="icon-btn" id="bkBoxX" aria-label="قفل">✕</button></div>
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="bkBox" class="bk-box"><div class="bk-box-top"><b id="bkBoxT" translate="no"></b><span id="bkBoxN"></span><button type="button" class="btn small primary" id="bkBoxOk" hidden>✅ موافق</button><button type="button" class="btn small danger" id="bkBoxNo" hidden>❌ ارفض</button><button type="button" class="btn small danger" id="bkBoxD" hidden>🗑 امسح</button><button type="button" class="icon-btn" id="bkBoxX" aria-label="قفل">✕</button></div>
     <div class="bk-box-main"><button type="button" class="bk-arrow" id="bkBoxP" aria-label="السابق">›</button><div id="bkBoxM"></div><button type="button" class="bk-arrow" id="bkBoxF" aria-label="التالي">‹</button></div>
     <div class="bk-box-strip" id="bkBoxS"></div></dialog>`);
   const box = $('#bkBox'), BX = { media: [], i: 0 };
   function showBox(i) {
     const n = BX.media.length, m = BX.media[BX.i = (i + n) % n], out = $('#bkBoxM');
     $('#bkBoxN').textContent = `${num(BX.i + 1)} من ${num(n)}`;
-    $('#bkBoxD').hidden = !(m.own && !BX.moved); // الموظف بيمسح اللي هو ضافه بس
+    $('#bkBoxOk').hidden = $('#bkBoxNo').hidden = STAFF || !m.review;
+    $('#bkBoxD').hidden = m.review || !(m.own && !BX.moved); // الموظف بيمسح اللي هو ضافه بس
     for (const b of [$('#bkBoxP'), $('#bkBoxF')]) b.classList.toggle('hidden', n < 2);
     $$('button', $('#bkBoxS')).forEach((b, k) => { b.classList.toggle('on', k === BX.i); if (k === BX.i) b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
     if (m.kind === 'video' && m.file) {
@@ -370,8 +392,21 @@
     if (!rest.length) return box.close();
     openBox(rest, Math.min(BX.i, rest.length - 1), BX.title, BX.moved);
   }));
+  // موافقة المونتاج: بعد كل قرار يروح للفيديو اللي بعده المستني
+  const judge = (ok) => (e) => act(e.currentTarget, async () => {
+    const m = BX.media[BX.i];
+    const r = await api(`/bank/media/${m.id}/${ok ? 'approve' : 'reject'}`, { body: {} });
+    m.review = 0;
+    const left = ok ? BX.media : BX.media.filter((x) => x.id !== m.id), nx = left.findIndex((x) => x.review);
+    await load();
+    if (dlg.open && BK.cur) await refresh();
+    if (nx < 0) box.close(); else openBox(left, nx, BX.title, BX.moved);
+    return r;
+  });
+  $('#bkBoxOk').addEventListener('click', judge(true));
+  $('#bkBoxNo').addEventListener('click', judge(false));
   box.addEventListener('click', (e) => {
-    if (e.target.closest('#bkBoxD')) return;
+    if (e.target.closest('#bkBoxD, #bkBoxOk, #bkBoxNo')) return;
     const t = e.target.closest('[data-i]');
     if (t) showBox(Number(t.dataset.i));
     else if (e.target.closest('#bkBoxP')) showBox(BX.i - 1);
@@ -565,6 +600,53 @@
   // لو الصفحة اتفتحت على البنك قبل ما الملف ده يحمّل
   if (curTab === 'bank') load().catch(fail);
   if (STAFF) return;
+
+  // ═════ إعدادات مونتاج كلود ═════
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="mgDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="mgForm">
+    <div class="dlg-head"><h3>🤖 مونتاج كلود</h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <p id="mgState" class="bk-mg"></p>
+      <label class="check"><input type="checkbox" name="auto"> كل منتج أعلّم عليه «✅ هنجربه» يدخل المونتاج لوحده</label>
+      <div class="two"><label>فيديوهات لكل منتج<input name="count" type="number" min="1" max="5"></label><label>أقصى منتجات في اليوم<input name="daily" type="number" min="1" max="20"></label></div>
+      <div class="two"><label>المدة من (ثانية)<input name="sec_min" type="number" min="8" max="60"></label><label>لحد (ثانية)<input name="sec_max" type="number" min="8" max="60"></label></div>
+      <label>ستايل المونتاج اللي عايزه<textarea name="brief" rows="4" placeholder="مثلًا: ابدأ بالمشكلة، قطعات سريعة، كلام قليل وكبير، وآخر لقطة السعر و«اطلبه دلوقتي»"></textarea></label>
+      <div><b class="bk-sec">🎵 الموسيقى</b> <span class="muted">— ارفع موسيقى مسموح تستخدمها في الإعلانات. من غيرها الفيديو بيطلع من غير صوت</span><div id="mgMusic"></div><button type="button" class="btn small" id="mgAdd">＋ ضيف موسيقى</button><input type="file" id="mgFile" class="hidden" multiple accept=".mp3,.m4a,.wav,.aac"></div>
+      <fieldset class="bk-move"><legend>ربط سيرفر المونتاج</legend><div id="mgLink"><button type="button" class="btn" id="mgToken">🔑 مفتاح جديد للسيرفر</button></div></fieldset>
+    </div>
+    <div class="dlg-foot"><p id="mgErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="mgSave">💾 حفظ</button></div></div></form></dialog>`);
+  const mg = $('#mgDialog'), mf = $('#mgForm').elements;
+  async function loadMontage(fill) {
+    const s = await api('/montage'), c = s.counts;
+    $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
+    $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></div>`).join('');
+    if (!fill) return;
+    for (const k of ['count', 'daily', 'sec_min', 'sec_max', 'brief']) mf[k].value = s[k];
+    mf.auto.checked = s.auto === '1'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
+    $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
+  }
+  const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
+  $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
+  $('#mgSave').addEventListener('click', async () => {
+    try { const r = await api('/montage', { body: { auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value } }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
+  });
+  $('#mgForm').addEventListener('submit', (e) => { e.preventDefault(); $('#mgSave').click(); });
+  $('#mgAdd').addEventListener('click', () => $('#mgFile').click());
+  $('#mgFile').addEventListener('change', async (e) => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    const fd = new FormData(); files.forEach((f) => fd.append('music', f));
+    try { await api('/montage/music', { body: fd }); await loadMontage(); } catch (x) { mgBad(x); }
+  });
+  $('#mgMusic').addEventListener('click', async (e) => { const b = e.target.closest('[data-mdel]'); if (b) try { await api('/montage/music/' + b.dataset.mdel, { method: 'DELETE' }); await loadMontage(); } catch (x) { mgBad(x); } });
+  $('#mgToken').addEventListener('click', async () => {
+    if (mg.dataset.linked && !await uiConfirm('المفتاح القديم هيقف، ولازم تحط الجديد على السيرفر بأمر montage relink.', { title: 'تعمل مفتاح جديد؟', ok: 'أيوه' })) return;
+    try {
+      const r = await api('/montage/token', { body: {} });
+      await loadMontage(); mg.dataset.linked = '1';
+      $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
+      $('#mgLink').insertAdjacentHTML('beforeend', `<p>1. شغّل ده على السيرفر الجديد:</p><pre dir="ltr" translate="no">curl -fsSL https://raw.githubusercontent.com/hotanexpress1-web/HotanOperation/main/worker/install.sh -o install.sh && bash install.sh</pre><p>2. هيسألك على لينك اللوحة والمفتاح (المفتاح بيظهر هنا مرة واحدة بس، ومتبعتوش لحد):</p><pre dir="ltr" translate="no">${esc(r.url || location.origin)}</pre><pre dir="ltr" translate="no">${esc(r.token)}</pre>`);
+      $('#mgLink').lastElementChild.scrollIntoView({ block: 'end' });
+    } catch (x) { mgBad(x); }
+  });
 
   // ═════ رفع الفولدر ═════
   // بعد ما تختار الفولدر: البيانات ← المعاينات الصغيرة ← الصور ← الفيديوهات. اللي اترفع قبل كده مبيترفعش تاني.

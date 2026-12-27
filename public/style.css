@@ -173,6 +173,16 @@ section[data-page] { animation: fade .22s ease; }
 .product.m-analyze_only { border-top-color: var(--yellow); }
 .draft-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 13px; }
 .bk-draft { margin: 0 8px 8px; }
+.bk-mg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; margin: 0 4px 4px; border-radius: var(--radius-xs); background: var(--panel2); font-size: var(--fs-xs); }
+.bk-mg.on { background: var(--accent-soft); }
+.bk-mg.bad { color: var(--red); }
+.bk-mg > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bk-rev { position: absolute; top: 3px; inset-inline-start: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); }
+#mgForm label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+#mgForm label.check input { width: auto; flex: none; }
+#mgForm fieldset { margin-top: 14px; }
+.mg-m { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
+#mgLink pre { white-space: pre-wrap; word-break: break-all; padding: 10px; border-radius: var(--radius-xs); background: var(--panel2); user-select: all; }
 .product.m-off { border-top-color: var(--red); }
 .product.is-draft { border-top-color: var(--accent); border-style: dashed; }
 .p-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
