@@ -726,6 +726,7 @@
     'رقم الواتساب اللي هيستلم': 'WhatsApp number to receive it',
     'ابعت تأكيد واتساب': 'Send WhatsApp confirmation', 'الرسالة متبعتتش': 'Message not sent', 'بتتبعت…': 'Sending…',
     'مستني الرد': 'waiting for reply', 'العميل أكد': 'Customer confirmed', 'العميل لغى': 'Customer cancelled',
+    'كل المؤكدين': 'All confirmed', 'العميل أكد على واتساب': 'Customer confirmed on WhatsApp', 'الموظف أكد': 'Staff confirmed',
     'اختار الكل': 'Select all', 'شيل الاختيار': 'Clear selection', 'مختار': 'selected', 'ابعت تأكيد للمختارين': 'Send confirmation to selected', 'وقّف الإرسال': 'Stop sending', 'رسالة تأكيد جماعية': 'Bulk confirmation message',
     'راجع رد الواتساب': 'Check WhatsApp reply', 'وصلت': 'Delivered', 'اتقرت': 'Read', 'اتبعتت': 'Sent',
 

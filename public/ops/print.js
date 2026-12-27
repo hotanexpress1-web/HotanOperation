@@ -34,11 +34,12 @@ const keepSel = (el, html) => { const v = el.value; el.innerHTML = html; if ([..
 // ───── الطباعة ─────
 let PST = 'confirmed', pSel = () => [], pSeq = 0; const PG = new Set();
 subTabs($('#pStatus'), (v) => { PST = v; PG.clear(); reloadTab(); });
-['#pFrom', '#pTo'].forEach((s) => $(s).addEventListener('change', () => reloadTab()));
+['#pFrom', '#pTo', '#pWho'].forEach((s) => $(s).addEventListener('change', () => reloadTab()));
 async function loadPrint() {
   const seq = ++pSeq;
   $('#pBy').textContent = PST === 'new' ? '🕒 وقت التسجيل' : '🕒 وقت التأكيد'; // اللي لسه متأكدش مالوش وقت تأكيد
-  const r = await api('/print?' + new URLSearchParams({ status: PST, govs: [...PG].join(','), from: $('#pFrom').value, to: $('#pTo').value }));
+  $('#pWho').classList.toggle('hidden', PST === 'new');
+  const r = await api('/print?' + new URLSearchParams({ status: PST, by: $('#pWho').value, govs: [...PG].join(','), from: $('#pFrom').value, to: $('#pTo').value }));
   if (seq !== pSeq) return;
   govChips($('#pGovs'), r.govs, PG, loadPrint);
   keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (بيتكتب في المطبوع)'));

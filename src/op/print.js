@@ -11,14 +11,17 @@ const when = (utc) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo
 const pieces = (o) => o.items.reduce((a, l) => a + l.qty, 0);
 const cod = (o) => (o.prepaid ? 0 : o.total);
 
-function printList({ govs, status = 'confirmed', from, to } = {}) {
+// العميل نفسه أكد على واتساب (آخر رد ليه «تأكيد»)، حتى لو موظف كمّل التأكيد بعده
+const WA_OK = "COALESCE((SELECT m.answer FROM op_wa_msgs m WHERE m.order_id=o.id AND m.kind='confirm' AND m.answer IS NOT NULL ORDER BY m.answer_at DESC, m.id DESC LIMIT 1),'')='yes'";
+function printList({ govs, status = 'confirmed', from, to, by = '' } = {}) {
   const a = {}, st = status === 'new' ? 'new' : 'confirmed', col = st === 'new' ? 'o.created_at' : 'o.confirmed_at';
-  let w = require('./ship').govWhere(govs, a);
+  const who = st === 'confirmed' && by === 'wa' ? ` AND ${WA_OK}` : st === 'confirmed' && by === 'staff' ? ` AND NOT (${WA_OK})` : '';
+  let w = require('./ship').govWhere(govs, a) + who;
   const f = cairoDT(from), t = cairoDT(to, true);
   if (f) { w += ` AND ${col}>=@f`; a.f = f; }
   if (t) { w += ` AND ${col}<=@t`; a.t = t; }
   const rows = db.prepare(`SELECT o.* FROM op_orders o WHERE o.status='${st}'${w} ORDER BY ${col}, o.id LIMIT 1000`).all(a).map(orders.viewOf);
-  return { rows, govs: db.prepare(`SELECT COALESCE(gov,'') gov, COUNT(*) n FROM op_orders WHERE status='${st}' GROUP BY 1 ORDER BY n DESC`).all() };
+  return { rows, govs: db.prepare(`SELECT COALESCE(gov,'') gov, COUNT(*) n FROM op_orders o WHERE status='${st}'${who} GROUP BY 1 ORDER BY n DESC`).all() };
 }
 function mark(user, ids) {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
