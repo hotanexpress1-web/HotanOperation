@@ -14,6 +14,9 @@ id montage >/dev/null 2>&1 || useradd --system --create-home --home-dir /home/mo
 install -d -o montage -g montage -m 700 "$DATA"
 if [ -d "$SRC/.git" ]; then git -C "$SRC" fetch -q origin main && git -C "$SRC" reset -q --hard origin/main; else git clone -q --depth 1 "$REPO" "$SRC"; fi
 
+echo "==> أدوات المونتاج (قص الخلفية والإيقاع) — كام دقيقة"
+bash "$SRC/worker/setup.sh" || echo "⚠️ أدوات القص متركّبتش — المونتاج هيشتغل من غيرها"
+
 echo "==> Claude Code"
 [ -x /home/montage/.local/bin/claude ] || runuser -l montage -c 'curl -fsSL https://claude.ai/install.sh | bash'
 
@@ -54,7 +57,9 @@ set -euo pipefail
 [ -e /var/lib/montage/busy ] && exit 0
 cd /opt/montage-src; git fetch -q origin main
 git diff --quiet HEAD origin/main -- worker && exit 0
-git reset -q --hard origin/main; systemctl restart montage
+git reset -q --hard origin/main
+bash worker/setup.sh || true
+systemctl restart montage
 UPD
 cat > /usr/local/bin/montage <<'CMD'
 #!/usr/bin/env bash

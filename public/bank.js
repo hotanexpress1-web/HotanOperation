@@ -621,7 +621,7 @@
         <label>الموديل<select name="el_model"><option value="eleven_v4">Eleven v4</option><option value="eleven_v4_turbo">Eleven v4 Turbo</option><option value="eleven_v3">Eleven v3</option><option value="eleven_multilingual_v2">Multilingual v2</option><option value="eleven_flash_v2_5">Flash v2.5</option></select></label>
         <div class="actions"><button type="button" class="btn small" data-vtest="female">▶️ جرّب صوت البنت</button><button type="button" class="btn small" data-vtest="male">▶️ جرّب صوت الولد</button></div>
         <p class="muted" id="mgVoice"></p></fieldset>
-      <div><b class="bk-sec">🎵 الموسيقى</b> <span class="muted">— ارفع موسيقى مسموح تستخدمها في الإعلانات. من غيرها الفيديو بيطلع من غير صوت</span><div id="mgMusic"></div><button type="button" class="btn small" id="mgAdd">＋ ضيف موسيقى</button><input type="file" id="mgFile" class="hidden" multiple accept=".mp3,.m4a,.wav,.aac"></div>
+      <div><b class="bk-sec">🎵 الموسيقى</b> <span class="muted">— فيه 4 مقطوعات هادية جاهزة ومن غير حقوق، وكلود بيختار منهم. تقدر تمسح أو تضيف موسيقى مسموح بيها في الإعلانات</span><div id="mgMusic"></div><button type="button" class="btn small" id="mgAdd">＋ ضيف موسيقى</button><input type="file" id="mgFile" class="hidden" multiple accept=".mp3,.m4a,.wav,.aac"></div>
       <fieldset class="bk-move"><legend>🖥 سيرفر المونتاج (Linux)</legend>
         <div class="two"><label>اسم السيرفر<input name="server_name" placeholder="hotan-montage" dir="ltr"></label><label>عنوان السيرفر (IP)<input name="server_ip" placeholder="203.0.113.10" dir="ltr" autocomplete="off"></label></div>
         <p class="muted">الباسورد متكتبوش هنا — الربط بالمفتاح بس.</p><div id="mgLink"><button type="button" class="btn" id="mgToken">🔑 مفتاح جديد للسيرفر</button></div></fieldset>
@@ -634,7 +634,7 @@
     $('#mgState').textContent = !s.linked ? '⚪ السيرفر لسه متربطش' : `${s.full ? '🟠 مساحة المونتاج على اللوحة اتملت — زوّد الحد أو امسح فيديوهات' : s.problem ? '🟠 ' + s.problem : s.online ? '🟢 السيرفر شغال' : s.seen ? '🔴 السيرفر مش بيرد' : '⚪ المفتاح اتعمل ومستنيين السيرفر'} · في الدور ${num(c.queued || 0)} · بيتمنتج ${num(c.working || 0)} · مستني موافقتك ${num(s.review)}`;
     const g = (b) => `${num(+(b / 1073741824).toFixed(1))} جيجا`;
     $('#mgDisk').textContent = `المونتاج واخد ${g(s.used)} على اللوحة · الفاضي على اللوحة ${s.panel_free == null ? '—' : g(s.panel_free)}${s.server?.total ? ` · الفاضي على سيرفر المونتاج ${g(s.server.free)} من ${g(s.server.total)}` : ''}`;
-    $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></div>`).join('');
+    $('#mgMusic').innerHTML = s.music.map((m) => `<div class="mg-m"><span translate="no">${esc(m.name)}</span><span class="actions"><button type="button" class="btn small" data-mplay="${m.id}" aria-label="اسمع">▶️</button><button type="button" class="btn small danger" data-mdel="${m.id}" aria-label="امسح">✕</button></span></div>`).join('');
     $('#mgVoice').textContent = s.voice_problem ? '⚠️ ' + s.voice_problem + ' — المونتاج واقف لحد ما تصلّحها وتدوس «جرّب»' : s.voice_on !== 'off' ? '🟢 الصوت شغال' : '';
     mf.el_key.placeholder = s.el_key ? `متسجل (${s.el_key}) — سيبه فاضي لو مش هتغيّره` : 'sk_…';
     if (!fill) return;
@@ -643,14 +643,20 @@
     mf.auto.checked = s.auto === '1'; mg.dataset.linked = s.linked ? '1' : ''; $('#mgErr').textContent = '';
     $$('#mgLink pre, #mgLink p').forEach((x) => x.remove());
   }
+  let sample = null; // الصوت اللي شغال في النافذة
   const mgBad = (e) => { $('#mgErr').textContent = '⚠️ ' + e.message; };
   $('#mgOpen').addEventListener('click', (e) => act(e.currentTarget, async () => { await loadMontage(true); mg.showModal(); }));
   const mgBody = () => ({ auto: mf.auto.checked ? '1' : '0', count: mf.count.value, daily: mf.daily.value, sec_min: mf.sec_min.value, sec_max: mf.sec_max.value, brief: mf.brief.value, ...Object.fromEntries(MGX.map((k) => [k, mf[k].value])), ...(mf.el_key.value.trim() ? { el_key: mf.el_key.value.trim() } : {}) });
   $('#mgSave').addEventListener('click', async () => {
     try { const r = await api('/montage', { body: mgBody() }); mg.close(); toast(r.message); } catch (e) { mgBad(e); }
   });
+  $('#mgMusic').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mplay]'); if (!b) return;
+    const same = sample?.dataset.m === b.dataset.mplay && !sample.paused;
+    sample?.pause(); if (same) return;
+    sample = new Audio('/api/montage/music/' + b.dataset.mplay); sample.dataset.m = b.dataset.mplay; sample.play().catch(mgBad);
+  });
   // التجربة بتحفظ اللي مكتوب الأول، وبعدها تشغّل جملة بالصوت
-  let sample = null;
   $('#mgForm').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-vtest]'); if (!b) return;
     b.disabled = true; $('#mgErr').textContent = '';

@@ -9,6 +9,7 @@ const URL_ = String(process.env.PANEL_URL || '').replace(/\/$/, '');
 const TOKEN = process.env.PANEL_TOKEN || '';
 const CLAUDE = process.env.CLAUDE_BIN || 'claude';
 const MODEL = process.env.CLAUDE_MODEL || 'sonnet';
+const PY = process.env.MEDIA_PY || '/opt/montage-venv/bin/python'; // قص الخلفية والإيقاع — لو مش متركّب المونتاج بيكمّل من غيرهم
 const FONTS = path.join(__dirname, 'fonts');
 const JOBS = path.join(ROOT, 'jobs'), BUSY = path.join(ROOT, 'busy');
 const CONF = { keep_hours: 24, min_free_gb: 15 }; // بيتغيروا من اللوحة
@@ -58,9 +59,15 @@ async function sheet(file, dur, to, cols = 6, rows = 4) {
   await ff(['-i', file, '-an', '-vf', `fps=1/${step.toFixed(3)},scale=300:400:force_original_aspect_ratio=decrease,pad=300:400:(ow-iw)/2:(oh-ih)/2,setsar=1,drawtext=fontfile=${path.join(FONTS, 'IBMPlexSansArabic-Bold.ttf')}:text='%{pts\\:flt}':x=6:y=6:fontsize=30:fontcolor=yellow:box=1:boxcolor=black@0.7,tile=${cols}x${rows}`, '-frames:v', '1', '-q:v', '4', to]);
 }
 
+async function py(cmd, list, ms) {
+  if (!list.length || !fs.existsSync(PY)) return list.map(() => null);
+  try { const { out } = await run(PY, ['-I', path.join(__dirname, 'tools.py'), cmd], { input: JSON.stringify(list), ms, env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C.UTF-8', U2NET_HOME: process.env.U2NET_HOME || '/opt/montage-venv/models', NUMBA_CACHE_DIR: path.join(ROOT, 'numba') } }); return JSON.parse(out.trim().split('\n').pop()); }
+  catch (e) { say(`أداة ${cmd} اتسابت: ${e.message}`); return list.map(() => null); }
+}
+
 // ───── كلود ─────
 class Pause extends Error {}
-const CLIP = { type: 'object', required: ['src', 'start', 'dur', 'fit'], properties: { src: { type: 'string' }, start: { type: 'number' }, dur: { type: 'number' }, fit: { type: 'string', enum: ['cover', 'fit'] } } };
+const CLIP = { type: 'object', required: ['src', 'start', 'dur', 'fit'], properties: { bg: { type: 'string', enum: ['light', 'dark', 'warm', 'cool'] }, src: { type: 'string' }, start: { type: 'number' }, dur: { type: 'number' }, fit: { type: 'string', enum: ['cover', 'fit'] } } };
 const TEXT = { type: 'object', required: ['text', 'start', 'end', 'style'], properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' }, style: { type: 'string', enum: ['hook', 'body', 'price', 'cta'] } } };
 const PLAN = { type: 'object', required: ['videos'], properties: { videos: { type: 'array', items: { type: 'object', required: ['title', 'clips', 'texts', 'music'], properties: { title: { type: 'string' }, clips: { type: 'array', items: CLIP }, texts: { type: 'array', items: TEXT }, music: { type: ['integer', 'null'] } } } } } };
 const REVIEW = { type: 'object', required: ['fixes'], properties: { fixes: { type: 'array', items: { type: 'object', required: ['index', 'problem', 'video'], properties: { index: { type: 'integer' }, problem: { type: 'string' }, video: PLAN.properties.videos.items } } } } };
@@ -86,10 +93,11 @@ const RULES = `قواعد خطة المونتاج:
 - القطعة من 1 لـ 4 ثواني. متكررش نفس اللقطة في نفس الفيديو، ومتستخدمش جزء بره مدة الملف.
 - fit = cover لو المنتج في النص ومش هيتقص، و fit (خلفية مموّهة) لو القص هيشيل جزء مهم.
 - ابعد عن أي لقطة فيها رقم تليفون أو اسم أو لوجو مورد أو محل أو سعر مكتوب أو علامة مائية. لو مفيش غيرها، قص على جزء نضيف.
+- الملفات اللي كودها بيبدأ بـ c = المنتج مقصوص من خلفيته وبيتحط على خلفية استوديو متحركة. bg = light أو dark أو warm أو cool: اختار لون يبيّن المنتج. حلوة للسعر والـ cta أو أول لقطة، مرة أو اتنين في الفيديو. لو القص شايل جزء من المنتج أو سايب إيد أو خلفية، متستخدمهاش.
 - texts بالعامية المصرية، قصيرة (لحد 7 كلمات)، من غير إيموجي ولا هاشتاج. الأوقات start/end من أول الفيديو النهائي، ومتخليش نصين على الشاشة في نفس الوقت إلا price.
 - الأنواع: hook (أول الفيديو)، body (مميزات)، price (السعر)، cta (آخر 2-3 ثواني، زي «اطلبه دلوقتي»).
 - السعر بيتكتب بس لو موجود في البيانات وبنفس الرقم. ممنوع تأليف سعر أو خصم أو ضمان أو عرض أو ميزة أو رأي عميل مش موجودين في البيانات أو باينين في الصور.
-- music: رقم من القايمة أو null لو القايمة فاضية.
+- music: رقم من القايمة (نوّع بين الفيديوهات، واختار اللي يناسب جو المنتج) أو null لو القايمة فاضية.
 - الفيديوهات تبقى مختلفة عن بعض: فكرة وبداية وترتيب مختلف.`;
 
 const VRULES = (o) => `التعليق الصوتي (مهم):
@@ -105,18 +113,36 @@ const num = (x, a, b) => Math.min(b, Math.max(a, Number(x) || 0));
 function cleanTexts(list, total) {
   return (list || []).slice(0, 20).map((t) => ({ text: String(t.text || '').replace(/[{}\\\r\n]/g, ' ').replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 90), start: num(t.start, 0, total), end: num(t.end, 0, total), style: ['hook', 'body', 'price', 'cta'].includes(t.style) ? t.style : 'body' })).filter((t) => t.text && t.end - t.start > 0.4);
 }
+// كل قطعة تخلص على أقرب ضربة إيقاع (لحد 0.35 ثانية فرق)
+function snap(clips, beats) {
+  const sum = () => clips.reduce((n, c) => n + c.dur, 0);
+  if (!beats || beats.length < 8) return { total: sum(), at: (t) => t };
+  const from = [0], to = [0]; let a = 0, b = 0;
+  for (const c of clips) {
+    a += c.dur;
+    const near = beats.reduce((x, y) => (Math.abs(y - a) < Math.abs(x - a) ? y : x)), end = Math.abs(near - a) <= 0.35 && near - b >= 0.5 ? near : Math.max(a, b + 0.5);
+    c.dur = Math.max(1, Math.round((end - b) * FPS)) / FPS; b += c.dur;
+    if (c.m.kind === 'video') c.start = +Math.max(0, Math.min(c.start, c.m.dur - c.dur - 0.05)).toFixed(2);
+    from.push(a); to.push(b);
+  }
+  // نقل وقت النص من التوقيت القديم للجديد
+  const at = (t) => { const x = Number(t) || 0; for (let i = 1; i < from.length; i++) if (x <= from[i]) return to[i - 1] + (x - from[i - 1]) * (to[i] - to[i - 1]) / (from[i] - from[i - 1]); return b; };
+  return { total: b, at };
+}
 function clean(v, media, music) {
   const clips = [];
   for (const c of (v.clips || []).slice(0, 25)) {
     const m = media.get(String(c.src)); if (!m) continue;
     let dur = num(c.dur, 0.6, 8), start = 0;
     if (m.kind === 'video') { start = num(c.start, 0, Math.max(0, m.dur - 0.6)); dur = Math.min(dur, m.dur - start - 0.05); if (dur < 0.5) continue; }
-    clips.push({ m, start: +start.toFixed(2), dur: Math.round(dur * FPS) / FPS, fit: c.fit === 'fit' ? 'fit' : 'cover' });
+    clips.push({ m, start: +start.toFixed(2), dur: Math.round(dur * FPS) / FPS, fit: c.fit === 'fit' ? 'fit' : 'cover', bg: c.bg });
   }
+  const tune = music.get(Number(v.music)) || [...music.values()][0] || null;
   let total = 0; const kept = clips.filter((c) => (total + c.dur <= 60 ? (total += c.dur, true) : false));
   if (!kept.length || total < 5) throw new Error('خطة المونتاج ناقصة');
-  const texts = cleanTexts(v.texts, total);
-  return { title: String(v.title || '').slice(0, 80), clips: kept, total, texts, music: music.get(Number(v.music)) || [...music.values()][0] || null };
+  const moved = snap(kept, tune?.beats); total = moved.total; // القطع على الإيقاع، والنصوص بتتحرك معاه
+  const texts = cleanTexts((v.texts || []).map((t) => ({ ...t, start: moved.at(t.start), end: moved.at(t.end) })), total);
+  return { title: String(v.title || '').slice(0, 80), clips: kept, total, texts, music: tune };
 }
 // الصوت: بداية ونهاية كل سطر من توقيت الحروف، ولو مفيش توقيت بتتقسم بنسبة طول الكلام
 function lineTimes(lines, al, dur) {
@@ -140,7 +166,7 @@ function voicePlan(v, lines, starts, dur, media, music) {
     let mine = valid.filter((c) => Number(c.line) === i); if (!mine.length) mine = [last];
     mine = mine.slice(0, Math.max(1, Math.floor(len / (0.8 * FPS)))); last = mine[mine.length - 1];
     const sum = mine.reduce((n, c) => n + num(c.dur, 0.6, 8), 0); let left = len;
-    mine.forEach((c, k) => { const n = k === mine.length - 1 ? left : Math.min(left - 1, Math.max(1, Math.round(len * num(c.dur, 0.6, 8) / sum))); left -= n; const m = media.get(String(c.src)), d = n / FPS; clips.push({ m, start: m.kind === 'video' ? +num(c.start, 0, Math.max(0, m.dur - d - 0.1)).toFixed(2) : 0, dur: d, fit: c.fit === 'fit' ? 'fit' : 'cover' }); });
+    mine.forEach((c, k) => { const n = k === mine.length - 1 ? left : Math.min(left - 1, Math.max(1, Math.round(len * num(c.dur, 0.6, 8) / sum))); left -= n; const m = media.get(String(c.src)), d = n / FPS; clips.push({ m, start: m.kind === 'video' ? +num(c.start, 0, Math.max(0, m.dur - d - 0.1)).toFixed(2) : 0, dur: d, fit: c.fit === 'fit' ? 'fit' : 'cover', bg: c.bg }); });
     frame = end;
   });
   const T = clips.reduce((n, c) => n + c.dur, 0);
@@ -149,6 +175,21 @@ function voicePlan(v, lines, starts, dur, media, music) {
   return { title: String(v.title || '').slice(0, 80), clips, total: T, texts, music: music.get(Number(v.music)) || [...music.values()][0] || null };
 }
 const ts = (s) => { const c = Math.round(s * 100); return `${Math.floor(c / 360000)}:${String(Math.floor(c / 6000) % 60).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
+// السطور بتتقسم هنا (مش بالتلقائي): الحركة بتكبّر النص لحظة وكانت بتغيّر التقسيم
+const FIT = { hook: 21, body: 26, price: 18, cta: 21 };
+function lines(t, style) {
+  const out = ['']; for (const w of t.split(' ')) { const l = out[out.length - 1]; if (l && (l + ' ' + w).length > FIT[style]) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w; }
+  const rlm = /[\u0600-\u06ff]/.test(t) ? '\u200f' : '';
+  return '{\\q2}' + out.map((l) => rlm + l).join('\\N');
+}
+// حركة النص: الهوك بيكبر بنطّة، الكلام بيطلع من تحت، السعر بيلف ويثبت، والـ cta بينبض
+const MOVE = {
+  hook: () => '{\\fad(80,120)\\fscx55\\fscy55\\t(0,170,\\fscx108\\fscy108)\\t(170,270,\\fscx100\\fscy100)}',
+  body: () => `{\\fad(120,120)\\an2\\move(${W / 2},${H - 470},${W / 2},${H - 560},0,220)}`,
+  price: () => '{\\fad(60,120)\\fscx40\\fscy40\\frz-8\\t(0,200,\\fscx114\\fscy114\\frz3)\\t(200,320,\\fscx100\\fscy100\\frz0)}',
+  cta: (ms) => { let o = '{\\fad(100,0)\\fscx70\\fscy70\\t(0,180,\\fscx100\\fscy100)'; for (let t = 500; t + 600 < Math.min(ms, 8000); t += 700) o += `\\t(${t},${t + 250},\\fscx107\\fscy107)\\t(${t + 250},${t + 500},\\fscx100\\fscy100)`; return o + '}'; },
+};
+const BG = { light: ['0xFFFFFF', '0xD9DEE6'], dark: ['0x3A4152', '0x0E1016'], warm: ['0xFFE9C9', '0xF2A65A'], cool: ['0xD6ECFF', '0x5B8DEF'] };
 // الأماكن بعيدة عن أزرار الريلز (فوق وتحت)
 function ass(texts) {
   const st = (n, size, fg, bg, al, mv) => `Style: ${n},IBM Plex Sans Arabic,${size},${fg},${fg},${bg},${bg},-1,0,0,0,100,100,0,0,3,18,0,${al},110,110,${mv},1`;
@@ -156,13 +197,20 @@ function ass(texts) {
 ${st('hook', 92, '&H00FFFFFF', '&H20101010', 8, 330)}\n${st('body', 74, '&H00FFFFFF', '&H30101010', 2, 560)}\n${st('price', 100, '&H00101010', '&H0000D7FF', 2, 760)}\n${st('cta', 88, '&H00FFFFFF', '&H002A2AE0', 2, 560)}
 
 [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-${texts.map((t) => `Dialogue: 0,${ts(t.start)},${ts(t.end)},${t.style},,0,0,0,,{\\fad(150,100)}${/[\u0600-\u06ff]/.test(t.text) ? '\u200f' : ''}${t.text}`).join('\n')}\n`;
+${texts.map((t) => `Dialogue: ${t.style === 'price' ? 1 : 0},${ts(t.start)},${ts(t.end)},${t.style},,0,0,${t.style === 'price' && !texts.some((x) => x !== t && x.start < t.end && x.end > t.start) ? 560 : 0},,${MOVE[t.style](Math.round((t.end - t.start) * 1000))}${lines(t.text, t.style)}`).join('\n')}\n`;
 }
 async function render(plan, dir, out) {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const list = [];
   for (const [i, c] of plan.clips.entries()) {
     const f = path.join(dir, `c${i}.mp4`), img = c.m.kind === 'image';
+    if (c.m.kind === 'cut') { // المنتج مقصوص: خلفية متدرجة + ضل + دخلة وحركة هادية
+      const [c0, c1] = BG[c.bg] || BG.light;
+      await ff(['-f', 'lavfi', '-i', `color=black:s=54x96:r=${FPS},format=gbrp,geq=${['r', 'g', 'b'].map((k, x) => { const p = (c) => parseInt(c.slice(2 + x * 2, 4 + x * 2), 16); return `${k}='${p(c0)}+(${p(c1) - p(c0)})*Y/95'`; }).join(':')},scale=${W}:${H}:flags=bicubic`, '-loop', '1', '-framerate', String(FPS), '-i', c.m.path,
+        '-filter_complex', `[1:v]format=rgba,scale=860:780:force_original_aspect_ratio=decrease,pad=iw+120:ih+120:60:60:color=black@0,split[p][q];[q]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.4,gblur=sigma=22[sh];[0:v][sh]overlay=x=(W-w)/2+14:y='(H-h)/2-90+34+12*sin(t*1.7)+500*pow(max(0\\,1-t*3)\\,3)'[b];[b][p]overlay=x=(W-w)/2:y='(H-h)/2-90+12*sin(t*1.7)+500*pow(max(0\\,1-t*3)\\,3)',setsar=1,format=yuv420p[v]`,
+        '-map', '[v]', '-frames:v', String(Math.round(c.dur * FPS)), '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '15', f]);
+      list.push(`file 'c${i}.mp4'`); continue;
+    }
     const base = c.fit === 'cover'
       ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`
       : `[0:v]split[a][b];[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=12,eq=brightness=-0.12,scale=${W}:${H}[bg];[b]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`;
@@ -203,10 +251,19 @@ async function work(job) {
     } catch (e) { say(`#${job.id} ملف ${id} اتساب: ${e.message}`); }
   }
   if (!media.size) throw new Error('مفيش ولا ملف سليم للمنتج');
+  await step('بيقص خلفية الصور');
+  const pics = [...media.values()].filter((m) => m.kind === 'image').slice(0, 4), cuts = await py('cutout', pics.map((m) => [m.path, path.join(src, `c${m.id}.png`), path.join(look, `c${m.id}.jpg`)]), 8 * 60000);
+  pics.forEach((m, i) => { if (!cuts[i]?.ok) return; const id = `c${m.id}`; media.set(id, { id, kind: 'cut', path: path.join(src, `${id}.png`), dur: 0, w: cuts[i].w, h: cuts[i].h }); about.push(`- ${id}: المنتج مقصوص من ${m.id} (نفس الصورة على خلفية فاتحة وغامقة علشان تراجع القص) — في ${id}.jpg`); });
   for (const m of job.music || []) if (AUD.has(m.ext)) { const f = path.join(src, `m${Number(m.id)}${m.ext}`); try { await download(`/music/${Number(m.id)}`, f); music.set(Number(m.id), { path: f, name: m.name }); } catch { /* من غيرها */ } }
 
+  const V = ['female', 'male', 'mix', 'auto'].includes(job.opts.voice);
+  if (!V && music.size) { // الإيقاع: للفيديو اللي من غير تعليق صوتي (مع الصوت القطع بيمشي مع الكلام)
+    const all = [...music.values()], wavs = [];
+    for (const [i, m] of all.entries()) { const w = path.join(src, `beat${i}.wav`); try { await ff(['-i', m.path, '-t', '90', '-ac', '1', '-ar', '22050', w]); wavs.push(w); } catch { wavs.push(null); } }
+    if (wavs.every(Boolean)) (await py('beats', wavs, 5 * 60000)).forEach((b, i) => { if (Array.isArray(b)) all[i].beats = b; });
+  }
   await step('كلود بيشوف اللقطات وبيكتب الخطة');
-  const o = job.opts, p = job.product, V = ['female', 'male', 'mix', 'auto'].includes(o.voice);
+  const o = job.opts, p = job.product;
   const spoken = new Map(); // نفس الكلام مبيتسجلش مرتين (بعد المراجعة مثلًا)
   async function build(v, i) {
     if (!V) return clean(v, media, music);
@@ -236,7 +293,7 @@ async function work(job) {
   await step('كلود بيراجع النتيجة');
   try {
     for (const [i, f] of outs.entries()) await sheet(f, plans[i].total, path.join(look, `out${i + 1}.jpg`));
-    const show = plans.map((x, i) => `out${i + 1}.jpg:\n${JSON.stringify({ title: x.title, clips: x.clips.map((c) => ({ src: c.m.id, start: c.start, dur: c.dur, fit: c.fit })), texts: x.texts, ...x.raw })}`).join('\n');
+    const show = plans.map((x, i) => `out${i + 1}.jpg:\n${JSON.stringify({ title: x.title, clips: x.clips.map((c) => ({ src: c.m.id, start: c.start, dur: c.dur, fit: c.fit, bg: c.bg })), texts: x.texts, ...x.raw })}`).join('\n');
     const rv = await claude(`دي الفيديوهات بعد المونتاج. افتح بأداة Read الصور out1.jpg لحد out${outs.length}.jpg وراجعها: نص مغطي المنتج أو مقصوص، لقطة فيها رقم أو لوجو مورد، منتج مقصوص، لقطات مكررة، معلومة مش في البيانات.\n${show}\n\n${facts}\n${RULES}\n${V ? VRULES(o) + '\\nلو الكلام نفسه سليم سيبه زي ما هو بالحرف (علشان ميتسجلش تاني).' : ''}\n\nرجّع fixes للفيديوهات اللي فيها مشكلة حقيقية بس (index من 1) مع الخطة كاملة بعد التصليح. لو كله تمام رجّع fixes فاضية. ملفات المصدر:\n${about.join('\n')}`, V ? VREVIEW : REVIEW, look);
     for (const f of (rv.fixes || []).slice(0, outs.length)) {
       const i = Number(f.index) - 1; if (!plans[i]) continue;
@@ -290,4 +347,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exit(1); });
-module.exports = { clean, ass, lineTimes, voicePlan };
+module.exports = { snap, clean, ass, lineTimes, voicePlan };

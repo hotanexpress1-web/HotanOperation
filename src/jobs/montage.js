@@ -53,6 +53,18 @@ function cleanup() {
 }
 const say = (t) => telegram.send(t, { cat: 'review' }).catch((e) => log('warn', 'مونتاج — تليجرام: ' + e.message));
 
+// 4 مقطوعات هادية أصلية (متألفة بالكود للمشروع — من غير حقوق لحد). بتتضاف مرة واحدة، واللي يتمسح مبيرجعش
+if (!kv('music_seeded')) {
+  try {
+    for (const [f, name] of [['calm-morning', 'هادية — صباح رايق'], ['soft-home', 'هادية جدًا — بيانو للبيت'], ['light-steps', 'هادية وخفيفة — خطوات'], ['warm-evening', 'دافية — مساء هادي']]) {
+      const to = crypto.randomBytes(6).toString('hex') + '.mp3';
+      fs.copyFileSync(path.join(__dirname, '..', 'music', f + '.mp3'), path.join(MUSIC, to));
+      db.prepare('INSERT INTO montage_music (name, file) VALUES (?,?)').run(name, to);
+    }
+    setKv('music_seeded', '1');
+  } catch (e) { log('warn', 'موسيقى المونتاج: ' + e.message); }
+}
+
 // ───── التعليق الصوتي (ElevenLabs) ─────
 const EL = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
 const MODELS = ['eleven_v4', 'eleven_v4_turbo', 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'];
@@ -271,6 +283,7 @@ function mount(app, { wrap }) {
     for (const f of q.files) db.prepare('INSERT INTO montage_music (name, file) VALUES (?,?)').run(str(Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/\.\w+$/, ''), 100), f.filename);
     return { ok: true, message: `اتضاف ${q.files.length} 🎵` };
   }));
+  app.get('/api/montage/music/:id', (q, r) => { const m = db.prepare('SELECT file FROM montage_music WHERE id=?').get(Number(q.params.id)); return m ? r.sendFile(path.join(MUSIC, m.file)) : r.status(404).end(); });
   app.delete('/api/montage/music/:id', wrap((q) => { const m = db.prepare('SELECT * FROM montage_music WHERE id=?').get(Number(q.params.id)); if (m) { db.prepare('DELETE FROM montage_music WHERE id=?').run(m.id); rm(MUSIC, m.file); } return { ok: true }; }));
   app.post('/api/bank/:id/montage', wrap((q) => enqueue(q.params.id, q.body?.note)));
   app.post('/api/bank/media/:mid/approve', wrap((q) => approve(q.params.mid)));
