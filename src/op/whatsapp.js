@@ -26,6 +26,8 @@ CREATE INDEX IF NOT EXISTS idx_op_wa_mid ON op_wa_msgs (message_id);
 CREATE INDEX IF NOT EXISTS idx_op_wa_status ON op_wa_msgs (status, id);
 `);
 
+if (!db.prepare('PRAGMA table_info(op_wa_msgs)').all().some((c) => c.name === 'bulk')) db.exec('ALTER TABLE op_wa_msgs ADD COLUMN bulk INTEGER NOT NULL DEFAULT 0');
+
 const orders = () => require('./orders');
 const MODES = ['off', 'info', 'confirm'];
 const mode = () => (MODES.includes(settings.get('wa_new')) ? settings.get('wa_new') : 'off');
@@ -54,8 +56,8 @@ function orderText(o, withButtons) {
 const sigOf = (o) => JSON.stringify([o.total, o.gov, o.address, o.items.map((l) => [l.title, l.color, l.size, l.qty, l.price])]);
 
 // ───── الطابور ─────
-function enqueue({ order_id = null, kind, auto = 0, chat, text = null, user = null }) {
-  const id = db.prepare('INSERT INTO op_wa_msgs (order_id, kind, auto, chat_id, text, created_by) VALUES (?,?,?,?,?,?)').run(order_id, kind, auto, chat, text, user).lastInsertRowid;
+function enqueue({ order_id = null, kind, auto = 0, chat, text = null, user = null, bulk = 0 }) {
+  const id = db.prepare('INSERT INTO op_wa_msgs (order_id, kind, auto, chat_id, text, created_by, bulk) VALUES (?,?,?,?,?,?,?)').run(order_id, kind, auto, chat, text, user, bulk).lastInsertRowid;
   setImmediate(() => pump().catch((e) => log('warn', 'واتساب: ' + e.message)));
   return Number(id);
 }
@@ -84,6 +86,26 @@ function askConfirm(user, id) {
   orders().event(id, user.id, '📲 بعت طلب تأكيد على واتساب');
   return o;
 }
+// إرسال جماعي: اللي رد، أو اتبعتله في آخر 24 ساعة، أو رقمه غلط، بيتساب
+function askMany(user, ids) {
+  if (!G.ready()) throw new Error('واتساب مش متوصل — الأدمن يحط بيانات Green API في الإعدادات');
+  ids = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger))].slice(0, 500);
+  if (!ids.length) throw new Error('علّم على أوردر واحد على الأقل');
+  const r = { sent: 0, recent: 0, bad: 0, closed: 0 };
+  for (const id of ids) {
+    const o = orders().get(id);
+    if (!o || !orders().OPEN.includes(o.status)) { r.closed++; continue; }
+    const chat = G.chatOf(o.phone);
+    if (!chat) { r.bad++; continue; }
+    if (db.prepare("SELECT 1 FROM op_wa_msgs WHERE order_id=? AND kind='confirm' AND (answer IS NOT NULL OR status IN ('queued','sending') OR (status='sent' AND sent_at>=datetime('now','-24 hours')))").get(id)) { r.recent++; continue; }
+    enqueue({ order_id: id, kind: 'confirm', chat, user: user.id, bulk: 1 });
+    orders().event(id, user.id, '📲 طلب تأكيد على واتساب (إرسال جماعي)');
+    r.sent++;
+  }
+  return r;
+}
+const bulkLeft = () => db.prepare("SELECT COUNT(*) n FROM op_wa_msgs WHERE bulk=1 AND status='queued'").get().n;
+const stopBulk = () => db.prepare("UPDATE op_wa_msgs SET status='skipped', error='الإرسال الجماعي اتوقف' WHERE bulk=1 AND status='queued'").run().changes;
 function sendTest(user, phone) {
   const chat = G.chatOf(require('../ops/core').normPhone(phone));
   if (!chat) throw new Error('رقم الموبايل غلط');
@@ -96,9 +118,10 @@ function pump() { return (busy ||= drain().finally(() => { busy = null; })); }
 async function drain() {
   while (G.ready()) {
     // الردود الأول (العميل مستني)
-    const m = db.prepare("SELECT * FROM op_wa_msgs WHERE status='queued' AND (next_at IS NULL OR next_at<=?) ORDER BY kind='reply' DESC, id LIMIT 1").get(nowUtc());
+    const m = db.prepare("SELECT * FROM op_wa_msgs WHERE status='queued' AND (next_at IS NULL OR next_at<=?) ORDER BY kind='reply' DESC, bulk, id LIMIT 1").get(nowUtc());
     if (!m) return;
-    if (await deliver(m)) await new Promise((r) => setTimeout(r, GAP));
+    // الجماعي أبطأ (8 لـ 15 ثانية) علشان واتساب ميحظرش الرقم
+    if (await deliver(m)) await new Promise((r) => setTimeout(r, m.bulk && GAP >= 1000 ? 8000 + Math.random() * 7000 : GAP));
   }
 }
 async function deliver(m) {
@@ -295,4 +318,4 @@ async function pullReplies() {
   } finally { pulling = false; }
 }
 
-module.exports = { ensureLink, linkState, pullReplies, MODES, mode, onNewOrder, askConfirm, sendTest, pump, incoming, stateOf, connect, ready: G.ready };
+module.exports = { ensureLink, linkState, pullReplies, MODES, mode, onNewOrder, askConfirm, askMany, bulkLeft, stopBulk, sendTest, pump, incoming, stateOf, connect, ready: G.ready };

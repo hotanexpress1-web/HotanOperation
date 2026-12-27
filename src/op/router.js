@@ -205,7 +205,7 @@ router.post('/api/invoices/:id/cancel', wrap((req) => { need(req, 'invoices'); c
 router.get('/api/confirm', wrap((req) => {
   need(req, 'confirm');
   const r = orders.confirmList(req.query);
-  return { ...r, wa_ready: wa.ready(), wa_link: wa.linkState(), rows: r.rows.map((o) => ({ ...o, wa: wa.stateOf(o.id), by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
+  return { ...r, wa_ready: wa.ready(), wa_link: wa.linkState(), wa_left: wa.bulkLeft(), rows: r.rows.map((o) => ({ ...o, wa: wa.stateOf(o.id), by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
 }));
 router.post('/api/confirm/:id/status', wrap((req) => {
   need(req, 'confirm');
@@ -214,6 +214,14 @@ router.post('/api/confirm/:id/status', wrap((req) => {
 }));
 router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); orders.addNote(req.user, Number(req.params.id), req.body?.note); return { ok: true, message: 'اتحفظ ✅' }; }));
 
+router.post('/api/confirm-whatsapp', wrap((req) => {
+  need(req, 'confirm');
+  const r = wa.askMany(req.user, req.body?.ids);
+  const skip = [r.recent && `${r.recent} رد أو اتبعتله النهارده`, r.bad && `${r.bad} رقمه غلط`, r.closed && `${r.closed} حالته اتغيرت`].filter(Boolean).join('، ');
+  if (!r.sent) throw new Error(`مفيش رسايل اتبعتت: ${skip}`);
+  return { ok: true, ...r, message: `${r.sent} رسالة تأكيد في الطريق 📲${skip ? ` — اتساب: ${skip}` : ''}` };
+}));
+router.post('/api/confirm-whatsapp/stop', wrap((req) => { need(req, 'confirm'); return { ok: true, message: `الإرسال وقف — ${wa.stopBulk()} رسالة متبعتتش` }; }));
 router.post('/api/confirm/:id/whatsapp', wrap((req) => { need(req, 'confirm'); const o = wa.askConfirm(req.user, Number(req.params.id)); return { ok: true, message: `${o.code}: رسالة التأكيد في الطريق 📲` }; }));
 
 // ───── الطباعة ─────
