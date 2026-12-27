@@ -426,6 +426,7 @@ app.post('/api/products/:id/shop-images', upload.array('images', 15), wrap(async
   catch (e) { warn = e.message; log('error', `صور صفحة Shopify #${id}: ${e.message}`); }
   return { uploaded: req.files.length, added, warn };
 }));
+app.post('/api/products/:id/shop-images/generate', wrap((req) => require('./jobs/productShot').forShop(req.params.id)));
 app.delete('/api/shop-images/:id', wrap(async (req) => {
   const file = await shopifyProduct.removeShopImage(Number(req.params.id));
   if (file) fs.rmSync(path.join(DATA_DIR, 'media', 'products', file), { force: true });

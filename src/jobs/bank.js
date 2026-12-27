@@ -76,6 +76,7 @@ CREATE INDEX IF NOT EXISTS idx_bank_cmt ON bank_comments (bank_id, resolved_at);
 }
 
 const montage = require('./montage'); // بعد الجداول: بيضيف أعمدة لـ bank_media (review: فيديو مونتاج مستني الموافقة)
+if (!db.prepare('PRAGMA table_info(bank_products)').all().some((c) => c.name === 'prev_ids')) db.exec('ALTER TABLE bank_products ADD COLUMN prev_ids TEXT'); // المنتجات القديمة (في السلة) اللي اتعمل بعدها درافت جديد — علشان أرقامها تفضل باينة
 const json = (s, d = []) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const str = (s, n) => String(s ?? '').slice(0, n);
 const latin = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -249,6 +250,11 @@ function where(q, withTab = true) {
 }
 
 // نتيجة المنتج اللي اتنقل: من أول ما اتنقل. المكسب = سعر البيع − التكلفة (قبل الشحن والمرتجع)
+// أرقام المرات القديمة (اللي لسه في السلة)
+function before(ids) {
+  const l = json(ids).map((x) => result(x)).filter(Boolean);
+  return l.length ? { spend: l.reduce((n, x) => n + x.spend, 0), orders: l.reduce((n, x) => n + x.orders, 0) } : null;
+}
 function result(pid) {
   const p = db.prepare('SELECT id, name, price, unit_cost, mode, ad_goal, deleted_at FROM products WHERE id=?').get(pid);
   if (!p) return null;
@@ -275,7 +281,7 @@ function list(q, staff, nocost, me) {
   const f = where({ ...q, tab });
   const order = SORTS[q.sort] || SORTS.recent;
   const offset = Math.max(0, Math.floor(Number(q.offset)) || 0);
-  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
+  const rows = db.prepare(`SELECT b.id, b.ref, b.name, b.no_name, b.variant, b.code, b.cost, b.cost_min, b.prices, b.last_seen, b.posts_n, b.status, b.note, b.name_edited, b.category, b.sell_price, b.final_price, b.done_by, b.done_at, b.prev_ids, p.id pid ${FROM}${f.sql} ORDER BY ${order} LIMIT ${PAGE} OFFSET ?`).all(...f.a, offset);
   const media = db.prepare('SELECT id, kind, file, thumb, added_by, added_uid, review, job_id IS NOT NULL ai FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord');
   const cmts = db.prepare('SELECT id, text, by_name, created_at FROM bank_comments WHERE bank_id=? AND resolved_at IS NULL ORDER BY id DESC');
   // أعداد التابات بنفس الفلاتر
@@ -290,7 +296,7 @@ function list(q, staff, nocost, me) {
     nocost: !!nocost,
     rows: rows.map(({ prices, pid, ...r }) => {
       const m = withOwn(media.all(r.id), me), images = m.filter((x) => x.kind === 'image').length;
-      return { ...r, comments: cmts.all(r.id), carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? result(pid) : null, montage: staff ? null : montage.cardState(r.id), ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
+      return { ...r, prev_ids: undefined, comments: cmts.all(r.id), carton: json(prices).find((x) => x.qty)?.qty || null, media: m, images, videos: m.length - images, moved: !!pid, result: pid && !staff ? { ...result(pid), before: before(r.prev_ids) } : null, montage: staff ? null : montage.cardState(r.id), ...(nocost ? { cost: null, cost_min: null, carton: null } : {}) };
     }),
   };
 }
@@ -304,7 +310,7 @@ function detail(id, staff, nocost, me) {
     ...rest, prices: json(r.prices), posts, description: r.description ?? (posts.map((p) => cleanText(p.text, r.source)).sort((a, b) => b.length - a.length)[0] || ''), // أوفى بوست لحد ما حد يكتب وصف
     comments: db.prepare('SELECT * FROM bank_comments WHERE bank_id=? ORDER BY resolved_at IS NULL DESC, id DESC LIMIT 50').all(r.id),
     media: withOwn(db.prepare('SELECT id, key, kind, file, thumb, added_by, added_uid, review, job_id IS NOT NULL ai FROM bank_media WHERE bank_id=? AND gone=0 ORDER BY ord').all(r.id), me),
-    moved, result: moved && !staff ? result(r.product_id) : null, montage: staff ? null : montage.cardState(r.id),
+    moved, result: moved && !staff ? { ...result(r.product_id), before: before(r.prev_ids) } : null, montage: staff ? null : montage.cardState(r.id),
     ...(nocost ? { nocost: true, cost: null, cost_min: null, prices: [], posts: posts.map((p) => ({ ...p, text: cleanText(p.text, r.source) })) } : {}),
   };
 }
@@ -353,19 +359,39 @@ function forMontage(id) {
   const d = detail(id, true, true);
   return { name: composed(get(id)), price: d.final_price || null, category: d.category || '', sizes: d.sizes || '', colors: d.colors || '', description: d.description || '', usage: d.creative_notes || '' };
 }
-function sendDraft(id, createProduct) {
+// b (من نافذة الدرافت): media = فيديوهات الإعلان + صوره · ad_images: own | gemini | none · shop_media = صور صفحة Shopify
+// لو المنتج اتنقل قبل كده وهو في السلة: درافت جديد بصفحة Shopify جديدة، وبياناته (السعر والسيستم والاستهداف…) بتتاخد من القديم
+const CARRY = ['price', 'old_price', 'description', 'offer', 'sizes', 'colors', 'creative_notes', 'order_system', 'hotan_branch', 'se_branch', 'ad_goal', 'ask_weight', 'qty_offers', 'geo_regions', 'meta_acc', 'age_min', 'age_max', 'genders', 'interest_keywords', 'creatives_per_day', 'budget_per_creative', 'unit_cost'];
+function sendDraft(id, createProduct, b = {}) {
   const r = get(id), d = detail(id), def = json(settings.get('product_defaults'), {});
+  const old = r.product_id ? db.prepare('SELECT * FROM products WHERE id=? AND deleted_at IS NOT NULL').get(r.product_id) : null;
+  const ok = new Map(d.media.filter((m) => m.file && !m.review).map((m) => [m.id, m])), ids = (l) => [...new Set((Array.isArray(l) ? l : []).map(Number))].filter((x) => ok.has(x));
+  const pick = {};
+  if (Array.isArray(b.media)) {
+    if (!['own', 'gemini', 'none'].includes(b.ad_images)) throw new Error('اختار صور الإعلان');
+    pick.media = ids(b.media).filter((x) => ok.get(x).kind === 'video' || b.ad_images !== 'none');
+    const vids = pick.media.some((x) => ok.get(x).kind === 'video'), imgs = pick.media.some((x) => ok.get(x).kind === 'image');
+    if (!vids && b.ad_images === 'none') throw new Error('اختار فيديو للإعلان، أو اختار صور');
+    if (b.ad_images !== 'none' && !imgs) throw new Error('اختار صورة للمنتج');
+    pick.shop_media = ids(b.shop_media).filter((x) => ok.get(x).kind === 'image').slice(0, 15);
+    pick.set = { media_source: b.ad_images === 'gemini' ? 'generate' : 'own', video_mode: vids ? 'own' : 'none' };
+  }
+  if (old) {
+    const carry = Object.fromEntries(CARRY.filter((k) => old[k] != null && old[k] !== '').map((k) => [k, old[k]]));
+    if (carry.qty_offers) carry.qty_offers = require('../offers').toText(json(carry.qty_offers)); // بيتراجع تاني زي ما بيتكتب في الخانة
+    return move(id, { media: d.media.map((m) => m.id), ...carry, order_system: old.order_system || '', se_branch: old.se_branch || '', name: old.name, price: r.final_price ?? old.price, ...pick, draft: true, set: { ...carry, price: undefined, ...(pick.set || {}) } }, createProduct);
+  }
   if (r.no_name) throw new Error('المنتج ده من غير اسم — افتحه واكتب اسمه الأول');
   const price = r.final_price ?? r.sell_price ?? '';
   return move(id, {
     draft: true, name: composed(r), price, unit_cost: r.cost, description: d.description, sizes: r.sizes || '', colors: r.colors || '', creative_notes: r.creative_notes || '',
-    order_system: def.order_system || '', hotan_branch: def.hotan_branch || '', se_branch: def.se_branch || '', ad_goal: def.ad_goal || 'website', media: d.media.map((m) => m.id),
+    order_system: def.order_system || '', hotan_branch: def.hotan_branch || '', se_branch: def.se_branch || '', ad_goal: def.ad_goal || 'website', media: d.media.map((m) => m.id), ...pick,
   }, createProduct);
 }
 function move(id, b, createProduct) {
   const r = get(id);
   const linked = r.product_id && db.prepare('SELECT deleted_at FROM products WHERE id=?').get(r.product_id);
-  if (linked) throw new Error(linked.deleted_at ? 'المنتج ده اتنقل قبل كده وهو في السلة — رجّعه من الرئيسية' : 'المنتج ده اتنقل قبل كده');
+  if (linked && !(b.draft && linked.deleted_at)) throw new Error(linked.deleted_at ? 'المنتج ده اتنقل قبل كده وهو في السلة — رجّعه من الرئيسية' : 'المنتج ده اتنقل قبل كده');
   const price = toNum(b.price), cost = b.unit_cost === '' || b.unit_cost == null ? null : toNum(b.unit_cost);
   if (!String(b.name || '').trim()) throw new Error('اكتب اسم المنتج');
   if (!price && !b.draft) throw new Error('اكتب سعر البيع');
@@ -377,7 +403,9 @@ function move(id, b, createProduct) {
   const made = [];
   try {
     return db.transaction(() => {
+      const set = Object.fromEntries(Object.entries(b.set || {}).filter(([, v]) => v !== undefined));
       const p = createProduct({
+        ...set,
         name: String(b.name).trim(), price: price ? String(price) : '', old_price: toNum(b.old_price) ? String(toNum(b.old_price)) : '', unit_cost: cost,
         description: str(b.description, 4000).trim(), ...(hotan ? { order_system: 'hotan', hotan_branch: b.hotan_branch } : { order_system: b.order_system, se_branch: String(b.se_branch) }), ad_goal: b.ad_goal,
         sizes: str(b.sizes, 300).trim(), colors: str(b.colors, 300).trim(), creative_notes: str(b.creative_notes, 2000).trim(),
@@ -385,6 +413,8 @@ function move(id, b, createProduct) {
         ...(str(b.sizes, 300).trim() ? { meta_acc: '2', ask_weight: '0' } : {}),
         // فيديوهات المورد اتنقلت ← المنتج يستخدمها بدل الـ slideshow
         ...(media.some((m) => m.kind === 'video') ? { video_mode: 'own' } : {}),
+        ...(b.set?.media_source ? { media_source: b.set.media_source, video_mode: b.set.video_mode } : {}),
+        ...(b.set?.ask_weight != null ? { ask_weight: b.set.ask_weight } : {}), ...(b.set?.meta_acc ? { meta_acc: b.set.meta_acc } : {}),
       }, !!b.draft);
       media.forEach((m, i) => {
         const name = `${m.kind === 'video' ? 'v' : 'p'}${p.id}_bank${m.id}_${Date.now()}_${i}${path.extname(m.file)}`;
@@ -393,7 +423,14 @@ function move(id, b, createProduct) {
         try { fs.linkSync(from, to); } catch { fs.copyFileSync(from, to); } // نفس الملف على الهارد من غير مساحة زيادة
         db.prepare(`INSERT INTO ${m.kind === 'video' ? 'product_videos' : 'product_images'} (product_id, file) VALUES (?, ?)`).run(p.id, name);
       });
-      db.prepare("UPDATE bank_products SET product_id=?, status='yes', moved_at=datetime('now') WHERE id=?").run(p.id, r.id);
+      for (const [i, mid] of (b.shop_media || []).entries()) {
+        const m = db.prepare('SELECT * FROM bank_media WHERE id=? AND bank_id=?').get(mid, r.id), name = `p${p.id}_shop${m.id}_${Date.now()}_${i}${path.extname(m.file)}`, to = path.join(DATA_DIR, 'media', 'products', name);
+        made.push(to);
+        try { fs.linkSync(path.join(DIR, m.file), to); } catch { fs.copyFileSync(path.join(DIR, m.file), to); }
+        db.prepare('INSERT INTO shop_images (product_id, file) VALUES (?, ?)').run(p.id, name);
+      }
+      const prev = linked ? JSON.stringify([...json(r.prev_ids), r.product_id]) : r.prev_ids;
+      db.prepare("UPDATE bank_products SET product_id=?, prev_ids=?, status='yes', moved_at=datetime('now') WHERE id=?").run(p.id, prev, r.id);
       log('info', `بنك المنتجات: «${b.name}» اتنقل لمنتج #${p.id} (${media.length} صورة/فيديو)`);
       return { ok: true, id: p.id, message: b.draft ? `📝 «${String(b.name).trim()}» نزل درافت في الرئيسية بـ ${media.length} صورة/فيديو` : `✅ «${String(b.name).trim()}» اتنقل للرئيسية — مقفول لحد ما تشغله بنفسك` };
     })();
@@ -423,7 +460,7 @@ function savePoster(mid, file) {
   if (!n) unlink(file.filename); // اتعمله غلاف قبل كده أو اتمسح
   return { thumb: db.prepare('SELECT thumb FROM bank_media WHERE id=?').get(Number(mid))?.thumb || null };
 }
-const notMoved = (r) => { if (r.product_id && db.prepare('SELECT 1 FROM products WHERE id=?').get(r.product_id)) throw new Error('المنتج ده اتنقل خلاص — ضيف الصور من كارت المنتج في الرئيسية'); };
+const notMoved = (r) => { if (r.product_id && db.prepare('SELECT 1 FROM products WHERE id=? AND deleted_at IS NULL').get(r.product_id)) throw new Error('المنتج ده اتنقل خلاص — ضيف الصور من كارت المنتج في الرئيسية'); };
 function receive(req, res, next) {
   if (freeBytes() - Number(req.get('content-length') || 0) < RESERVE) return res.status(507).json({ error: 'المساحة على السيرفر قربت تخلص' });
   extra.array('file', 20)(req, res, (e) => (e ? res.status(400).json({ error: e.code === 'LIMIT_FILE_SIZE' ? 'الملف أكبر من 200 ميجا' : 'الملف مترفعش: ' + e.message }) : next()));
@@ -488,7 +525,7 @@ function mount(app, { wrap, createProduct }) {
   app.post('/api/bank/:id/media', receive, wrap((req) => addMedia(req.params.id, req.files || [], 'الأدمن')));
   app.post('/api/bank/media/:mid/thumb', receivePoster, wrap((req) => savePoster(req.params.mid, req.file)));
   app.delete('/api/bank/media/:mid', wrap((req) => delMedia(req.params.mid)));
-  app.post('/api/bank/:id/draft', wrap((req) => sendDraft(req.params.id, createProduct)));
+  app.post('/api/bank/:id/draft', wrap((req) => sendDraft(req.params.id, createProduct, body(req))));
   app.post('/api/bank/:id/move', wrap((req) => move(req.params.id, body(req), createProduct)));
 }
 // للموظف (الأوبريشن): يشوف ويكمّل البيانات ويفرز بس — من غير رفع ولا نقل ولا أرقام إعلانات

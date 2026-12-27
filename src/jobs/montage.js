@@ -210,25 +210,16 @@ const up = multer({
 });
 // ───── صور جديدة للمنتج من Gemini (بنفس مفتاح اللوحة) — واحدة في كل طلب، ومحفوظة للشغلانة علشان الإعادة متدفعش تاني ─────
 const GEN = path.join(DATA_DIR, 'montage-gen');
-const SCENES = [
-  'the product in use or placed naturally in a bright, tidy modern Egyptian home, in the room where it is normally used, soft daylight from a window',
-  'a clean hero shot of the product on a simple surface with a soft warm backdrop and gentle shadow, premium studio lighting',
-  'a close-up three-quarter view of the product that shows its material and details, shallow depth of field, softly blurred home background',
-  'the product seen from slightly above in a real everyday setting with a few relevant everyday objects around it, warm evening light',
-];
 async function genImage(jobId, n) {
   const j = working(jobId), o = jobOpts(j), max = o.gen_n || Number(kv('gen_n')), i = Math.round(Number(n)) || 0;
   if ((o.pics || kv('pics')) !== 'gen' || i < 1 || i > max) throw new Error('الصورة دي مش مطلوبة');
   fs.mkdirSync(GEN, { recursive: true });
   const f = path.join(GEN, `${j.id}_${i}`);
   if (fs.existsSync(f)) return { image: fs.readFileSync(f).toString('base64') };
-  const refs = srcMedia(j.bank_id).filter((m) => m.kind === 'image' && (!o.images || o.images.includes(m.id))).slice(0, 3).map((m) => ({ mime: { '.png': 'image/png', '.webp': 'image/webp' }[path.extname(m.file).toLowerCase()] || 'image/jpeg', data: fs.readFileSync(path.join(BANK, m.file)) }));
-  if (!refs.length) throw new Error('مفيش صورة للمنتج نولّد منها');
+  const files = srcMedia(j.bank_id).filter((m) => m.kind === 'image' && (!o.images || o.images.includes(m.id))).map((m) => path.join(BANK, m.file));
+  if (!files.length) throw new Error('مفيش صورة للمنتج نولّد منها');
   const b = require('./bank').forMontage(j.bank_id);
-  const { buffer } = await require('../clients/gemini').generateImage({ refImages: refs, aspectRatio: '9:16', prompt: `Photorealistic vertical advertising photo of the exact product shown in the reference images (${str(b.name, 150)}${b.category ? ', ' + str(b.category, 60) : ''}).
-Scene: ${SCENES[(i - 1) % SCENES.length]}.
-Keep the product identical to the references: same shape, proportions, colors, material, parts and printed details. Do not add, remove or redesign any part, and do not show features that are not visible in the references. Realistic size compared to its surroundings.
-Show one product only. No text, no captions, no prices, no logos or watermarks, no phone numbers, and no supplier branding from the background. No faces.` });
+  const { buffer } = await require('./productShot').shot({ files, name: b.name, category: b.category, i, aspectRatio: '9:16', vertical: true });
   fs.writeFileSync(f, buffer);
   return { image: buffer.toString('base64') };
 }

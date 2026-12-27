@@ -88,15 +88,31 @@
     Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, catN: r.catN || {}, nocost: r.nocost });
     const f = $('#bkFilters');
     for (const x of [f.min, f.max, f.sort.querySelector('[value=cheap]'), f.sort.querySelector('[value=dear]')]) x.hidden = r.nocost;
-    render();
+    render(); remember();
   }
-  window.loadBank = load;
+  // الريفريش: نفس التاب والفلاتر والبحث ورقم الصفحة (keep.js)
+  const FK = ['q', 'min', 'max', 'cat', 'gap', 'vn', 'since', 'sort'], FD = { gap: STAFF ? 'todo' : '', sort: 'recent' };
+  let back = false;
+  function remember() {
+    const f = $('#bkFilters');
+    hxKeep.set('bank', { tab: BK.tab, offset: BK.offset, f: Object.fromEntries(FK.map((k) => [k, f[k].value])) });
+    hxKeep.bar($('#bkFilters').closest('[data-page]'), FK.some((k) => k !== 'sort' && f[k].value !== (FD[k] || '')), () => { for (const k of FK) f[k].value = FD[k] || ''; BK.offset = 0; load().catch(fail); });
+  }
+  function recall() {
+    back = true;
+    const s = hxKeep.get('bank'), f = $('#bkFilters'); if (!s) return;
+    if ($(`#bkTabs [data-v="${CSS.escape(s.tab || '')}"]`)) BK.tab = s.tab;
+    BK.offset = Math.max(0, Number(s.offset) || 0);
+    if (s.f?.cat && ![...f.cat.options].some((o) => o.value === s.f.cat)) f.cat.add(new Option(s.f.cat, s.f.cat)); // القايمة بتتملي مع أول رد
+    for (const k of FK) if (s.f?.[k] != null) { f[k].value = s.f[k]; if (f[k].tagName === 'SELECT' && f[k].selectedIndex < 0) f[k].value = FD[k] || ''; }
+  }
+  window.loadBank = () => { if (!back) recall(); return load(); };
 
   function resultHtml(r) {
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
     return `<div class="bk-res"><span class="bk-v ${r.verdict}">${VERDICT[r.verdict]}</span>${r.trashed ? ' <span>🗑 في السلة</span>' : ''}<dl>
       ${row('الصرف', egp(r.spend))}${row('الأوردرات', num(r.orders))}${r.messages ? row('الرسايل', num(r.messages)) : ''}
-      ${row('تكلفة الأوردر', r.cpo == null ? '—' : egp(r.cpo))}${row('مكسب القطعة', r.margin == null ? '—' : egp(r.margin))}${row('إعلانات شغالة', num(r.live))}</dl></div>`;
+      ${row('تكلفة الأوردر', r.cpo == null ? '—' : egp(r.cpo))}${row('مكسب القطعة', r.margin == null ? '—' : egp(r.margin))}${row('إعلانات شغالة', num(r.live))}${r.before ? row('المرة اللي فاتت', `${egp(r.before.spend)} · ${num(r.before.orders)} أوردر`) : ''}</dl></div>${r.trashed ? '<button type="button" class="btn primary bk-draft" data-draft>📝 اعمله إعلان جديد — درافت في الرئيسية</button>' : ''}`;
   }
   // الترتيب في كل حتة: صورة الغلاف ← الفيديوهات ← باقي الصور (علشان الفيديو ميستخباش ورا «+»)
   function sorted(media) {
@@ -210,7 +226,7 @@
   }
   // قسم الصور والفيديوهات اللي الفريق ضافها — في الكارت نفسه
   function mineBox(p, mine, off) {
-    return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved ? '' : '<button type="button" class="btn small" data-add aria-label="ضيف صور / فيديو">＋<span class="bk-add-t"> ضيف صور / فيديو</span></button>'}</div>${strip(mine, off)}</div>`;
+    return `<div class="bk-mine"><div class="bk-mine-h"><span>📸 إضافاتنا${mine.length ? ` <small>${num(mine.length)}</small>` : ''}</span>${p.moved && !p.result?.trashed ? '' : '<button type="button" class="btn small" data-add aria-label="ضيف صور / فيديو">＋<span class="bk-add-t"> ضيف صور / فيديو</span></button>'}</div>${strip(mine, off)}</div>`;
   }
   // الصورة أو الفيديو بحجم الكارت. play = فيديو شغال من غير صوت (الماوس عليه)
   function stage(m, play) {
@@ -348,7 +364,7 @@
       return;
     }
     const dr = e.target.closest('[data-draft]');
-    if (dr) { act(dr, async () => { const r = await api(`/bank/${c.dataset.id}/draft`, { method: 'POST' }); await load(); return r; }); return; }
+    if (dr) { act(dr, async () => { await askDraft(BK.rows.find((r) => r.id === Number(c.dataset.id)), await api('/montage')); }); return; }
     if (m) act(m, () => mark([Number(c.dataset.id)], m.dataset.mark));
     else if (e.target.closest('[data-cmt]')) openItem(Number(c.dataset.id), true).catch(fail);
     else if (e.target.closest('.bk-open')) openItem(Number(c.dataset.id)).catch(fail);
@@ -700,6 +716,75 @@
         end({ note: sf.note.value.trim(), opts: { ...base, videos: V, images: I } });
       };
     });
+  }
+
+  // ═════ نافذة الدرافت: فيديوهات وصور الإعلان، وصور صفحة Shopify ═════
+  document.body.insertAdjacentHTML('beforeend', `<dialog id="dfDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="dfForm">
+    <div class="dlg-head"><h3>📝 <span id="dfName" translate="no"></span></h3><button type="button" class="icon-btn" data-close aria-label="قفل"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <p class="muted" id="dfNote"></p>
+      <div id="dfVidBox"><div class="ms-h"><b>🎬 فيديوهات الإعلان</b><button type="button" class="btn small" data-all="video">الكل / ولا واحد</button></div><div id="dfVids"></div></div>
+      <label>🖼 صور الإعلان<select name="ad"><option value="none">من غير صور — فيديوهات بس</option><option value="own">📸 صوري اللي هختارها (كل صورة إعلان)</option><option value="gemini">✨ Gemini يعمل صور إعلانات جديدة مع النشر</option></select></label>
+      <div id="dfImgBox"><div class="ms-h"><b id="dfImgT"></b><button type="button" class="btn small" data-all="image">الكل / ولا واحدة</button></div><div class="ms-grid" id="dfImgs"></div></div>
+      <label>🛒 صور صفحة Shopify<select name="shop"><option value="own">📸 صور من عندي</option><option value="gemini">✨ ولّدها بـ Gemini (بيخصم من رصيده)</option><option value="later">بعدين — من كارت المنتج</option></select></label>
+      <label id="dfGenL">كام صورة تتولد؟<input name="gen_n" type="number" min="1" max="6" value="3"></label>
+      <div id="dfShopBox"><div class="ms-h"><b>أنهي صور تنزل على الصفحة؟</b><button type="button" class="btn small" id="dfUp">⬆️ ارفع صور من جهازك</button></div><input type="file" id="dfFiles" class="hidden" multiple accept="image/jpeg,image/png,image/webp"><p class="muted" id="dfFilesT"></p><div class="ms-grid" id="dfShop"></div></div>
+    </div>
+    <div class="dlg-foot"><p id="dfErr" class="form-err"></p><div class="actions"><button type="button" class="btn primary" id="dfGo">📝 نزّله درافت في الرئيسية</button></div></div></form></dialog>`);
+  const df = $('#dfDialog'), dff = $('#dfForm').elements;
+  let dfRun = false;
+  df.addEventListener('cancel', (e) => { if (dfRun) e.preventDefault(); });
+  function askDraft(p, s) {
+    const { sup, mine, ai } = split(p.media), ok = (l) => l.filter((m) => m.file && !m.review), redo = !!p.result?.trashed;
+    const parts = [['🤖 مونتاج كلود', ok(ai)], ['📸 إضافاتنا', ok(mine)], ['📦 فيديوهات المنتج', ok(sup)]].map(([t, l]) => [t, l.filter((m) => m.kind === 'video')]).filter(([, l]) => l.length);
+    const vids = parts.flatMap(([, l]) => l), imgs = ok([...mine, ...sup]).filter((m) => m.kind === 'image'), files = [];
+    if (!vids.length && !imgs.length) throw new Error('مفيش صور ولا فيديوهات مرفوعة للمنتج ده');
+    $('#dfForm').reset(); $('#dfErr').textContent = ''; $('#dfFilesT').textContent = ''; $('#dfName').textContent = p.name || '';
+    const wait = p.media.filter((m) => m.review).length;
+    $('#dfNote').textContent = [redo && 'هينزل درافت جديد بنفس السعر والسيستم والاستهداف بتوع المرة اللي فاتت، وبصفحة Shopify جديدة. القديم يفضل في السلة.', wait && `فيه ${num(wait)} فيديو مونتاج مستني موافقتك — وافق عليه الأول علشان يظهر هنا.`].filter(Boolean).join(' ');
+    const cell = (m, k, on) => `<label class="ms-c"><input type="checkbox" value="${m.id}" data-kind="${k}"${on ? ' checked' : ''}><span class="ms-t">${thumb(m, 0)}</span><button type="button" class="ms-see" data-see="${m.id}" aria-label="شوفه">${m.kind === 'video' ? '▶' : '🔍'}</button></label>`;
+    // إعلان جديد لمنتج قديم: مونتاج كلود هو الجديد، والباقي اتعمل بيه إعلانات غالبًا
+    const fresh = redo && ok(ai).length;
+    $('#dfVids').innerHTML = parts.map(([t, l]) => `<div class="bk-part">${t}</div><div class="ms-grid">${l.map((m) => cell(m, 'video', fresh ? !!m.ai : true)).join('')}</div>`).join('');
+    $('#dfVidBox').classList.toggle('hidden', !vids.length);
+    $('#dfImgs').innerHTML = imgs.map((m) => cell(m, 'image', true)).join(''); $('#dfShop').innerHTML = imgs.map((m) => cell(m, 'shop', true)).join('');
+    dff.ad.querySelector('[value=none]').disabled = !vids.length; dff.ad.querySelector('[value=own]').disabled = !imgs.length; dff.ad.querySelector('[value=gemini]').disabled = !imgs.length || !s.can_gen;
+    dff.ad.value = vids.length ? 'none' : 'own';
+    dff.shop.querySelector('[value=gemini]').disabled = !imgs.length || !s.can_gen; dff.shop.value = 'own';
+    const sync = () => {
+      $('#dfImgBox').classList.toggle('hidden', dff.ad.value === 'none'); $('#dfImgT').textContent = dff.ad.value === 'gemini' ? '📷 الصور اللي Gemini يشتغل منها' : '🖼 أنهي صور تنزل إعلانات؟';
+      $('#dfShopBox').classList.toggle('hidden', dff.shop.value !== 'own'); $('#dfGenL').classList.toggle('hidden', dff.shop.value !== 'gemini'); $('#dfErr').textContent = '';
+    };
+    $('#dfForm').onchange = sync; sync(); watch(df);
+    $('#dfUp').onclick = () => $('#dfFiles').click();
+    $('#dfFiles').onchange = (e) => { files.push(...e.target.files); e.target.value = ''; $('#dfFilesT').textContent = files.length ? `⬆️ ${num(files.length)} صورة هتترفع من جهازك` : ''; };
+    $('#dfForm').onsubmit = (e) => { e.preventDefault(); $('#dfGo').click(); };
+    $('#dfForm').onclick = (e) => {
+      const see = e.target.closest('[data-see]'), all = e.target.closest('[data-all]');
+      if (see) { e.preventDefault(); const l = vids.some((v) => String(v.id) === see.dataset.see) ? vids : imgs; openBox(l, l.findIndex((m) => String(m.id) === see.dataset.see), p.name, true); }
+      if (all) { const b = $$(`input[data-kind=${all.dataset.all}]`, df), on = b.some((x) => !x.checked); b.forEach((x) => { x.checked = on; }); }
+    };
+    df.showModal(); $('.dlg-body', df).scrollTop = 0;
+    $('#dfGo').onclick = async () => {
+      const got = (k) => $$(`input[data-kind=${k}]:checked`, df).map((x) => Number(x.value)), bad = (t) => { $('#dfErr').textContent = '⚠️ ' + t; };
+      const ad = dff.ad.value, shop = dff.shop.value, V = got('video'), I = ad === 'none' ? [] : got('image'), S = shop === 'own' ? got('shop') : [], n = Math.min(6, Math.max(1, Number(dff.gen_n.value) || 1));
+      if (!V.length && ad === 'none') return bad('اختار فيديو واحد على الأقل، أو غيّر «صور الإعلان»');
+      if (ad !== 'none' && !I.length) return bad('اختار صورة واحدة على الأقل');
+      if (shop === 'own' && !S.length && !files.length) return bad('اختار صورة لصفحة Shopify أو ارفع من جهازك — أو اختار «بعدين»');
+      if (S.length + files.length > 15) return bad('15 صورة بالكتير لصفحة Shopify');
+      const btn = $('#dfGo'), text = btn.textContent, warn = [];
+      btn.disabled = dfRun = true;
+      try {
+        btn.textContent = '⏳ بينزّله في الرئيسية…';
+        const r = await api(`/bank/${p.id}/draft`, { body: { media: [...V, ...I], ad_images: ad, shop_media: S } });
+        // من هنا الدرافت اتعمل: أي مشكلة في الصور تتقال من غير ما توقفه
+        if (shop === 'own' && files.length) { btn.textContent = '⏳ بيرفع صورك…'; const fd = new FormData(); files.forEach((f) => fd.append('images', f)); await api(`/products/${r.id}/shop-images`, { body: fd, files }).catch((e) => warn.push('صورك مترفعتش: ' + e.message)); }
+        if (shop === 'gemini') for (let i = 1; i <= n; i++) { btn.textContent = `✨ بيولّد صورة ${num(i)} من ${num(n)}…`; try { await api(`/products/${r.id}/shop-images/generate`, { body: {} }); } catch (e) { warn.push(`صورة ${i} متولدتش: ${e.message}`); break; } }
+        dfRun = false; df.close(); toast(r.message);
+        if (warn.length) toast(warn.join('\n'), true);
+        openTab('home');
+      } catch (e) { bad(e.message); } finally { dfRun = false; btn.disabled = false; btn.textContent = text; }
+    };
   }
 
   // ═════ إعدادات مونتاج كلود ═════

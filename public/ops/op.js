@@ -116,7 +116,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     boot();
   } catch (err) { $('#loginErr').textContent = err.message; }
 });
-$$('.js-logout').forEach((b) => b.addEventListener('click', async () => { await api('/logout', { body: {} }).catch(() => {}); location.reload(); }));
+$$('.js-logout').forEach((b) => b.addEventListener('click', async () => { await api('/logout', { body: {} }).catch(() => {}); hxKeep.forget(); location.reload(); }));
 $('#meBtn').addEventListener('click', () => $('#meSheet').showModal());
 
 // ───── التابات ─────
@@ -150,7 +150,7 @@ function openTab(tab) {
   document.title = `${TABS[tab].t} · HOTAN OPERATION`;
   if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
-  Promise.resolve().then(TABS[tab].load).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
+  Promise.resolve().then(TABS[tab].load).then(() => hxKeep.after(tab)).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
 }
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS[t] && t !== curTab) openTab(t); });
 function subTabs(bar, onChange) {
@@ -551,6 +551,12 @@ async function boot() {
   $$('[data-admin]').forEach((b) => b.classList.toggle('hidden', !isAdmin()));
   paintAtt();
   clearInterval(tick); tick = setInterval(paintAtt, 30000);
+  // التأكيد والطباعة والتسليم: مفيش فلاتر محفوظة بقصد (محدش يطبع أو يسلّم على فلتر قديم) — تاب التسليم بس
+  hxKeep.start('u' + (ME.id ?? 'main'), {
+    users: { bars: ['uTabs'], fields: ['payUser'] }, stock: { bars: ['sTabs', 'sFilter'], fields: ['sSearch'] },
+    invoices: { bars: ['iTabs'], fields: ['iSearch', 'iBranch', 'iSource', 'iStatus', 'cSearch'] }, handover: { bars: ['hTabs'] },
+    follow: { bars: ['fViews'], fields: ['fSearch', 'fShip', 'fOffice', 'fGov', 'fEmp'] }, reports: { bars: ['tTabs'], fields: ['tUser'] }, accounts: { fields: ['aDir', 'aCat'] },
+  });
   openTab(location.hash.slice(1) || 'home');
 }
 // بعد ما كل ملفات الأقسام تتحمّل

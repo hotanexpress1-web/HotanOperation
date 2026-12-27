@@ -290,7 +290,7 @@ function openTab(tab) {
   document.title = `${TABS[tab].t} · مدير الإعلانات`;
   if (changed) window.scrollTo({ top: 0, behavior: 'instant' });
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
-  Promise.resolve().then(TABS[tab].load).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
+  Promise.resolve().then(TABS[tab].load).then(() => hxKeep.after(tab)).catch((e) => { if (e?.message !== 'سجّل دخول') toast(e.message || 'حصل خطأ', true); });
 }
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS[t] && t !== curTab) openTab(t); });
 function setPending(n) {
@@ -389,7 +389,7 @@ function renderProducts() {
         <label class="thumb add" title="رفع صور أو فيديوهات">+<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.m4v" multiple hidden data-upload></label>
       </div>
       <div class="shop-imgs" data-shopzone>
-        <div class="shop-imgs-t">🛒 صور صفحة Shopify <small>${shopHint(p)}</small></div>
+        <div class="shop-imgs-t">🛒 صور صفحة Shopify <small>${shopHint(p)}</small>${p.shopify_product_id || p.shop_url ? '' : '<button type="button" class="btn small" data-shopgen title="بيخصم من رصيد Gemini">✨ ولّد صورة بـ Gemini</button>'}</div>
         <div class="thumbs">
           ${(p.shop_images || []).map((i) => `<div class="thumb ${i.on_shopify ? 'onshop' : ''}"><img src="/media/products/${esc(i.file)}" loading="lazy"><button data-delshop="${i.id}" title="مسح">✕</button></div>`).join('')}
           <label class="thumb add" title="رفع صور لصفحة Shopify بس">+<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-uploadshop></label>
@@ -689,6 +689,10 @@ $('#products').addEventListener('click', async (e) => {
   } else if (b.dataset.delvid) {
     if (!await uiConfirm('تمسح الفيديو ده؟ (لو اتعمل بيه إعلان، الإعلان بيفضل زي ما هو)')) return;
     await act(b, () => api(`/videos/${b.dataset.delvid}`, { method: 'DELETE' }));
+    loadHome();
+  } else if ('shopgen' in b.dataset) {
+    b.textContent = '⏳ بيولّد…';
+    await act(b, () => api(`/products/${b.closest('.product').dataset.id}/shop-images/generate`, { body: {} }));
     loadHome();
   } else if (b.dataset.delshop) {
     if (!await uiConfirm('تمسح الصورة دي؟ (لو على صفحة Shopify هتتشال منها كمان)')) return;
@@ -2054,6 +2058,7 @@ $$('.js-logout').forEach((b) => b.addEventListener('click', async () => {
   if (!await uiConfirm('تخرج من اللوحة؟', { ok: 'خروج', danger: true })) return;
   $('#moreSheet').close();
   await api('/logout', { body: {} }).catch(() => {});
+  hxKeep.forget();
   showLogin();
 }));
 
@@ -2068,6 +2073,7 @@ async function boot() {
   try {
     await api('/overview');
     $('#app').classList.remove('hidden');
+    hxKeep.start('admin', { live: { bars: ['laShow', 'laView'], fields: ['laSearch'] }, store: { bars: ['spShow'], fields: ['spSearch'] }, creatives: { fields: ['creativeFilter', 'statusFilter'] } });
     openTab(location.hash.slice(1) || 'home');
   } catch { showLogin(); }
 }
