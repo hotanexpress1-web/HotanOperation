@@ -1,6 +1,6 @@
 // تقارير الموظفين (١٠) + الحسابات (١١) + الداشبورد (١)
 const settings = require('../settings');
-const { db, cairoDay, cairoToUtc, cairoDT, monthOf, round2, ledgerAdd, ledgerDelete } = require('./db');
+const { db, cairoDay, cairoToUtc, cairoDT, monthOf, round2, ledgerAdd, ledgerDelete, WA_USER, WA_NAME } = require('./db');
 const hr = require('./hr');
 const stock = require('./stock');
 const { STATUS } = require('./orders');
@@ -23,7 +23,7 @@ function staffReport({ from, to } = {}) {
   for (const r of db.prepare('SELECT created_by u, COUNT(*) n FROM op_orders WHERE created_at BETWEEN ? AND ? GROUP BY 1').all(f, t)) { if (r.u == null) shopify = r.n; else add(r.u, 'created', r.n); }
   for (const r of db.prepare('SELECT confirmed_by u, COUNT(*) n FROM op_orders WHERE confirmed_by IS NOT NULL AND confirmed_at BETWEEN ? AND ? GROUP BY 1').all(f, t)) add(r.u, 'confirmed', r.n);
   for (const r of db.prepare("SELECT user_id u, COUNT(DISTINCT order_id) n FROM op_ship_log WHERE via='follow' AND created_at BETWEEN ? AND ? GROUP BY 1").all(f, t)) add(r.u, 'follow', r.n);
-  const rows = [...m].map(([id, v]) => ({ id, ...(id === 0 ? { name: 'الأدمن' } : db.prepare('SELECT name, emp_no FROM op_users WHERE id=?').get(id) || { name: '؟' }), ...v }))
+  const rows = [...m].map(([id, v]) => ({ id, ...(id === 0 ? { name: 'الأدمن' } : id === WA_USER ? { name: WA_NAME } : db.prepare('SELECT name, emp_no FROM op_users WHERE id=?').get(id) || { name: '؟' }), ...v }))
     .filter((r) => r.id !== 0 || r.created || r.confirmed || r.follow).sort((a, b) => b.confirmed - a.confirmed || b.created - a.created || b.follow - a.follow);
   const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
   return { rows, shopify, totals: { created: sum('created') + shopify, confirmed: sum('confirmed'), follow: sum('follow') } };
@@ -40,7 +40,7 @@ function confirmedReport({ from, to, govs, user } = {}, limit = 300) {
   if (String(user ?? '') !== '') { w += ' AND o.confirmed_by=@u'; a.u = Number(user); }
   const govCounts = db.prepare(`SELECT COALESCE(o.gov,'') gov, COUNT(*) n FROM op_orders o WHERE ${w} GROUP BY 1 ORDER BY n DESC`).all(a);
   w += govWhere(govs, a);
-  const name = (id) => (id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
+  const name = (id) => (id === 0 ? 'الأدمن' : id === WA_USER ? WA_NAME : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
   const T = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(o.total),0) total, COALESCE(SUM(o.shipping),0) shipping FROM op_orders o WHERE ${w}`).get(a);
   const pcs = db.prepare(`SELECT COALESCE(SUM(i.qty),0) n FROM op_order_items i JOIN op_orders o ON o.id=i.order_id WHERE ${w}`).get(a).n;
   const days = new Map();
@@ -54,7 +54,7 @@ function confirmedReport({ from, to, govs, user } = {}, limit = 300) {
     by_user: db.prepare(`SELECT o.confirmed_by id, COUNT(*) n, SUM(o.total) total FROM op_orders o WHERE ${w} GROUP BY 1 ORDER BY n DESC`).all(a).map((r) => ({ ...r, k: name(r.id) })),
     by_product: db.prepare(`SELECT i.title k, SUM(i.qty) n, SUM(i.qty*i.price) total FROM op_order_items i JOIN op_orders o ON o.id=i.order_id WHERE ${w} GROUP BY COALESCE(i.product_id, i.title) ORDER BY n DESC LIMIT 50`).all(a),
     by_day: [...days.values()].sort((x, y) => (x.day < y.day ? 1 : -1)),
-    users: [{ id: 0, name: 'الأدمن' }, ...db.prepare('SELECT id, name FROM op_users ORDER BY name').all()],
+    users: [{ id: 0, name: 'الأدمن' }, { id: WA_USER, name: WA_NAME }, ...db.prepare('SELECT id, name FROM op_users ORDER BY name').all()],
     rows: db.prepare(`SELECT o.* FROM op_orders o WHERE ${w} ORDER BY o.confirmed_at DESC, o.id DESC LIMIT @lim`).all({ ...a, lim: limit }).map((o) => ({ ...viewOf(o), confirmer: name(o.confirmed_by) })),
   };
 }

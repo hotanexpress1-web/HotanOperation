@@ -3,13 +3,14 @@ const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
 const settings = require('../settings');
-const { db, log, SECTIONS, BUILT, cairoDay, monthOf } = require('./db');
+const { db, log, SECTIONS, BUILT, cairoDay, monthOf, WA_USER, WA_NAME } = require('./db');
 const hr = require('./hr');
 const stock = require('./stock');
 const orders = require('./orders');
 const ship = require('./ship');
 const printer = require('./print');
 const finance = require('./finance');
+const wa = require('./whatsapp');
 
 const router = express.Router();
 const PUB = path.join(__dirname, '..', '..', 'public');
@@ -23,7 +24,7 @@ function userOf(token) {
   const u = hr.getUser(s.user_id);
   return u && u.active ? u : null;
 }
-const nameOf = (id) => (id == null ? 'السيستم' : id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
+const nameOf = (id) => (id == null ? 'السيستم' : id === 0 ? 'الأدمن' : id === WA_USER ? WA_NAME : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
 
 router.use(express.json({ limit: '2mb' }));
 
@@ -204,7 +205,7 @@ router.post('/api/invoices/:id/cancel', wrap((req) => { need(req, 'invoices'); c
 router.get('/api/confirm', wrap((req) => {
   need(req, 'confirm');
   const r = orders.confirmList(req.query);
-  return { ...r, rows: r.rows.map((o) => ({ ...o, by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
+  return { ...r, wa_ready: wa.ready(), rows: r.rows.map((o) => ({ ...o, wa: wa.stateOf(o.id), by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
 }));
 router.post('/api/confirm/:id/status', wrap((req) => {
   need(req, 'confirm');
@@ -212,6 +213,8 @@ router.post('/api/confirm/:id/status', wrap((req) => {
   return { ok: true, message: `${r.order.code} ← ${r.order.status === 'handed' ? (r.order.cs_back ? `«${orders.STATUS[r.order.cs_state]}»` : r.order.ship === 'cancelled' ? 'لاغي' : 'العميل أكد — رجع للمتابعة') : orders.STATUS[r.order.status]}${r.negative.length ? ` — ⚠️ المخزون بقى بالسالب: ${r.negative.join('، ')}` : ''}` };
 }));
 router.post('/api/confirm/:id/note', wrap((req) => { need(req, 'confirm'); orders.addNote(req.user, Number(req.params.id), req.body?.note); return { ok: true, message: 'اتحفظ ✅' }; }));
+
+router.post('/api/confirm/:id/whatsapp', wrap((req) => { need(req, 'confirm'); const o = wa.askConfirm(req.user, Number(req.params.id)); return { ok: true, message: `${o.code}: رسالة التأكيد في الطريق 📲` }; }));
 
 // ───── الطباعة ─────
 const names = (rows) => rows.map((o) => ({ ...o, confirmer: o.confirmed_by != null ? nameOf(o.confirmed_by) : null }));
@@ -273,8 +276,9 @@ bank.mountStaff(router, { wrap, need });
 router.use('/media/bank', express.static(bank.DIR, { maxAge: '7d', index: false }), (req, res) => res.status(404).end());
 
 // ───── الإعدادات (الأدمن) ─────
-const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours', 'op_branch_name', 'op_inv_address', 'op_inv_phone', 'op_follow_block', 'op_follow_alert_time'];
-router.get('/api/settings', wrap((req) => { adminOnly(req); return Object.fromEntries(SET_KEYS.map((k) => [k, settings.get(k) === '-' ? '' : settings.get(k)])); }));
+const SET_KEYS = ['op_work_days', 'op_ot_rate', 'op_low_stock', 'op_recall_hours', 'op_branch_name', 'op_inv_address', 'op_inv_phone', 'op_follow_block', 'op_follow_alert_time',
+  'wa_api_url', 'wa_instance', 'wa_token', 'wa_new', 'wa_buttons', 'wa_no_action', 'wa_text_order', 'wa_text_yes', 'wa_text_no', 'wa_text_wait'];
+router.get('/api/settings', wrap((req) => { adminOnly(req); const v = settings.publicView(); return Object.fromEntries(SET_KEYS.map((k) => [k, v[k] === '-' ? '' : v[k]])); }));
 router.post('/api/settings', wrap((req) => {
   adminOnly(req);
   const b = req.body || {};
@@ -283,9 +287,18 @@ router.post('/api/settings', wrap((req) => {
   if ('op_recall_hours' in b && (String(b.op_recall_hours).trim() === '' || !(Number(b.op_recall_hours) >= 0))) throw new Error('ساعات الرجوع: رقم');
   if ('op_follow_block' in b && !['all', 'today', 'off'].includes(b.op_follow_block)) throw new Error('اختار نظام انصراف المتابعة');
   if (b.op_follow_alert_time && !/^\d\d:\d\d$/.test(b.op_follow_alert_time)) throw new Error('ميعاد التنبيه غلط');
+  const G = require('../clients/greenapi');
+  if (b.wa_api_url) { b.wa_api_url = G.cleanUrl(b.wa_api_url); if (!G.validUrl(b.wa_api_url)) throw new Error('الـ apiUrl لازم يكون لينك Green API زي https://7103.api.greenapi.com'); }
+  if (b.wa_instance && !/^\d{4,20}$/.test(String(b.wa_instance).trim())) throw new Error('الـ idInstance أرقام بس');
+  if (b.wa_token && !/^(••••|[\w-]+$)/.test(String(b.wa_token).trim())) throw new Error('الـ apiTokenInstance مش مظبوط — انسخه تاني من Green API');
+  if ('wa_new' in b && !wa.MODES.includes(b.wa_new)) throw new Error('اختار رسالة الأوردر الجديد');
   settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k)).map(([k, v]) => [k, k === 'op_follow_alert_time' && !v ? '-' : v])));
   return { ok: true, message: 'اتحفظ ✅' };
 }));
+
+// واتساب العملاء (Green API)
+router.post('/api/whatsapp/connect', wrap((req) => { adminOnly(req); return wa.connect({ force: req.body?.force === true }); }));
+router.post('/api/whatsapp/test', wrap((req) => { adminOnly(req); if (!wa.ready()) throw new Error('احفظ بيانات Green API الأول'); wa.sendTest(req.user, req.body?.phone); return { ok: true, message: 'رسالة التجربة في الطريق 📲 — دوس على زرار فيها، والمفروض يوصلك رد' }; }));
 
 // لوجو البوليصة والفاتورة
 router.get('/api/logo', wrap((req) => { adminOnly(req); return { uri: printer.logoUri(), custom: printer.hasLogo() }; }));

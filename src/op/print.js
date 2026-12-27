@@ -1,6 +1,6 @@
 // قسم الطباعة: فورم الإكسيل بتاع صاحب المشروع + بوليصة 10×15 + ورق A5
 const settings = require('../settings');
-const { db, cairoDT, toDate } = require('./db');
+const { db, cairoDT, toDate, WA_USER, WA_NAME } = require('./db');
 const { buildCustom, xmlEsc, colName } = require('../xlsx');
 const orders = require('./orders');
 
@@ -62,7 +62,7 @@ function stamp(utc) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(utc ? toDate(utc) : new Date()).map((x) => [x.type, x.value]));
   return `${p.day}/${p.month}/${p.year} - ${pad(p.hour)}:${p.minute} ${p.dayPeriod}`;
 }
-const who = (id) => (id == null ? 'السيستم (Shopify)' : id === 0 ? 'الأدمن' : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
+const who = (id) => (id == null ? 'السيستم (Shopify)' : id === 0 ? 'الأدمن' : id === WA_USER ? WA_NAME : db.prepare('SELECT name FROM op_users WHERE id=?').get(id)?.name || '؟');
 const egp = (n) => `<bdi dir="ltr">${(Number(n) || 0).toFixed(2)}</bdi> جنيه`;
 
 // ───── اللوجو (من الإعدادات — الافتراضي لوجو Hotan Express أسود للطباعة) ─────

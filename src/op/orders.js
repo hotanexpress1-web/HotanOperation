@@ -1,7 +1,7 @@
 // قسم تسجيل الأوردر: العملاء + الفواتير (H-0001) + فاتورة لوحدها لكل أوردر Shopify
 // المخزون مبيتلمسش هنا — الخصم لما الأوردر «يتأكد» (القسم الجاي)
 const settings = require('../settings');
-const { db, log, nowUtc, cairoToUtc, round2 } = require('./db');
+const { db, log, nowUtc, cairoToUtc, round2, WA_USER } = require('./db');
 const stock = require('./stock');
 const { normPhone } = require('../ops/core');
 const { getState, setState } = require('../jobs/util');
@@ -111,6 +111,7 @@ function create(user, b) {
     event(oid, user.id, 'سجّل الفاتورة');
     return oid;
   })();
+  require('./whatsapp').onNewOrder(id);
   return get(id);
 }
 function update(user, id, b) {
@@ -216,7 +217,7 @@ async function addShopify(row) {
     if (fix.changed) event(oid, null, `المحافظة اتصلحت من العنوان: العميل اختار «${govOf(chosen) || chosen || '—'}» والعنوان في «${gov}» (${fix.reason})`);
     return oid;
   })();
-  if (id) { const o = get(id); require('../clients/telegram').send(`🧾 سجلت أوردر ${row.name} في HOTAN OPERATION — فاتورة ${o.code} — ${Math.round(o.total)} ج`, { cat: 'empire' }).catch(() => {}); }
+  if (id) { require('./whatsapp').onNewOrder(id); const o = get(id); require('../clients/telegram').send(`🧾 سجلت أوردر ${row.name} في HOTAN OPERATION — فاتورة ${o.code} — ${Math.round(o.total)} ج`, { cat: 'empire' }).catch(() => {}); }
   return !!id;
 }
 // أوردر اتعدل أو اتلغى على Shopify — طول ما الفاتورة لسه متأكدتش
@@ -279,7 +280,7 @@ function confirmList({ view = 'queue', branch = '', gov = '', q = '', offset = 0
   return { rows, counts, govs, recall_hours: recallHours() };
 }
 const drop = ({ cut, ...r }) => r;
-const canUndo = (user, o) => o.status === 'confirmed' && (!!user.is_admin || o.confirmed_by === user.id);
+const canUndo = (user, o) => o.status === 'confirmed' && (!!user.is_admin || [user.id, WA_USER].includes(o.confirmed_by));
 // was/was_at: اللي الموظف كان شايفه — لو حد تاني سبقه نقوله بدل ما نكتب فوقه
 function setStatus(user, id, { to, was, was_at, note }) {
   const o = get(id);
@@ -304,7 +305,7 @@ function setStatus(user, id, { to, was, was_at, note }) {
       const r = stock.consume({ product_id: l.product_id, color: l.color, size: l.size, qty: l.qty, reason: 'order', ref_type: 'order', ref_id: id, user_id: user.id, note: o.code });
       if (r.after < 0) neg.push(`${[l.title, l.color, l.size].filter(Boolean).join(' ')} (${r.after})`);
     }
-    db.prepare(`UPDATE op_orders SET status=@to, status_at=@now, status_by=@uid, tries=tries+@t, confirmed_by=@cb, confirmed_at=@ca${note && to !== 'cancelled' ? ', staff_note=@note' : ''} WHERE id=@id`)
+    db.prepare(`UPDATE op_orders SET status=@to, status_at=@now, status_by=@uid, wa_flag=NULL, tries=tries+@t, confirmed_by=@cb, confirmed_at=@ca${note && to !== 'cancelled' ? ', staff_note=@note' : ''} WHERE id=@id`)
       .run({ to, now, uid: user.id, t: ['no_answer', 'closed'].includes(to) ? 1 : 0, cb: to === 'confirmed' ? user.id : null, ca: to === 'confirmed' ? now : null, id, ...(note && to !== 'cancelled' ? { note } : {}) });
     event(id, user.id, `${o.status === 'confirmed' ? 'رجع في التأكيد (المخزون رجع)' : `«${STATUS[to]}»`}${o.status === 'confirmed' && to !== 'new' ? ` ← «${STATUS[to]}»` : ''}${note ? ` — ${note}` : ''}`);
   })();
@@ -331,7 +332,7 @@ function csAction(user, o, { to, was, was_at, note }) {
 function addNote(user, id, note) {
   note = str(note, 300);
   if (!note) throw new Error('اكتب الملاحظة');
-  if (!db.prepare('UPDATE op_orders SET staff_note=? WHERE id=?').run(note, id).changes) throw new Error('الفاتورة مش موجودة');
+  if (!db.prepare('UPDATE op_orders SET staff_note=?, wa_flag=NULL WHERE id=?').run(note, id).changes) throw new Error('الفاتورة مش موجودة');
   event(id, user.id, `ملاحظة: ${note}`);
 }
 

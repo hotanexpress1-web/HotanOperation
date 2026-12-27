@@ -48,6 +48,12 @@ app.post('/bosta/webhook', express.json({ limit: '1mb' }), (req, res) => {
   } catch (e) { log('warn', 'بوسطة webhook: ' + e.message); }
 });
 
+// واتساب (Green API): رد العميل على رسالة التأكيد + حالة الرسايل
+app.post('/greenapi/webhook', (req, res, next) => (require('./clients/greenapi').verify(req.get('Authorization')) ? next() : res.sendStatus(401)), express.json({ limit: '2mb' }), (req, res) => {
+  try { require('./op/whatsapp').incoming(req.body || {}); } catch (e) { log('error', 'واتساب webhook: ' + e.message); }
+  res.sendStatus(200);
+});
+
 app.use(cookieParser());
 // ───── لوحة الأوبريشن: operation.<الدومين> (أو /ops على نفس الدومين) ─────
 // الجديد (src/op) على /ops و operation.، والقديم (src/ops) على /ops-old لحد ما الجديد يخلص

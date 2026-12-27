@@ -264,6 +264,22 @@
           <legend>📞 تأكيد الأوردرات</legend>
           <label>«لا يرد» و«مغلق» يرجعوا في «لم يتم التأكيد» بعد (ساعة)<input name="op_recall_hours" type="number" min="0" step="0.5"></label>
         </fieldset>
+        <fieldset id="waBox">
+          <legend>💬 واتساب العملاء (Green API)</legend>
+          <p class="hint">البيانات من حسابك على <a href="https://console.green-api.com" target="_blank" rel="noopener" dir="ltr">console.green-api.com</a> بعد ما تربط الواتساب بالـ QR.</p>
+          <label>apiUrl<input name="wa_api_url" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://7103.api.greenapi.com"></label>
+          <label>idInstance<input name="wa_instance" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="7103000000"></label>
+          <label>apiTokenInstance<input name="wa_token" dir="ltr" autocomplete="off" spellcheck="false"></label>
+          <div class="actions wa-acts"><button type="button" class="btn ghost" id="waConnect">🔗 احفظ ووصّل</button><button type="button" class="btn ghost" id="waTest">📲 رسالة تجربة</button></div>
+          <label>مع كل أوردر جديد<select name="wa_new"><option value="off">متبعتش حاجة</option><option value="info">رسالة تسجيل الأوردر بالتفاصيل بس</option><option value="confirm">التفاصيل + تأكيد أو إلغاء</option></select></label>
+          <label>لو العميل اختار «إلغاء»<select name="wa_no_action"><option value="cancel">الأوردر يبقى «لاغي» على طول</option><option value="flag">يفضل في التأكيد وعليه تنبيه علشان نكلمه</option></select></label>
+          <label>شكل الاختيار<select name="wa_buttons"><option value="1">أزرار (وكمان 1 أو 2)</option><option value="0">من غير أزرار: العميل يبعت 1 أو 2</option></select></label>
+          <label>رسالة الأوردر<textarea name="wa_text_order" rows="9"></textarea></label>
+          <p class="hint">الكلمات اللي بين { } بتتبدل لوحدها: <span translate="no">{الاسم} {رقم_الأوردر} {المنتجات} {الشحن} {الخصم} {الإجمالي} {المحافظة} {العنوان} {الموبايل} {البراند}</span>. لو مسحت الرسالة كلها وحفظت بترجع الأصلية.</p>
+          <label>الرد لما يأكد<textarea name="wa_text_yes" rows="3"></textarea></label>
+          <label>الرد لما يلغي<textarea name="wa_text_no" rows="3"></textarea></label>
+          <label>الرد لو محتاج موظف يراجع<textarea name="wa_text_wait" rows="3"></textarea></label>
+        </fieldset>
         <div class="actions sticky"><button class="btn primary">حفظ</button></div>
       </form>
       <p class="muted">الأوبريشن القديم لسه موجود على <a href="../ops-old/">/ops-old</a>.</p>

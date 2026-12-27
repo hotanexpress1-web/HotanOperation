@@ -24,6 +24,7 @@ async function loadFollow(more = false) {
   $('#fList').innerHTML = FROWS.map((o) => {
     const [t, c] = stOf(o);
     return `<div class="oc kc c-${c}" data-id="${o.id}"><div class="oc-top"><b class="num" dir="ltr">${o.code}</b><span class="st ${c}">${o.ship ? t : 'من غير موقف'}</span><span class="ago">اتسلم ${whenTxt(o.handed_at)}</span></div>
+      ${o.wa_flag ? `<div class="oc-report bad">⚠️ ${esc(o.wa_flag)}</div>` : ''}
       ${o.shopify_cancelled ? '<div class="oc-report bad">⚠️ اتلغى على Shopify</div>' : ''}
       <div class="oc-cust"><span class="nm" translate="no">${esc(o.name)}</span><span class="amt">${money(o.prepaid ? 0 : o.total)}${o.prepaid ? ' <small>💳 مدفوع</small>' : ''}</span></div>
       <div class="kc-addr"><b>${esc(o.gov || '—')}</b> · <span translate="no">${esc(o.address || '')}</span></div><div class="oc-sub">🏢 <span translate="no">${esc(o.office)}</span> · شيت ${num(o.sheet_id)}</div>

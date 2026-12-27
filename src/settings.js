@@ -64,6 +64,17 @@ const DEFAULTS = {
   op_follow_alert_time: '22:00', // تنبيه تليجرام بالمفتوح آخر اليوم (فاضي = مقفول)
   op_opening_balance: '0',    // رصيد الخزنة الافتتاحي
   op_recall_hours: '2',       // «لا يرد» و«مغلق» يرجعوا في «لم يتم التأكيد» بعد كام ساعة
+  // ───── واتساب العملاء (Green API) — HOTAN OPERATION بس ─────
+  wa_api_url: 'https://api.green-api.com',
+  wa_instance: '',
+  wa_token: '',
+  wa_new: 'off',              // مع كل أوردر جديد: off | info (رسالة تسجيل بس) | confirm (تفاصيل + تأكيد/إلغاء)
+  wa_buttons: '1',            // 1 = أزرار (تجريبية عند Green API) · 0 = العميل يرد بـ 1 أو 2
+  wa_no_action: 'cancel',     // العميل اختار إلغاء: cancel = لاغي · flag = يفضل في التأكيد وعليه تنبيه
+  wa_text_order: 'أهلًا {الاسم} 👋\nتم تسجيل الأوردر الخاص بك في {البراند} ✅\n\n🧾 رقم الأوردر: {رقم_الأوردر}\n{المنتجات}\n🚚 الشحن: {الشحن}\n💰 الإجمالي: {الإجمالي}\n📍 {المحافظة} - {العنوان}',
+  wa_text_yes: 'شكرًا {الاسم} 🌹\nالأوردر {رقم_الأوردر} اتأكد ✅ وهنجهزه للشحن.',
+  wa_text_no: 'تمام، الأوردر {رقم_الأوردر} اتلغى.\nلو حصل غلط كلّمنا هنا.',
+  wa_text_wait: 'وصلنا ردك على الأوردر {رقم_الأوردر} 🌹\nهنكلمك في أقرب وقت.',
   // ───── روبوت Stores Empire (أوردرات Shopify ← فواتير) ─────
   se_enabled: '0',
   se_base_url: 'https://empirestores.group',
@@ -84,7 +95,7 @@ const DEFAULTS = {
   ...require('./notify').CHAT_DEFAULTS,
 };
 
-const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key', 'se_password'];
+const SECRET_KEYS = ['anthropic_key', 'gemini_key', 'meta_token', 'telegram_token', 'shopify_client_secret', 'bosta_api_key', 'se_password', 'wa_token'];
 
 function get(key) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);

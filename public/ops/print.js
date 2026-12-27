@@ -6,7 +6,7 @@ function pickTable(box, rows, { count, warn } = {}) {
   const paint = () => { count.textContent = `${num(sel().length)} من ${num(rows.length)} أوردر`; const a = $('[data-all]', box); if (a) { a.checked = !off.size; a.indeterminate = off.size > 0 && off.size < rows.length; } };
   box.innerHTML = rows.length ? `<div class="perf-wrap"><table class="perf"><thead><tr><th><input type="checkbox" data-all aria-label="الكل"></th><th>الفاتورة</th><th>العميل</th><th>المحافظة</th><th>المنتجات</th><th>الإجمالي</th><th>التأكيد</th><th>الحالة</th></tr></thead><tbody>${rows.map((o) => { const [t, c] = stOf(o); return `<tr>
     <td><input type="checkbox" data-id="${o.id}" ${off.has(o.id) ? '' : 'checked'} aria-label="${o.code}"></td><td dir="ltr"><button class="link-btn" data-open="${o.id}">${o.code}</button></td><td translate="no">${esc(o.name)}<br><small class="muted" dir="ltr">${esc(o.phone || '')}</small></td><td>${esc(o.gov || '—')}</td><td class="c-addr" translate="no">${o.items.map((l) => `${esc(itemTxt(l))} × ${num(l.qty)}`).join('<br>')}</td><td>${money(o.total)}</td>
-    <td>${o.confirmed_at ? `<span translate="no">${esc(o.confirmer)}</span><br><small class="muted">${whenTxt(o.confirmed_at)}</small>` : '—'}</td><td><span class="st ${c}">${t}</span>${o.shopify_cancelled ? '<br><span class="flag warn">⚠️ اتلغى على Shopify</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">مفيش أوردرات هنا</div>';
+    <td>${o.confirmed_at ? `<span translate="no">${esc(o.confirmer)}</span><br><small class="muted">${whenTxt(o.confirmed_at)}</small>` : '—'}</td><td><span class="st ${c}">${t}</span>${o.shopify_cancelled ? '<br><span class="flag warn">⚠️ اتلغى على Shopify</span>' : ''}${o.wa_flag ? `<br><span class="flag warn" title="${esc(o.wa_flag)}">⚠️ راجع رد الواتساب</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">مفيش أوردرات هنا</div>';
   box.onchange = (e) => {
     if (e.target.matches('[data-all]')) { off.clear(); if (!e.target.checked) rows.forEach((o) => off.add(o.id)); $$('[data-id]', box).forEach((x) => { x.checked = e.target.checked; }); }
     else if (e.target.dataset.id) off[e.target.checked ? 'delete' : 'add'](Number(e.target.dataset.id));
@@ -42,7 +42,7 @@ async function loadPrint() {
   if (seq !== pSeq) return;
   govChips($('#pGovs'), r.govs, PG, loadPrint);
   keepSel($('#pOffice'), officeOpts(r.offices, 'مكتب الشحن (بيتكتب في المطبوع)'));
-  pSel = pickTable($('#pList'), r.rows, { count: $('#pCount'), warn: (o) => o.shopify_cancelled }); // اللي اتلغى على Shopify بعد التأكيد مش متعلّم عليه
+  pSel = pickTable($('#pList'), r.rows, { count: $('#pCount'), warn: (o) => o.shopify_cancelled || o.wa_flag }); // اللي اتلغى على Shopify بعد التأكيد مش متعلّم عليه
 }
 async function markPrinted(ids) { await api('/print/mark', { body: { ids } }); reloadTab(); }
 // الطباعة من نفس الصفحة (iframe): تاب جديد كان بيجمّد السيستم طول ما نافذة الطباعة مفتوحة
@@ -93,7 +93,7 @@ async function loadHandover() {
   const [r, of] = await Promise.all([api('/handover?govs=' + encodeURIComponent([...HG].join(','))), api('/offices')]);
   govChips($('#hGovs'), r.govs, HG, loadHandover);
   keepSel($('#hOffice'), officeOpts(of.offices.filter((o) => o.active), 'اختار مكتب الشحن'));
-  hSel = pickTable($('#hList'), r.rows, { count: $('#hCount'), warn: (o) => o.shopify_cancelled });
+  hSel = pickTable($('#hList'), r.rows, { count: $('#hCount'), warn: (o) => o.shopify_cancelled || o.wa_flag });
 }
 $('#hSend').addEventListener('click', async (e) => {
   const btn = e.currentTarget, l = hSel(), of = $('#hOffice');

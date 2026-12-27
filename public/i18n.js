@@ -706,6 +706,28 @@
     'الغي الأوردر': 'Cancel order',
     'يرجعوا في': 'go back to',
 
+    // ── الأوبريشن: واتساب العملاء ──
+    'واتساب العملاء': 'Customer WhatsApp',
+    'البيانات من حسابك على': 'Get these from your account at',
+    'بعد ما تربط الواتساب بالـ QR': 'after linking WhatsApp with the QR code',
+    'احفظ ووصّل': 'Save & connect', 'رسالة تجربة': 'Test message', 'ابعت': 'Send',
+    'مع كل أوردر جديد': 'With every new order', 'متبعتش حاجة': 'Send nothing',
+    'رسالة تسجيل الأوردر بالتفاصيل بس': 'Order received message with details only',
+    'التفاصيل + تأكيد أو إلغاء': 'Details + confirm or cancel',
+    'لو العميل اختار': 'If the customer chooses',
+    'الأوردر يبقى': 'Order becomes',
+    'يفضل في التأكيد وعليه تنبيه علشان نكلمه': 'Stays in confirmation with an alert so we call them',
+    'شكل الاختيار': 'Choice style', 'أزرار': 'Buttons', 'وكمان 1 أو 2': 'plus 1 or 2',
+    'من غير أزرار': 'No buttons', 'العميل يبعت 1 أو 2': 'the customer replies 1 or 2',
+    'رسالة الأوردر': 'Order message', 'الرد لما يأكد': 'Reply on confirm', 'الرد لما يلغي': 'Reply on cancel',
+    'الرد لو محتاج موظف يراجع': 'Reply when staff must review',
+    'بتتبدل لوحدها': 'are filled in automatically', 'الكلمات اللي بين': 'Words between',
+    'لو مسحت الرسالة كلها وحفظت بترجع الأصلية': 'Clear a message and save to restore the original',
+    'رقم الواتساب اللي هيستلم': 'WhatsApp number to receive it',
+    'ابعت تأكيد واتساب': 'Send WhatsApp confirmation', 'الرسالة متبعتتش': 'Message not sent', 'بتتبعت…': 'Sending…',
+    'مستني الرد': 'waiting for reply', 'العميل أكد': 'Customer confirmed', 'العميل لغى': 'Customer cancelled',
+    'راجع رد الواتساب': 'Check WhatsApp reply', 'وصلت': 'Delivered', 'اتقرت': 'Read', 'اتبعتت': 'Sent',
+
     // ── الأوبريشن: تسجيل الأوردر ──
     'الفواتير': 'Invoices',
     'فاتورة جديدة': 'New invoice',

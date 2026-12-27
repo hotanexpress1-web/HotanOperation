@@ -529,7 +529,15 @@ async function loadSettings() {
   const s = await api('/settings');
   for (const [k, v] of Object.entries(s)) { const el = $(`#setForm [name="${k}"]`); if (el) el.value = v; }
 }
-$('#setForm').addEventListener('submit', (e) => { e.preventDefault(); act(e.submitter, () => api('/settings', { body: formVals(e.target) })); });
+$('#setForm').addEventListener('submit', (e) => { e.preventDefault(); act(e.submitter, () => api('/settings', { body: formVals(e.target) })).then((r) => r && loadSettings()); });
+// واتساب العملاء: يحفظ البيانات وبعدين يوصّل
+$('#waConnect').addEventListener('click', async (e) => {
+  const go = (force) => act(e.target, async () => { await api('/settings', { body: formVals($('#setForm')) }); return api('/whatsapp/connect', { body: { force } }); });
+  const r = await go(false);
+  if (r?.other && await confirmBox('الواتساب ده مربوط بسيستم تاني', `الردود دلوقتي بتروح لـ <bdi dir="ltr">${esc(r.other)}</bdi>. لو كمّلت هتيجي هنا بس، والسيستم التاني مش هيوصله حاجة.`, 'حوّلها هنا')) await go(true);
+  if (r) loadSettings();
+});
+$('#waTest').addEventListener('click', () => formLoop({ title: 'رسالة تجربة', ok: 'ابعت', html: '<label>رقم الواتساب اللي هيستلم<input name="phone" type="tel" dir="ltr" placeholder="01xxxxxxxxx" required autofocus></label>' }, (v) => api('/whatsapp/test', { body: v })));
 
 // ═══════════ التشغيل ═══════════
 async function boot() {

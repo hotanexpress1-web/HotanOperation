@@ -246,6 +246,7 @@ CREATE TABLE IF NOT EXISTS op_follow_excuse (user_id INTEGER NOT NULL, day TEXT 
     ['cs_back', 'INTEGER NOT NULL DEFAULT 0'], ['cs_state', 'TEXT'], ['cs_at', 'TEXT'],
     ['settlement_id', 'INTEGER'], ['ship_fee', 'REAL'],
     ['ret_expected', 'INTEGER NOT NULL DEFAULT 0'], ['ret_good', 'INTEGER'], ['ret_bad', 'INTEGER'], ['ret_at', 'TEXT'], ['ret_by', 'INTEGER'], ['ret_note', 'TEXT']]);
+  add('op_orders', [['wa_flag', 'TEXT']]); // رد واتساب محتاج مراجعة موظف
   add('op_order_items', [['ret_good', 'INTEGER'], ['ret_bad', 'INTEGER']]);
   db.exec('CREATE INDEX IF NOT EXISTS idx_op_orders_sheet ON op_orders (sheet_id)');
 }
@@ -304,4 +305,7 @@ function ledgerAdd({ dir, amount, category, title, day, note, ref_type, ref_id, 
 }
 function ledgerDelete(id) { if (id) db.prepare('DELETE FROM op_ledger WHERE id=?').run(id); }
 
-module.exports = { db, log, SECTIONS, BUILT, nowUtc, cairoDay, toDate, cairoToUtc, cairoDT, cairoHM, monthOf, round2, ledgerAdd, ledgerDelete };
+// العميل نفسه لما يأكد أو يلغي من واتساب (زي «موظف» في السجل والتقارير)
+const WA_USER = -1, WA_NAME = 'العميل (واتساب)';
+
+module.exports = { WA_USER, WA_NAME, db, log, SECTIONS, BUILT, nowUtc, cairoDay, toDate, cairoToUtc, cairoDT, cairoHM, monthOf, round2, ledgerAdd, ledgerDelete };
