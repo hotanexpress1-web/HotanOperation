@@ -3,6 +3,7 @@
 const settings = require('../settings');
 const { db, log, nowUtc, WA_USER } = require('./db');
 const G = require('../clients/greenapi');
+const { getState, setState } = require('../jobs/util');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS op_wa_msgs (
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS op_wa_msgs (
   answer TEXT, answer_at TEXT, in_id TEXT,    -- yes | no
   created_by INTEGER, created_at TEXT DEFAULT (datetime('now')), sent_at TEXT
 );
+CREATE TABLE IF NOT EXISTS op_wa_in (id TEXT PRIMARY KEY, at TEXT DEFAULT (datetime('now')));  -- ردود اتعالجت (من الـ webhook أو السحب)
 CREATE INDEX IF NOT EXISTS idx_op_wa_order ON op_wa_msgs (order_id, id);
 CREATE INDEX IF NOT EXISTS idx_op_wa_mid ON op_wa_msgs (message_id);
 CREATE INDEX IF NOT EXISTS idx_op_wa_status ON op_wa_msgs (status, id);
@@ -187,18 +189,26 @@ function answered(m, ans, inId) {
 // ───── الـ webhook ─────
 function incoming(p) {
   if (String(p?.instanceData?.idInstance ?? '') !== String(settings.get('wa_instance'))) return;
+  setState('wa_hook_at', String(Date.now()));
   if (p.typeWebhook === 'outgoingMessageStatus') return delivery(p);
   if (p.typeWebhook === 'stateInstanceChanged') {
     if (['notAuthorized', 'blocked', 'suspended', 'yellowCard'].includes(p.stateInstance)) tell(`⚠️ واتساب العملاء ${p.stateInstance === 'notAuthorized' ? 'اتفصل — ادخل Green API واعمل مسح QR تاني' : `موقوف مؤقتًا (${p.stateInstance})`}`);
     return;
   }
   if (p.typeWebhook !== 'incomingMessageReceived') return;
-  const d = p.messageData || {}, chat = String(p.senderData?.chatId || '');
+  handleIn(p);
+}
+// رسالة من عميل — من الـ webhook أو من سجل Green API. كل رسالة بتتعالج مرة واحدة
+function handleIn(p) {
+  const d = p.messageData || {};
+  let chat = String(p.senderData?.chatId || '');
+  if (/@lid$/.test(chat) && /@c\.us$/.test(p.senderData?.sender || '')) chat = p.senderData.sender;
   if (/@g\.us$/.test(chat)) return;
+  if (p.idMessage && !db.prepare('INSERT OR IGNORE INTO op_wa_in (id) VALUES (?)').run(String(p.idMessage)).changes) return;
   // شكل رد الزرار مختلف في التوثيق نفسه، فبنقبل كل الأشكال
   const b = d.templateButtonReplyMessage || d.interactiveButtonsResponse || d.interactiveButtonsReplyMessage || d.buttonsResponseMessage;
   const ans = b ? parse(b.selectedId || b.selectedButtonId) || parse(b.selectedDisplayText || b.selectedButtonText) : parse(d.textMessageData?.textMessage ?? d.extendedTextMessageData?.text);
-  if (!ans) return;
+  if (!ans) { if (b || /button/i.test(d.typeMessage || '')) log('warn', `واتساب: رد زرار مش مفهوم (${d.typeMessage})`); return; }
   const quoted = b?.stanzaId || d.quotedMessage?.stanzaId || d.extendedTextMessageData?.stanzaId;
   if (quoted) {
     const m = db.prepare("SELECT * FROM op_wa_msgs WHERE message_id=? AND kind IN ('confirm','test')").get(quoted);
@@ -208,7 +218,9 @@ function incoming(p) {
   }
   // من غير اقتباس: آخر رسالة مستنية رد من نفس الرقم
   const wait = db.prepare(`SELECT m.* FROM op_wa_msgs m LEFT JOIN op_orders o ON o.id=m.order_id WHERE m.chat_id=? AND m.kind IN ('confirm','test') AND m.status='sent' AND m.answer IS NULL AND m.sent_at>=datetime('now','-3 days')
-    AND (m.kind='test' OR o.status IN ('new','no_answer','closed')) ORDER BY m.id DESC`).all(chat);
+    AND (m.kind='test' OR o.status IN ('new','no_answer','closed')) ORDER BY m.id DESC`).all(chat)
+    // رسالة قديمة من قبل ما نسأله مش رد (الساعة ممكن تفرق ثواني)
+    .filter((m) => !p.timestamp || p.timestamp * 1000 >= Date.parse(m.sent_at.replace(' ', 'T') + 'Z') - 10000);
   if (!wait.length) return;
   if (new Set(wait.map((m) => m.order_id)).size > 1) return void reply(chat, null, 'عندك أكتر من أوردر 🙏\nاعمل «رد» (Reply) على رسالة الأوردر اللي تقصده وابعت 1 للتأكيد أو 2 للإلغاء.');
   answered(wait[0], ans, p.idMessage);
@@ -235,7 +247,52 @@ async function connect({ force = false } = {}) {
   const cur = await G.getSettings();
   if (cur.webhookUrl && cur.webhookUrl !== url && !force) return { other: cur.webhookUrl };
   await G.setWebhook();
+  link(true, 'الردود متوصلة');
   return { ok: true, message: 'الواتساب متوصل ✅ — استنى 5 دقايق وابعت رسالة تجربة' };
 }
 
-module.exports = { MODES, mode, onNewOrder, askConfirm, sendTest, pump, incoming, stateOf, connect, ready: G.ready };
+// ───── الردود لازم توصل: بنراجع الربط لوحدنا، وبنسحب الردود لو اللحظي واقف ─────
+const link = (ok, msg) => setState('wa_link', JSON.stringify({ ok, msg }));
+function linkState() { try { return G.ready() ? JSON.parse(getState('wa_link') || 'null') : null; } catch { return null; } }
+let toldLink = '';
+async function ensureLink() {
+  if (!G.ready()) return;
+  try {
+    const url = G.webhookUrl();
+    if (!url) return link(false, 'لينك السيرفر (PUBLIC_URL) مش متسجل');
+    const st = await G.state();
+    if (st !== 'authorized') { const m = st === 'notAuthorized' ? 'الواتساب مش متربوط على Green API — امسح الـ QR تاني' : `حالة الواتساب على Green API: ${st}`; link(false, m); if (toldLink !== m) { toldLink = m; tell(`⚠️ واتساب العملاء: ${m}`); } return; }
+    const c = await G.getSettings();
+    if (c.webhookUrl && c.webhookUrl !== url) return link(false, 'الردود بتروح لسيستم تاني — دوس «احفظ ووصّل» في الإعدادات وحوّلها هنا');
+    // setSettings بيعمل restart للواتساب هناك، فمبتتبعتش إلا لو فيه حاجة ناقصة
+    if (c.webhookUrl !== url || !G.verify(c.webhookUrlToken) || c.incomingWebhook !== 'yes' || c.outgoingWebhook !== 'yes') {
+      if (Date.now() - Number(getState('wa_set_at') || 0) < 15 * 60000) return;
+      setState('wa_set_at', String(Date.now()));
+      await G.setWebhook();
+      log('info', 'واتساب: ربط الردود اتظبط لوحده');
+    }
+    toldLink = ''; link(true, 'الردود متوصلة');
+  } catch (e) { link(false, e.message); }
+}
+// سجل Green API ← نفس شكل الـ webhook
+const asHook = (e) => ({ idMessage: e.idMessage, timestamp: e.timestamp, senderData: { chatId: e.chatId, sender: e.senderId }, messageData: {
+  typeMessage: e.typeMessage, templateButtonReplyMessage: e.templateButtonReplyMessage || e.templateButtonsReplyMessage || e.interactiveButtonsResponse || e.interactiveButtonsReplyMessage || e.buttonsResponseMessage,
+  textMessageData: e.textMessage ? { textMessage: e.textMessage } : undefined, extendedTextMessageData: e.extendedTextMessage || e.extendedTextMessageData, quotedMessage: e.quotedMessage } });
+let pulling = false;
+async function pullReplies() {
+  if (pulling || !G.ready()) return 0;
+  const w = db.prepare("SELECT MIN(sent_at) t FROM op_wa_msgs WHERE kind IN ('confirm','test') AND status='sent' AND answer IS NULL AND sent_at>=datetime('now','-3 days')").get().t;
+  if (!w) return 0;
+  pulling = true;
+  try {
+    const since = Date.parse(w.replace(' ', 'T') + 'Z'), rows = await G.incomingLog(Math.min(4320, Math.ceil((Date.now() - since) / 60000) + 2));
+    if (!Array.isArray(rows)) return 0;
+    // الأقدم الأول، وأي حاجة قبل أول رسالة مستنية ملهاش لازمة
+    for (const e of rows.filter((x) => x.timestamp * 1000 >= since - 10000).sort((a, b) => a.timestamp - b.timestamp)) {
+      try { handleIn(asHook(e)); } catch (er) { log('error', 'واتساب — رد عميل: ' + er.message); }
+    }
+    return rows.length;
+  } finally { pulling = false; }
+}
+
+module.exports = { ensureLink, linkState, pullReplies, MODES, mode, onNewOrder, askConfirm, sendTest, pump, incoming, stateOf, connect, ready: G.ready };

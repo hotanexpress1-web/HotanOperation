@@ -205,7 +205,7 @@ router.post('/api/invoices/:id/cancel', wrap((req) => { need(req, 'invoices'); c
 router.get('/api/confirm', wrap((req) => {
   need(req, 'confirm');
   const r = orders.confirmList(req.query);
-  return { ...r, wa_ready: wa.ready(), rows: r.rows.map((o) => ({ ...o, wa: wa.stateOf(o.id), by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
+  return { ...r, wa_ready: wa.ready(), wa_link: wa.linkState(), rows: r.rows.map((o) => ({ ...o, wa: wa.stateOf(o.id), by: o.status_at ? nameOf(o.status_by) : null, can_undo: orders.canUndo(req.user, o) })) };
 }));
 router.post('/api/confirm/:id/status', wrap((req) => {
   need(req, 'confirm');
@@ -293,10 +293,13 @@ router.post('/api/settings', wrap((req) => {
   if (b.wa_token && !/^(••••|[\w-]+$)/.test(String(b.wa_token).trim())) throw new Error('الـ apiTokenInstance مش مظبوط — انسخه تاني من Green API');
   if ('wa_new' in b && !wa.MODES.includes(b.wa_new)) throw new Error('اختار رسالة الأوردر الجديد');
   settings.setMany(Object.fromEntries(Object.entries(b).filter(([k]) => SET_KEYS.includes(k)).map(([k, v]) => [k, k === 'op_follow_alert_time' && !v ? '-' : v])));
+  // الردود بتتوصل لوحدها مع الحفظ
+  if (b.wa_token || b.wa_instance || b.wa_api_url) wa.ensureLink();
   return { ok: true, message: 'اتحفظ ✅' };
 }));
 
 // واتساب العملاء (Green API)
+router.get('/api/whatsapp/status', wrap(async (req) => { adminOnly(req); await wa.ensureLink(); return { link: wa.linkState() }; }));
 router.post('/api/whatsapp/connect', wrap((req) => { adminOnly(req); return wa.connect({ force: req.body?.force === true }); }));
 router.post('/api/whatsapp/test', wrap((req) => { adminOnly(req); if (!wa.ready()) throw new Error('احفظ بيانات Green API الأول'); wa.sendTest(req.user, req.body?.phone); return { ok: true, message: 'رسالة التجربة في الطريق 📲 — دوس على زرار فيها، والمفروض يوصلك رد' }; }));
 

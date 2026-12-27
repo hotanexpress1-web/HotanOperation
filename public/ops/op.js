@@ -528,6 +528,7 @@ async function loadSettings() {
   loadLogo().catch((e) => toast(e.message, true));
   const s = await api('/settings');
   for (const [k, v] of Object.entries(s)) { const el = $(`#setForm [name="${k}"]`); if (el) el.value = v; }
+  api('/whatsapp/status').then((r) => { $('#waState').textContent = r.link ? `${r.link.ok ? '✅' : '⚠️'} ${r.link.msg}` : ''; }).catch(() => {});
 }
 $('#setForm').addEventListener('submit', (e) => { e.preventDefault(); act(e.submitter, () => api('/settings', { body: formVals(e.target) })).then((r) => r && loadSettings()); });
 // واتساب العملاء: يحفظ البيانات وبعدين يوصّل

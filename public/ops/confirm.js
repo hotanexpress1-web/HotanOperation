@@ -13,6 +13,7 @@ async function loadConfirm(more = false) {
   const r = await api('/confirm?' + new URLSearchParams({ view: KV, branch: $('#kBranch').value, gov, q: $('#kSearch').value.trim(), offset: more ? KROWS.length : 0 }));
   if (seq !== kSeq) return;
   kWa = r.wa_ready;
+  $('#kWaBad').classList.toggle('hidden', !r.wa_link || r.wa_link.ok); $('#kWaBad').textContent = r.wa_link && !r.wa_link.ok ? `⚠️ ردود الواتساب مش بتوصل: ${r.wa_link.msg}` : '';
   KROWS = more ? [...KROWS, ...r.rows.filter((x) => !KROWS.some((y) => y.id === x.id))] : r.rows;
   $('#kHint').textContent = `«لا يرد» و«مغلق» بيرجعوا هنا بعد ${num(r.recall_hours, 1)} ساعة`;
   $('#kViews').innerHTML = KVIEWS.map(([k, t]) => `<button data-v="${k}" class="${k === KV ? 'on' : ''}">${t} <i>${num(r.counts[k])}</i></button>`).join('');
