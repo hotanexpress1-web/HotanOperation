@@ -971,6 +971,11 @@
   // الجملة كلها زي ما هي بعلاماتها (من غير الإيموجي والنقط اللي على الأطراف). {x} = أي حاجة متغيرة: رقم أو اسم
   // الأفضل لأي نص جديد: الترجمة بتطلع طبيعية، مش كلمة كلمة
   var W = {
+    "بيمسح": "Deleting",
+    "الصورة دي على صفحة Shopify، وهتتشال من هناك كمان. تمسحها": "This image is on the Shopify page and will be removed there too. Delete it",
+    "متمسحتش": "Not deleted",
+    "مش لاقي فاتورة": "Can't find an invoice for",
+    "الصورة دي اتمسحت أو مش متولدة": "This image was deleted or wasn't generated",
     "هيتعمل {x} كريتف جديد": "{x} new creatives will be made",
     "{x} قرار مستني موافقتك": "{x} decisions awaiting your approval",
     "{x} شغالة · {x} واقفة": "{x} live · {x} paused",
