@@ -345,6 +345,7 @@ function mountWorker(app) {
   };
   const w = (fn) => async (q, r) => { try { r.json(await fn(q) ?? {}); } catch (e) { r.status(e.http || 400).json({ error: e.message }); } };
   app.use('/worker', key);
+  require('./dups').mountWorker(app, w); // بصمات ملفات البنك في وقت فراغ السيرفر
   app.get('/worker/ping', w(() => ({ ok: true })));
   app.post('/worker/hello', w((q) => {
     const x = q.body || {}; setKv('stat', JSON.stringify({ free: Number(x.free) || 0, total: Number(x.total) || 0 }));

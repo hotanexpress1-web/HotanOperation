@@ -2091,9 +2091,11 @@ $$('.js-logout').forEach((b) => b.addEventListener('click', async () => {
 }));
 
 // ───── logs ─────
+// السجل مكتوب عربي: في الإنجليزي بيتترجم لو السطر كله معروف، غير كده بيفضل زي ما هو بدل ما يبقى نص ونص
+const logText = (m) => { const t = window.HX_T ? HX_T(m) : m; return /[\u0600-\u06ff]/.test(String(t).replace(/“[^”]*”/g, '')) ? m : t; };
 async function loadLogs() {
   const list = await api('/logs');
-  $('#logs').innerHTML = list.map((l) => `<div class="log ${l.level}"><time>${esc(l.created_at)}</time><span>${esc(l.msg)}</span></div>`).join('') || '<div class="empty">فاضي</div>';
+  $('#logs').innerHTML = list.map((l) => `<div class="log ${l.level}"><time>${esc(l.created_at)}</time><span translate="no">${esc(logText(l.msg))}</span></div>`).join('') || '<div class="empty">فاضي</div>';
 }
 
 // ───── boot ─────

@@ -276,7 +276,7 @@ function settle(user, id, { ids, received, note, day }) {
 function unsettle(user, id) {
   const s = db.prepare('SELECT * FROM op_settlements WHERE id=?').get(Number(id));
   if (!s) throw new Error('التقفيل مش موجود');
-  if (db.prepare('SELECT 1 FROM op_orders WHERE settlement_id=? AND ret_at IS NOT NULL').get(s.id)) throw new Error('فيه بضاعة من التقفيل ده اترجعت المخزون — مينفعش يتلغي');
+  if (db.prepare('SELECT 1 FROM op_orders WHERE settlement_id=? AND ret_at IS NOT NULL').get(s.id)) throw new Error('فيه بضاعة من التقفيل ده اترجعت المخزون — مينفعش يتلغى');
   db.transaction(() => {
     for (const o of db.prepare('SELECT id FROM op_orders WHERE settlement_id=?').all(s.id)) orders.event(o.id, user.id, `اتلغى التقفيل ${s.id}`);
     db.prepare('UPDATE op_orders SET settlement_id=NULL, ship_fee=NULL, ret_expected=0 WHERE settlement_id=?').run(s.id);

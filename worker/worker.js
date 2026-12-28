@@ -348,6 +348,41 @@ function sweep(all) {
 }
 const disk = () => { const s = fs.statfsSync(ROOT); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; };
 
+// ───── بصمة صور وفيديوهات البنك (لاقتراحات الدمج في اللوحة) — في وقت الفراغ بس ─────
+// صورة = لقطة 16×16، فيديو = 3 لقطات على 20% و50% و80% من مدته
+async function print(m, dir) {
+  const f = path.join(dir, Number(m.id) + m.ext), raw = f + '.raw', vid = m.kind === 'video';
+  let sent;
+  try {
+    if (!(vid ? VID : IMG).has(m.ext)) throw new Error('نوع الملف');
+    await download(`/fp/${Number(m.id)}`, f);
+    const dur = vid ? (await probe(f)).dur : 0, out = [];
+    if (vid && !(dur > 0)) throw new Error('مدة الفيديو مش معروفة');
+    for (const k of vid ? [0.2, 0.5, 0.8] : [0]) {
+      await ff([...(vid ? ['-ss', (dur * k).toFixed(2)] : []), '-threads', '1', '-i', f, '-an', '-frames:v', '1', '-vf', 'scale=16:16:flags=area,format=rgb24', '-f', 'rawvideo', raw], { ms: 120000 });
+      const b = fs.readFileSync(raw); if (b.length !== 768) throw new Error('لقطة ناقصة'); out.push(b);
+    }
+    sent = { id: m.id, file: m.file, dur, frames: Buffer.concat(out).toString('base64') };
+  } catch (e) {
+    if (e.code === 404) return; // اتمسح أو اتغير
+    if (e.code || ['TimeoutError', 'TypeError', 'AbortError'].includes(e.name)) throw e; // النت أو اللوحة: يتعاد بعدين
+    sent = { id: m.id, file: m.file, err: e.message };
+  } finally { fs.rmSync(f, { force: true }); fs.rmSync(raw, { force: true }); }
+  await call('/fp', sent);
+}
+async function idle(ms) {
+  const end = Date.now() + ms, dir = path.join(ROOT, 'fp');
+  try {
+    while (Date.now() < end && disk().free > 2 * 1024 ** 3) {
+      const { files } = await call('/fp/next'); if (!files.length) break;
+      fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+      const two = async () => { while (files.length) await print(files.shift(), dir); };
+      await Promise.all([two(), two()]);
+    }
+  } catch (e) { say('بصمات البنك:', e.message); }
+  await wait(Math.max(1000, end - Date.now()));
+}
+
 async function main() {
   if (!URL_ || !TOKEN) throw new Error('PANEL_URL و PANEL_TOKEN ناقصين');
   fs.mkdirSync(JOBS, { recursive: true }); fs.rmSync(BUSY, { force: true });
@@ -374,7 +409,7 @@ async function main() {
       else if (job) await retry(() => call(`/jobs/${job.id}/fail`, { error: e.message })).catch(() => {});
     }
     if (once) return;
-    await wait(pause);
+    await idle(pause);
   }
 }
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exit(1); });

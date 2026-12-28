@@ -77,6 +77,7 @@ CREATE INDEX IF NOT EXISTS idx_bank_cmt ON bank_comments (bank_id, resolved_at);
 
 const montage = require('./montage'); // بعد الجداول: بيضيف أعمدة لـ bank_media (review: فيديو مونتاج مستني الموافقة)
 if (!db.prepare('PRAGMA table_info(bank_products)').all().some((c) => c.name === 'prev_ids')) db.exec('ALTER TABLE bank_products ADD COLUMN prev_ids TEXT'); // المنتجات القديمة (في السلة) اللي اتعمل بعدها درافت جديد — علشان أرقامها تفضل باينة
+const dups = require('./dups'); // اقتراحات الدمج: merged_into (المدموج مستخبي) و dup_of
 const json = (s, d = []) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const str = (s, n) => String(s ?? '').slice(0, n);
 const latin = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
@@ -87,7 +88,7 @@ const freeBytes = () => { try { const s = fs.statfsSync(DATA_DIR); return s.bava
 // me: مين اللي فاتح — { admin } أو { uid, name }. الأدمن يمسح أي إضافة، والموظف اللي ضافه هو بس
 const mayDel = (m, me) => !!m.added_by && (!me || me.admin || (m.added_uid != null ? m.added_uid === me.uid : m.added_by === me.name));
 const withOwn = (rows, me) => rows.map(({ added_uid, ...m }) => ({ ...m, own: mayDel({ ...m, added_uid }, me) }));
-const get = (id) => { const r = db.prepare('SELECT * FROM bank_products WHERE id=?').get(Number(id)); if (!r) throw new Error('المنتج مش موجود في البنك'); return r; };
+const get = (id) => { const r = db.prepare('SELECT * FROM bank_products WHERE id=?').get(Number(id)); if (!r) throw new Error('المنتج مش موجود في البنك'); if (r.merged_into) throw new Error('المنتج ده اتدمج في منتج تاني — حدّث الصفحة'); return r; };
 
 // وصف المنتج من بوست المورد — من غير سطور الأسعار والكراتين والأرقام واللينكات والأكواد واسم المورد (العميل ميشوفش سعر الجملة)
 function cleanText(text, source) {
@@ -125,6 +126,7 @@ function mergeInto(cur, o) {
   db.prepare('UPDATE bank_products SET name_edited=?, sell_price=?, final_price=?, category=?, sizes=?, colors=?, description=?, edited_by=?, edited_at=?, done_by=?, done_at=?, note=?, creative_notes=? WHERE id=?')
     .run(cur.name_edited, cur.sell_price, cur.final_price, cur.category, cur.sizes, cur.colors, cur.description, cur.edited_by, cur.edited_at, cur.done_by, cur.done_at, cur.note, cur.creative_notes, cur.id);
   db.prepare('UPDATE bank_media SET bank_id=? WHERE bank_id=?').run(cur.id, o.id);
+  db.prepare('UPDATE bank_products SET merged_into=? WHERE merged_into=? AND id<>?').run(cur.id, o.id, cur.id);
   db.prepare('DELETE FROM bank_products WHERE id=?').run(o.id);
 }
 
@@ -139,7 +141,7 @@ const finish = db.transaction((source, refs, keys) => {
     const mid = parseInt(m.key, 10);
     if (mid >= from && mid <= to && !K.has(m.key)) { hide.run(m.id); hidden++; }
   }
-  for (const r of db.prepare("SELECT id, ref FROM bank_products WHERE source=? AND ref BETWEEN ? AND ? AND status='new' AND product_id IS NULL AND edited_at IS NULL").all(source, from, to)) {
+  for (const r of db.prepare("SELECT id, ref FROM bank_products WHERE source=? AND ref BETWEEN ? AND ? AND status='new' AND product_id IS NULL AND edited_at IS NULL AND merged_into IS NULL AND NOT EXISTS (SELECT 1 FROM bank_products k WHERE k.merged_into=bank_products.id)").all(source, from, to)) {
     if (R.has(r.ref)) continue;
     const files = db.prepare('SELECT file, thumb FROM bank_media WHERE bank_id=?').all(r.id);
     db.prepare('DELETE FROM bank_media WHERE bank_id=?').run(r.id);
@@ -158,15 +160,19 @@ const importRows = db.transaction((source, rows) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const upd = db.prepare(`UPDATE bank_products SET ref=?, name=?, no_name=?, variant=?, code=?, cost=?, cost_min=?, prices=?, posts=?, posts_n=?, last_seen=?, price_date=?, search=? WHERE id=?`);
   const med = db.prepare(`INSERT INTO bank_media (bank_id, source, key, kind, ord) VALUES (?,?,?,?,?)
-    ON CONFLICT(source, key) DO UPDATE SET bank_id=excluded.bank_id, kind=excluded.kind, ord=excluded.ord, gone=0 RETURNING id, file, thumb`);
+    ON CONFLICT(source, key) DO UPDATE SET bank_id=excluded.bank_id, kind=excluded.kind, ord=excluded.ord, gone=(dup_of IS NOT NULL) RETURNING id, file, thumb`);
   for (const r of rows) {
     const ref = Number(r.ref);
     if (!Number.isSafeInteger(ref) || !r.name) continue;
     // نفس المنتج من رفع قديم: رقم سجله القديم بيبقى واحد من بوستات السجل الجديد
     const old = [...new Set([ref, ...(r.ids || []).map(Number)])].map((i) => byRef.get(source, i)).filter(Boolean)
       .sort((a, b) => rank(b) - rank(a) || (b.ref === ref) - (a.ref === ref));
-    const cur = old[0];
-    if (cur) for (const o of old.slice(1)) if (!o.product_id) mergeInto(cur, o); // سجلات اتدمجت في الكتالوج الجديد
+    let cur = old[0];
+    if (cur) for (let o of old.slice(1)) if (!o.product_id) { // سجلات اتدمجت في الكتالوج الجديد
+      let to = dups.root(cur);
+      if (to.id === o.id) { if (cur.product_id) continue; [cur, o] = [o, cur]; to = cur; } // الأساسي ميتمسحش لحساب المدموج فيه
+      mergeInto(to.id === cur.id ? cur : to, o);
+    }
     const main = (r.prices || []).filter((p) => p.main && Number(p.price) > 0);
     // «سعر الدستة» = سعر الـ 12 قطعة مع بعض
     const unit = main.map((p) => +(p.basis === 'سعر الدستة' ? p.price / 12 : p.price).toFixed(2));
@@ -182,11 +188,13 @@ const importRows = db.transaction((source, rows) => {
     if (cur) {
       upd.run(...tail, cur.id); id = cur.id; out.updated++;
     } else { id = Number(ins.run(source, ...tail).lastInsertRowid); out.added++; }
+    const home = cur?.merged_into ? dups.root(cur).id : id; // المدموج: صوره عند الأساسي
     (r.media || []).slice(0, 100).forEach((m, i) => {
-      const x = med.get(id, source, str(m.key, 200), m.kind === 'image' ? 'image' : 'video', i);
+      const x = med.get(home, source, str(m.key, 200), m.kind === 'image' ? 'image' : 'video', i);
       out.media.push({ id: x.id, key: m.key, file: !!x.file, thumb: !!x.thumb });
     });
   }
+  dups.afterImport();
   return out;
 });
 
@@ -231,12 +239,12 @@ const OPEN = 'EXISTS (SELECT 1 FROM bank_comments c WHERE c.bank_id=b.id AND c.r
 const SORTS = { vids: `${VID} IS NULL, ${VID} DESC, b.last_seen DESC, b.id DESC`, cmt: `NOT ${OPEN}, b.last_seen DESC, b.id DESC`, recent: 'b.last_seen DESC, b.id DESC', cheap: 'b.cost IS NULL, b.cost, b.id', dear: 'b.cost IS NULL, b.cost DESC, b.id', repeat: 'b.posts_n DESC, b.last_seen DESC, b.id' };
 
 function where(q, withTab = true) {
-  const w = [], a = [];
+  const w = ['b.merged_into IS NULL'], a = [];
   if (withTab) {
     if (q.tab === 'moved') w.push('p.id IS NOT NULL');
     else if (STATUSES.includes(q.tab)) { w.push('p.id IS NULL AND b.status=?'); a.push(q.tab); }
   }
-  for (const t of normal(str(q.q, 100)).split(/\s+/).filter(Boolean)) { w.push("b.search LIKE ? ESCAPE '\\'"); a.push('%' + t.replace(/[\\%_]/g, '\\$&') + '%'); }
+  for (const t of normal(str(q.q, 100)).split(/\s+/).filter(Boolean)) { const like = '%' + t.replace(/[\\%_]/g, '\\$&') + '%'; w.push("(b.search LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM bank_products k WHERE k.merged_into=b.id AND k.search LIKE ? ESCAPE '\\'))"); a.push(like, like); }
   const min = toNum(q.min), max = toNum(q.max);
   if (min != null) { w.push('b.cost>=?'); a.push(min); }
   if (max != null) { w.push('b.cost<=?'); a.push(max); }
@@ -290,7 +298,8 @@ function list(q, staff, nocost, me) {
   for (const r of db.prepare(`SELECT CASE WHEN p.id IS NOT NULL THEN 'moved' ELSE b.status END t, COUNT(*) n ${FROM}${g.sql} GROUP BY 1`).all(...g.a)) tabs[r.t] = r.n;
   return {
     offset, page: PAGE, tabs, total: tab === 'all' ? Object.values(tabs).reduce((x, y) => x + y, 0) : tabs[tab],
-    ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products').get(),
+    ...db.prepare('SELECT COUNT(*) bank, COUNT(done_at) done FROM bank_products WHERE merged_into IS NULL').get(),
+    dups: staff ? null : dups.count(),
     cats: catList(),
     catN: (() => { const h = where({ ...q, tab, cat: '' }); return Object.fromEntries(db.prepare(`SELECT b.category c, COUNT(*) n ${FROM}${h.sql}${h.sql ? ' AND' : ' WHERE'} b.category IS NOT NULL GROUP BY 1`).all(...h.a).map((x) => [x.c, x.n])); })(),
     nocost: !!nocost,
@@ -318,7 +327,7 @@ function detail(id, staff, nocost, me) {
 const setStatus = db.transaction((ids, status) => {
   if (!STATUSES.includes(status)) throw new Error('حالة غير معروفة');
   if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw new Error('اختار منتج واحد على الأقل');
-  const u = db.prepare('UPDATE bank_products SET status=? WHERE id=?');
+  const u = db.prepare('UPDATE bank_products SET status=? WHERE id=? AND merged_into IS NULL');
   let n = 0;
   for (const id of ids) n += u.run(status, Number(id)).changes;
   montage.onStatus(ids, status);
@@ -499,6 +508,7 @@ function resolveComment(cid, who) {
   return { ok: true, message: '✅ الكومنت اتحل' };
 }
 function mount(app, { wrap, createProduct }) {
+  dups.mount(app, { wrap }); // قبل /api/bank/:id
   app.post('/api/bank/:id/comments', wrap((req) => addComment(req.params.id, body(req).text, 'الأدمن')));
   app.post('/api/bank/comments/:cid/resolve', wrap((req) => resolveComment(req.params.cid, 'الأدمن')));
   app.get('/api/bank', wrap((req) => list(req.query)));
@@ -550,5 +560,6 @@ function mountStaff(router, { wrap, need }) {
   router.post('/api/bank/comments/:cid/resolve', staff((req) => resolveComment(req.params.cid, req.user.name)));
 }
 
+dups.init({ get, composed, searchOf, cleanText, normal });
 try { autoCats(); } catch (e) { log('error', 'بنك المنتجات — تصنيف أوتوماتيك: ' + e.message); }
 module.exports = { mount, mountStaff, DIR, forMontage };

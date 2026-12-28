@@ -10,7 +10,7 @@
     </div>
     <div id="bkUp" class="bk-up hidden" role="status"><div class="bk-up-row"><b id="bkUpT"></b><button class="btn small ghost" id="bkStop">وقّف</button></div><div class="bk-track"><i id="bkBar"></i></div><small class="muted" id="bkUpS"></small></div>
     <div class="seg bk-tabs" id="bkTabs">
-      <button data-v="new" class="on">لسه <small></small></button><button data-v="yes">✅ هنجربه <small></small></button><button data-v="later">⏳ بعدين <small></small></button><button data-v="no">❌ لأ <small></small></button><button data-v="wrong">⚠️ غلط <small></small></button><button data-v="moved">🚀 اتنقل <small></small></button>
+      <button data-v="new" class="on">لسه <small></small></button><button data-v="yes">✅ هنجربه <small></small></button><button data-v="later">⏳ بعدين <small></small></button><button data-v="no">❌ لأ <small></small></button><button data-v="wrong">⚠️ غلط <small></small></button><button data-v="moved">🚀 اتنقل <small></small></button>${STAFF ? '' : '<button data-v="dups">🔗 اقتراحات الدمج <small></small></button>'}
     </div>
     <form id="bkFilters" class="bk-filters">
       <input name="q" type="search" placeholder="دوّر بالاسم أو الكود أو رقم السجل…" aria-label="بحث">
@@ -24,6 +24,7 @@
     </form>
     <div id="bkChips" class="bk-chips" role="group" aria-label="الأقسام"></div>
     <div id="bkList" class="bk-grid"></div>
+    <div id="bkDups" class="hidden"></div>
     <input type="file" id="bkCardF" class="hidden" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mov,.mp4">
     <div class="bk-foot hidden" id="bkFoot"><button class="btn" id="bkPrev">السابق</button><span class="muted" id="bkPos"></span><button class="btn" id="bkNext">التالي</button><button class="btn danger" id="bkRest"></button></div>`;
   document.body.insertAdjacentHTML('beforeend', `<dialog id="bankDialog" class="dlg bk-dlg"><form method="dialog" class="dlg-form" id="bankForm">
@@ -77,6 +78,10 @@
     return q;
   }
   async function load() {
+    const D = BK.tab === 'dups';
+    for (const x of ['#bkFilters', '#bkChips', '#bkList', '#bkFoot']) $(x).classList.toggle('hidden', D || (x === '#bkFoot' && !BK.rows.length));
+    $('#bkDups').classList.toggle('hidden', !D);
+    if (D) return loadDups();
     const n = ++BK.seq, list = $('#bkList');
     BK.loading = true; stopPoster(); // النت كله للقايمة الأول
     list.classList.add('busy'); list.setAttribute('aria-busy', 'true');
@@ -85,7 +90,7 @@
     finally { if (n === BK.seq) { BK.loading = false; list.classList.remove('busy'); list.removeAttribute('aria-busy'); pump(); } }
     if (n !== BK.seq) return; // فلتر أحدث سبق الرد ده
     if (!r.rows.length && r.offset && r.total) { BK.offset = Math.max(0, r.offset - r.page); return load(); }
-    Object.assign(BK, { rows: r.rows, total: r.total, tabs: r.tabs, page: r.page, bank: r.bank, done: r.done, cats: r.cats, catN: r.catN || {}, nocost: r.nocost });
+    Object.assign(BK, { rows: r.rows, total: r.total, tabs: { ...r.tabs, dups: r.dups }, page: r.page, bank: r.bank, done: r.done, cats: r.cats, catN: r.catN || {}, nocost: r.nocost });
     const f = $('#bkFilters');
     for (const x of [f.min, f.max, f.sort.querySelector('[value=cheap]'), f.sort.querySelector('[value=dear]')]) x.hidden = r.nocost;
     render(); remember();
@@ -96,7 +101,7 @@
   function remember() {
     const f = $('#bkFilters');
     hxKeep.set('bank', { tab: BK.tab, offset: BK.offset, f: Object.fromEntries(FK.map((k) => [k, f[k].value])) });
-    hxKeep.bar($('#bkFilters').closest('[data-page]'), FK.some((k) => k !== 'sort' && f[k].value !== (FD[k] || '')), () => { for (const k of FK) f[k].value = FD[k] || ''; BK.offset = 0; load().catch(fail); });
+    hxKeep.bar($('#bkFilters').closest('[data-page]'), BK.tab !== 'dups' && FK.some((k) => k !== 'sort' && f[k].value !== (FD[k] || '')), () => { for (const k of FK) f[k].value = FD[k] || ''; BK.offset = 0; load().catch(fail); });
   }
   function recall() {
     back = true;
@@ -173,7 +178,7 @@
       const fd = new FormData(); fd.append('thumb', await snap(el.dataset.file), 'thumb.jpg');
       const { thumb: t } = await api(`/bank/media/${id}/thumb`, { body: fd });
       if (!t) throw new Error('gone');
-      for (const m of [...BK.rows.flatMap((r) => r.media), ...(BK.cur?.media || []), ...BX.media]) if (String(m.id) === id) m.thumb = t;
+      for (const m of [...BK.rows.flatMap((r) => r.media), ...DP.groups.flatMap((g) => g.items.flatMap((x) => x.media)), ...(BK.cur?.media || []), ...BX.media]) if (String(m.id) === id) m.thumb = t;
       $$(`[data-poster="${id}"]`).forEach((x) => { const im = new Image(); im.alt = ''; im.src = src(t); x.replaceWith(im); });
     } catch (e) { if (e.message !== 'stop') PS.bad.add(id); } // فيديو المتصفح مش بيقراه: يفضل مكتوب «فيديو»
     finally { PS.on = false; }
@@ -276,6 +281,82 @@
     watch($('#bkList'));
     foot();
   }
+  // ═════ 🔗 اقتراحات الدمج: نفس المنتج نازل أكتر من مرة بنفس الصور أو الفيديوهات (السيرفر: src/jobs/dups.js) ═════
+  const DP = { v: 'sure', offset: 0, groups: [], at: 0 };
+  const WHY = { names: 'نفس الصور بس ليهم اسمين مختلفين', part: 'جزء بس من الصور مشترك — ممكن يبقوا لونين أو مقاسين', near: 'الصور شبه بعض مش نفسها — ممكن لون تاني', wide: 'الصورة المشتركة نازلة مع منتجات كتير' };
+  const DF = [['name', 'الاسم'], ['cost', 'التكلفة'], ['sell_price', 'سعر البيع المقترح'], ['final_price', 'السعر النهائي']];
+  async function loadDups() {
+    const n = ++BK.seq; stopPoster();
+    const r = await api('/bank/dups?' + new URLSearchParams({ v: DP.v, offset: DP.offset }));
+    if (n !== BK.seq) return;
+    const all = r.n.sure + r.n.maybe;
+    if (r.offset && r.offset >= r.total) { DP.offset = Math.max(0, r.offset - r.page); return loadDups(); }
+    Object.assign(DP, { groups: r.groups || [], total: r.total, page: r.page, at: Date.now() });
+    if (!BK.tabs) BK.tabs = {}; BK.tabs.dups = all;
+    $$('#bkTabs button').forEach((b) => { b.classList.toggle('on', b.dataset.v === 'dups'); if (BK.tabs[b.dataset.v] != null) $('small', b).textContent = num(BK.tabs[b.dataset.v]); });
+    { const bar = $('#bkTabs'), on = $('.on', bar); if (on && bar.scrollWidth > bar.clientWidth) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } // الموبايل: التاب المفتوح يبقى باين
+    const g = r.progress, left = g.total - g.done, shown = r.log || r.groups;
+    $('#bkDups').innerHTML = `<div class="dp-top"><p class="muted">منتجات نازلة أكتر من مرة بنفس الصور أو الفيديوهات. مفيش حاجة بتتدمج غير لما تدوس، وأي دمج يرجع من «اللي قررته».</p>
+        <div id="dpProg">${progHtml(g, left)}</div>
+        <div class="seg" id="dpTabs">${[['sure', '✅ متطابق'], ['maybe', '👀 محتاج عينك'], ['done', '🗂 اللي قررته']].map(([v, t]) => `<button type="button" data-dv="${v}" class="${v === r.v ? 'on' : ''}">${t} <small>${num(r.n[v])}</small></button>`).join('')}</div></div>
+      ${r.log ? r.log.map(logHtml).join('') : r.groups.map(groupHtml).join('')}
+      ${shown.length ? `<div class="bk-foot"><button type="button" class="btn" data-dgo="-1"${r.offset ? '' : ' disabled'}>السابق</button><span class="muted">${num(r.offset + 1)} – ${num(r.offset + shown.length)} من ${num(r.total)}</span><button type="button" class="btn" data-dgo="1"${r.offset + shown.length < r.total ? '' : ' disabled'}>التالي</button></div>`
+        : `<div class="empty">${r.v === 'done' ? 'لسه مقررتش حاجة' : left ? 'لسه بيراجع الصور والفيديوهات — الاقتراحات هتظهر هنا أول بأول' : 'مفيش اقتراحات هنا'}</div>`}`;
+    watch($('#bkDups')); remember();
+  }
+  const progHtml = (g, left) => (left > 0 ? `<div class="bk-up"><div class="bk-up-row"><b>${g.online ? '🔍 بيراجع الصور والفيديوهات' : '⚠️ سيرفر المونتاج مش بيرد — المراجعة بالشكل واقفة'}</b><span class="muted">${num(g.done)} من ${num(g.total)}</span></div><div class="bk-track"><i style="width:${100 * g.done / g.total}%"></i></div><small class="muted">${g.online ? 'بيشتغل لوحده في وقت فراغ سيرفر المونتاج — تقدر تقفل الصفحة' : 'اللي ظاهر دلوقتي الملفات المتطابقة بالحرف بس، والباقي هيكمّل لوحده لما السيرفر يرجع'}</small></div>`
+    : g.total ? `<p class="muted">✔️ اتراجع ${num(g.total)} صورة وفيديو${g.bad ? ` · ${num(g.bad)} ملف متقراش` : ''}</p>` : '');
+  function logHtml(l) {
+    const one = (x) => `<b translate="no">${esc(x.name || 'من غير اسم')}</b> <small class="muted">رقم ${x.ref}</small>`;
+    return `<div class="dp-log" data-log="${l.id}"><div>${l.kind === 'merge' ? `🔗 ${l.keep ? one(l.keep) : ''} <span>اتدمج فيه</span> ` : '❌ <span>مش نفس المنتج</span>: '}${l.items.map(one).join(' · ')}<small class="muted"> · ${when(l.at)}</small></div><button type="button" class="btn small" data-dundo>↩️ رجّع</button></div>`;
+  }
+  const dval = (x, f) => (f === 'name' ? x.name : x[f]);
+  function choices(g, on) { // الخانات اللي فيها أكتر من قيمة بين المتعلّم عليهم
+    return DF.map(([f, t]) => { const l = []; for (const x of g.items) if (on.has(x.id) && dval(x, f) != null && dval(x, f) !== '' && !l.some((y) => String(dval(y, f)).trim() === String(dval(x, f)).trim())) l.push(x); return { f, t, l }; }).filter((c) => c.l.length > 1);
+  }
+  const picksHtml = (g, on, was = {}) => choices(g, on).map(({ f, t, l }) => `<label>${t} — اختار<select data-pick="${f}"><option value="">— اختار —</option>${l.map((x) => `<option value="${x.id}" translate="no"${String(was[f]) === String(x.id) ? ' selected' : ''}>${f === 'name' ? esc(x.name) : egp(x[f])}</option>`).join('')}</select></label>`).join('');
+  function groupHtml(g, i) {
+    const h = [g.hits.image && `${num(g.hits.image)} صورة`, g.hits.video && `${num(g.hits.video)} فيديو`].filter(Boolean).join(' و');
+    return `<section class="dp-g" data-g="${i}"><div class="dp-h"><b>${g.sure ? '✅ متطابق' : '👀 محتاج عينك'}</b> <span class="muted">${h ? `${h} مشتركين (بإطار أخضر)` : ''}${g.why.map((w) => ` · ${WHY[w]}`).join('')}</span></div>
+      <div class="dp-items">${g.items.map((x, k) => `<article class="dp-i" data-item="${x.id}">
+        <label class="dp-in"><input type="checkbox" data-in checked> رقم ${x.ref}</label>
+        <button type="button" class="bk-stage" data-dm="0"${x.media.length ? '' : ' disabled'} aria-label="كبّر">${stage(x.media[0])}</button>
+        <div class="bk-strip">${x.media.slice(0, 5).map((m, j) => `<button type="button" data-dm="${j}" class="${m.hit ? 'hit' : ''}" aria-label="${label(m, j)}">${thumb(m, j)}</button>`).join('')}</div>
+        <div class="dp-b"><span class="bk-name${x.name ? '' : ' off'}"${x.name ? ' translate="no"' : ''}>${x.name ? esc(x.name) : 'من غير اسم'}</span>
+          <span class="bk-cost">${x.cost == null ? '<span class="neg">من غير سعر</span>' : `التكلفة <b>${egp(x.cost)}</b>`}</span>
+          <span class="bk-meta">${x.moved ? '🚀 اتنقل' : NAMES[x.status]} · ${num(x.media.length)} ملف · <span class="dp-d">${esc((x.last_seen || '').slice(0, 10))}</span></span></div>
+        <label class="dp-keep"><input type="radio" name="dpk${i}" data-keep${k ? '' : ' checked'}> الأساسي</label></article>`).join('')}</div>
+      <div class="dp-f"><div class="dp-picks">${picksHtml(g, new Set(g.items.map((x) => x.id)))}</div><div class="actions"><button type="button" class="btn primary" data-dmerge>✅ ادمج</button><button type="button" class="btn" data-dno>❌ مش نفس المنتج</button></div></div></section>`;
+  }
+  $('#bkDups').addEventListener('change', (e) => {
+    const s = e.target.closest('.dp-g'); if (!s || e.target.matches('select')) return;
+    const on = $$('[data-in]:checked', s).map((x) => x.closest('[data-item]'));
+    $$('[data-item]', s).forEach((x) => { const y = on.includes(x), k = $('[data-keep]', x); x.classList.toggle('off', !y); k.disabled = !y; if (!y) k.checked = false; });
+    if (!$('[data-keep]:checked', s) && on[0]) $('[data-keep]', on[0]).checked = true;
+    if (e.target.matches('[data-in]')) $('.dp-picks', s).innerHTML = picksHtml(DP.groups[s.dataset.g], new Set(on.map((x) => Number(x.dataset.item))), Object.fromEntries($$('[data-pick]', s).map((x) => [x.dataset.pick, x.value])));
+    $('[data-dmerge]', s).disabled = on.length < 2;
+  });
+  $('#bkDups').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.dv) { DP.v = b.dataset.dv; DP.offset = 0; loadDups().catch(fail); return; }
+    if (b.dataset.dgo) { DP.offset = Math.max(0, DP.offset + Number(b.dataset.dgo) * DP.page); loadDups().then(() => window.scrollTo({ top: 0 })).catch(fail); return; }
+    if ('dundo' in b.dataset) { act(b, async () => { const r = await api(`/bank/dups/${b.closest('[data-log]').dataset.log}/undo`, { body: {} }); await loadDups(); return r; }); return; }
+    const s = b.closest('.dp-g'), g = s && DP.groups[s.dataset.g]; if (!g) return;
+    if (b.dataset.dm) { const x = g.items.find((y) => y.id === Number(b.closest('[data-item]').dataset.item)); openBox(x.media, Number(b.dataset.dm), x.name || `رقم ${x.ref}`, true); return; }
+    if ('dno' in b.dataset) { act(b, async () => { const r = await api('/bank/dups/no', { body: { ids: g.items.map((x) => x.id) } }); await loadDups(); return r; }); return; }
+    if ('dmerge' in b.dataset) {
+      const ids = [], not = []; $$('[data-item]', s).forEach((x) => ($('[data-in]', x).checked ? ids : not).push(Number(x.dataset.item)));
+      const empty = $$('[data-pick]', s).find((x) => !x.value);
+      if (empty) { toast(`اختار ${DF.find(([f]) => f === empty.dataset.pick)[1]} الأول`, true); empty.focus(); return; }
+      act(b, async () => { const r = await api('/bank/dups/merge', { body: { ids, not, keep: Number($('[data-keep]:checked', s).closest('[data-item]').dataset.item), pick: Object.fromEntries($$('[data-pick]', s).map((x) => [x.dataset.pick, Number(x.value)])) } }); await loadDups(); return r; });
+    }
+  });
+  // التقدم بيتحدث لوحده، والقايمة بتتحدث بس لو لسه فاضية (علشان الاختيارات متضيعش)
+  setInterval(async () => {
+    if (STAFF || document.hidden || curTab !== 'bank' || BK.tab !== 'dups' || DP.v === 'done' || Date.now() - DP.at < 14000) return;
+    DP.at = Date.now();
+    try { if (!DP.groups.length) return await loadDups(); const { progress: g } = await api('/bank/dups?v=done'); if ($('#dpProg')) $('#dpProg').innerHTML = progHtml(g, g.total - g.done); } catch { /* المرة الجاية */ }
+  }, 5000);
   function foot() {
     const n = BK.rows.length;
     $('#bkFoot').classList.toggle('hidden', !n);
@@ -339,7 +420,7 @@
   const reset = () => { BK.offset = 0; load().catch(fail); };
   $('#bkChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('#bkFilters').cat.value = b.dataset.cat; reset(); });
   NARROW.addEventListener('change', () => { if (BK.rows && BK.tabs) render(); });
-  $('#bkTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { BK.tab = b.dataset.v; reset(); } });
+  $('#bkTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { BK.tab = b.dataset.v; DP.offset = 0; reset(); } });
   let typing;
   $('#bkFilters').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reset, 300); });
   $('#bkFilters').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(typing); reset(); });

@@ -1151,3 +1151,29 @@ html[dir=ltr] .up-box { inset: auto 20px 20px auto; }
   .fin-help::after, .notify-info::after, .tg-chip-count::after, .tg-chip-rm::after { content: ''; position: absolute; inset: -7px; }
 }
 @media (max-width: 360px) { .btn { white-space: normal; max-width: 100%; } .q-chips { flex-wrap: wrap; } }
+/* ── بنك المنتجات: اقتراحات الدمج ── */
+.dp-top { display: grid; gap: 10px; margin: 12px 0; }
+.dp-top p, .dp-top .bk-up { margin: 0; }
+#dpTabs { width: fit-content; max-width: 100%; overflow-x: auto; }
+#dpTabs button { white-space: nowrap; }
+.dp-g { margin-bottom: 16px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.dp-h { margin-bottom: 10px; font-size: var(--fs-sm); }
+.dp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 220px)); gap: 10px; }
+.dp-i { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--bg2); }
+.dp-i.off { opacity: .45; }
+.dp-i:has([data-keep]:checked) { border-color: var(--accent); }
+.dp-i label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; padding: 10px; font-size: var(--fs-sm); cursor: pointer; }
+.dp-i label input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.dp-i .bk-strip button.hit { border-color: var(--green); }
+.dp-b { flex: 1; padding: 6px 10px; }
+.dp-keep { border-top: 1px solid var(--line-soft); font-weight: var(--fw-semibold); }
+.dp-f { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.dp-picks { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.dp-picks label { margin: 0; min-width: 0; max-width: 100%; }
+.dp-picks select { max-width: 320px; }
+.dp-log { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+.dp-log > div { min-width: 0; overflow-wrap: anywhere; }
+.dp-log .btn { flex: none; }
+@media (max-width: 640px) { .dp-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .dp-f .actions, .dp-f .actions .btn, .dp-picks label { flex: 1 1 auto; } .dp-picks { width: 100%; } .dp-picks select { max-width: 100%; } }
+.bk-dlg .dlg-foot .actions:has(> .btn:only-child) { grid-template-columns: 1fr; }
+.dp-d { white-space: nowrap; }
