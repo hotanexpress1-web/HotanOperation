@@ -1177,3 +1177,12 @@ html[dir=ltr] .up-box { inset: auto 20px 20px auto; }
 @media (max-width: 640px) { .dp-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .dp-f .actions, .dp-f .actions .btn, .dp-picks label { flex: 1 1 auto; } .dp-picks { width: 100%; } .dp-picks select { max-width: 100%; } }
 .bk-dlg .dlg-foot .actions:has(> .btn:only-child) { grid-template-columns: 1fr; }
 .dp-d { white-space: nowrap; }
+
+/* ♻️ رجوع الملغي والمغلق */
+.rv-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 14px; display: grid; gap: 10px; }
+.rv-box.hidden { display: none; }
+.rv-box progress { width: 100%; height: 10px; accent-color: var(--blue, #3b82f6); }
+.rv-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.rv-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-box ul { margin: 8px 0 0; padding-inline-start: 18px; max-height: 260px; overflow: auto; line-height: 1.8; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .rv-nums { display: grid; grid-template-columns: 1fr 1fr; } .rv-btns .btn { flex: 1 1 auto; min-height: 44px; } }

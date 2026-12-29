@@ -140,6 +140,14 @@ async function askGovernorate(province, city, address) {
   }
 }
 
+// منطقة الأوردر من بيانات Shopify بعد مراجعة العنوان (لرجوع الملغي)
+async function districtFor(row, districts) {
+  const d = JSON.parse(row.details || '{}');
+  const chosen = d.province || row.province;
+  const fix = await checkGovernorate(chosen, d.city, d.address);
+  return findDistrict({ districts }, fix.gov || chosen, d.city);
+}
+
 // قيم المقاسات والألوان اللي المنتج بيقبلها
 async function fields(ctx, productId) {
   if (!ctx.fieldCache.has(productId)) ctx.fieldCache.set(productId, await se.req('GET', `/api/storage/storage/get_product_settings/?product_id=${productId}`));
@@ -538,4 +546,4 @@ function recent(limit = 30) {
   return db.prepare('SELECT * FROM empire_orders ORDER BY updated_at DESC LIMIT ?').all(limit);
 }
 
-module.exports = { ensureAlso, systemOf, onlyHotan, checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };
+module.exports = { districtFor, ensureAlso, systemOf, onlyHotan, checkGovernorate, PROVINCES, enKey, key, pushToBranch, pushNew, pushOne, preview, check, recent, audit, branchOf, local10 };

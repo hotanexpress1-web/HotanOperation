@@ -597,6 +597,10 @@ app.post('/api/tracking/reset-old', wrap(async () => {
   for (const r of rows) { try { await ss.resetOrder(r.order_id, r.outcome); out.ok++; } catch (e) { out.fail.push(e.message); } }
   return out;
 }));
+// رجوع الملغي والمغلق لـ «لم يتم التأكيد»
+app.get('/api/tracking/revive', wrap(() => require('./jobs/revive').state()));
+app.post('/api/tracking/revive', wrap((req) => require('./jobs/revive').start({ limit: Number(req.body.limit) || 0 })));
+app.post('/api/tracking/revive/stop', wrap(() => require('./jobs/revive').stop()));
 app.post('/api/tracking/sync', wrap(() => require('./jobs/tracking').sync({ linkLimit: 150, refreshLimit: 300 })));
 app.get('/api/orders/products', wrap(() => require('./jobs/orders').productNames()));
 app.get('/api/orders.xlsx', (req, res) => {

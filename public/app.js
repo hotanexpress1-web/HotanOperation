@@ -1493,6 +1493,41 @@ $('#tList').addEventListener('submit', async (e) => {
   const r = await act(f.querySelector('button'), () => api('/tracking/outcome', { body }));
   if (r) { toast(r.reset ? `🔄 رجع «لم يتم التأكيد»${r.se ? ' هنا وفي Stores Empire (' + r.serial + ')' : ''}` : r.cleared ? 'اتشال الموقف' : (r.calc && r.calc.profit ? `اتحفظ — ${r.calc.profit >= 0 ? 'ربح' : 'خسارة'} ${smoney(Math.abs(r.calc.profit))}` : 'اتحفظ ✅')); loadTracking(); }
 });
+// ───── ♻️ رجوع الملغي والمغلق ─────
+let rvTimer = null;
+function rvPaint(s) {
+  const box = $('#tReviveBox'), total = s.done + s.skip + s.fail + s.pending;
+  box.classList.remove('hidden');
+  const pct = total ? Math.round(((total - s.pending) / total) * 100) : 0;
+  box.innerHTML = `
+    ${s.running ? `<b>⏳ بيرجّع الأوردرات</b><progress max="100" value="${pct}"></progress>`
+    : `<div class="rv-nums"><span>هيرجع: <b>${num(s.ready)}</b></span><span>ملغي: <b>${num(s.cancelled)}</b></span><span>أوردرات مغلقة: <b>${num(s.closed)}</b></span><span>مقفولة على التعديل: <b>${num(s.locked)}</b></span></div>`}
+    ${total ? `<div class="rv-nums"><span>رجع خلاص: <b class="pos-txt">${num(s.done)}</b></span><span>اتساب: <b>${num(s.skip)}</b></span><span>فشل: <b class="${s.fail ? 'warn-txt' : ''}">${num(s.fail)}</b></span><span>فاضل: <b>${num(s.pending)}</b></span></div>` : ''}
+    ${s.error ? `<div class="warn-txt">⚠️ ${esc(s.error)}</div>` : ''}
+    <div class="rv-btns">${s.running ? `<button type="button" class="btn ghost" data-rv="stop" ${s.stopping ? 'disabled' : ''}>⏹ وقّف الرجوع</button>`
+    : `<button type="button" class="btn ghost" data-rv="5" ${s.ready ? '' : 'disabled'}>جرّب على 5</button><button type="button" class="btn primary" data-rv="0" ${s.ready ? '' : 'disabled'}>رجّعهم كلهم</button><button type="button" class="btn ghost" data-rv="hide">إخفاء</button>`}</div>
+    ${s.problems.length ? `<details><summary>أوردرات مرجعتش (${num(s.problems.length)})</summary><ul>${s.problems.map((p) => `<li><b dir="ltr">${esc(p.name)}</b> <span class="muted" dir="ltr">${esc(p.serial || '')}</span> <span>${esc(p.note || '')}</span></li>`).join('')}</ul></details>` : ''}`;
+}
+async function rvLoad() {
+  clearTimeout(rvTimer);
+  const open = $('#tReviveBox details')?.open;
+  const s = await api('/tracking/revive');
+  rvPaint(s);
+  if (open && $('#tReviveBox details')) $('#tReviveBox details').open = true;
+  if (s.running) rvTimer = setTimeout(() => rvLoad().catch(() => {}), 3000);
+  else if (rvLoad.was) loadTracking().catch(() => {});
+  rvLoad.was = s.running;
+}
+$('#tRevive').addEventListener('click', (e) => act(e.currentTarget, rvLoad));
+$('#tReviveBox').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rv]'); if (!b) return;
+  if (b.dataset.rv === 'hide') { $('#tReviveBox').classList.add('hidden'); return; }
+  if (b.dataset.rv === 'stop') { await act(b, () => api('/tracking/revive/stop', { body: {} })); return rvLoad(); }
+  const limit = Number(b.dataset.rv);
+  if (!limit && !await uiConfirm('كل الأوردرات الملغية والمغلقة هترجع «لم يتم التأكيد» في Stores Empire، وكل أوردر هيروح محافظته. السعر مش هيتغير.', { title: 'ترجّعهم كلهم؟', ok: '♻️ رجّعهم' })) return;
+  if (await act(b, () => api('/tracking/revive', { body: { limit } }))) rvLoad.was = true;
+  rvLoad().catch((x) => toast(x.message, true));
+});
 $('#tSheet').addEventListener('click', () => {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.pdf,image/*';
   inp.onchange = async () => {
